@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -47,6 +47,27 @@ test('one showcase serves the Northline and Facilities flagship workflows with i
   assert.match(directory, /href="\/directory"/);
   assert.match(directory, /href="\/northline"/);
   assert.match(directory, /href="\/hospital-facilities"/);
+  const blueprints = [...directory.matchAll(/class="app-blueprint" href="([^"]+)"/g)].map(([, path]) => path);
+  assert.equal(blueprints.length, [...directory.matchAll(/class="app-card"/g)].length);
+  for (const path of blueprints) assert.match(await get(path), /Read-only blueprint/);
+  const blueprintPath = '/__sintheto/blueprints/northline';
+  const blueprint = await get(blueprintPath);
+  const ruleLink = blueprint.match(/href="#(json-[\w-]+)">If Estimated cost is at least \$5,000/)[1];
+  const rulePath = JSON.parse(Buffer.from(ruleLink.slice(5), 'base64url'));
+  assert.match(blueprint, new RegExp('id="' + ruleLink + '" tabindex="-1"><span class="indent"> +</span>\\{'));
+  assert.match(blueprint, /Move to Escalated review/);
+  assert.doesNotMatch(blueprint, /Vehicle safety inspection kits/);
+  const download = await fetch(origin + blueprintPath + '/download');
+  assert.equal(download.headers.get('content-disposition'), 'attachment; filename="northline.json"');
+  const downloaded = await download.text();
+  const definition = JSON.parse(downloaded);
+  assert.deepEqual(definition, JSON.parse(await readFile(new URL('../apps/northline.json', import.meta.url))));
+  assert.deepEqual(rulePath.reduce((node, key) => node[key], definition).when, { op: 'gte', field: 'amount', value: 5000 });
+  const entities = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" };
+  const source = blueprint.match(/<code id="blueprint-json">([\s\S]+?)<\/code>/)[1]
+    .replace(/<\/?span\b[^>]*>/g, '').replace(/&([a-z]+|#39);/g, (_, name) => entities[name]);
+  assert.equal(source, downloaded);
+  assert.equal((await fetch(origin + blueprintPath + '/download', { method: 'POST' })).status, 404);
   const overview = await get('/northline');
   assert.match(overview, /class="app-body workspace-app"/);
   assert.match(overview, /Requests in register<\/dt><dd>6<\/dd>/);

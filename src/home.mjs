@@ -61,7 +61,7 @@ function northlinePreview(featured, escape) {
     </figure>`;
 }
 
-export function homeContent({ apps, errors }, escape) {
+export function homeContent({ apps, errors, blueprints = new Map() }, escape) {
   const count = apps.size;
   const featured = apps.get('northline');
   const facilities = apps.get('hospital-facilities');
@@ -70,11 +70,12 @@ export function homeContent({ apps, errors }, escape) {
   const demoHref = demo && !bothFlagships ? '/' + escape(demo.id) : '#apps';
   const demoLabel = bothFlagships ? 'Explore flagship demos' : demo ? 'Open the flagship demo' : 'Explore your apps';
   const cards = [...apps.values()].map(app => `
-    <li><a class="app-card" href="/${escape(app.id)}">
+    <li${blueprints.has(app.id) ? ' class="with-blueprint"' : ''}><a class="app-card" href="/${escape(app.id)}">
       <span class="card-title">${escape(app.title)}</span>
       <span class="card-type">${app === featured ? 'Procurement workflow' : app === facilities ? 'Equipment operations' : appType(app)}</span>
       ${arrow}
-    </a></li>`).join('');
+    </a>${blueprints.has(app.id) ?
+      '<a class="app-blueprint" href="' + escape(blueprints.get(app.id)) + '" aria-label="View blueprint for ' + escape(app.title) + '">View blueprint</a>' : ''}</li>`).join('');
   const warnings = errors.length ?
     '<details class="home-warning"><summary>Skipped definitions <span class="warning-count">' + errors.length +
     '</span></summary><p>Valid apps are still available. Fix the following definitions and refresh.</p><pre>' +
@@ -201,6 +202,10 @@ export const homeCss = `
   .app-grid li{min-width:0;margin:0}
   .app-card{display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;gap:.2rem 1rem;height:100%;min-height:5.3rem;padding:.9rem 1.15rem;border:1px solid var(--line);border-radius:.75rem;background:#fff}
   .app-card:hover{background:#f9f6ff;border-color:#b9a8e3}
+  .with-blueprint{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:.75rem;background:#fff}
+  .with-blueprint .app-card{flex:1;border:0;border-radius:.75rem .75rem 0 0}
+  .home .app-blueprint{display:flex;align-items:center;min-height:2.5rem;border-top:1px solid var(--line);border-radius:0 0 .75rem .75rem;padding:.4rem 1.15rem;color:var(--accent-dark);font-size:.85rem;font-weight:650}
+  .home .app-blueprint:hover{background:#f9f6ff;text-decoration:underline;text-underline-offset:3px}
   .card-type{grid-column:1;color:#605578;font-size:.8rem}
   .card-title{grid-column:1;grid-row:1;font-size:1.04rem;font-weight:670;letter-spacing:-.025em;overflow-wrap:anywhere}
   .app-card .arrow{grid-column:2;grid-row:1 / 3;align-self:center;color:var(--accent)}

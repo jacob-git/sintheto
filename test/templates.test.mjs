@@ -77,3 +77,38 @@ test('Studio starter apps are selectable, interactive, editable, and export only
   assert.equal((await use('asset-register', 5)).status, 303);
   assert.doesNotMatch(await get('/asset-register'), /Travel scanner/);
 });
+
+test('Studio opens every starter blueprint and imports the Northline download without fixtures', async t => {
+  const server = createStudioServer();
+  const ready = once(server, 'listening');
+  server.listen(0, '127.0.0.1');
+  await ready;
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const gallery = await (await fetch(origin + studio)).text();
+  const links = [...gallery.matchAll(/href="([^"]+\/blueprints\/[^"]+)"/g)].map(([, path]) => path);
+  assert.equal(links.length, [...gallery.matchAll(/class="starter"/g)].length);
+  for (const link of links) {
+    const response = await fetch(origin + link);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('content-security-policy'), /script-src 'self'/);
+    assert.match(await response.text(), /Read-only blueprint/);
+  }
+  assert.equal((await fetch(origin + studio + '/blueprints/unknown/download')).status, 404);
+  assert.equal((await fetch(origin + studio + '/export')).status, 404);
+  const download = await fetch(origin + studio + '/blueprints/purchase-approvals/download');
+  assert.equal(download.status, 200);
+  const body = await download.text();
+  assert.equal(JSON.parse(body).id, 'northline');
+  assert.doesNotMatch(body, /Vehicle safety inspection kits/);
+  const upload = new FormData();
+  upload.append('revision', '0');
+  upload.append('blueprint', new Blob([body], { type: 'application/json' }), 'northline.json');
+  const imported = await fetch(origin + studio + '/import', {
+    method: 'POST', headers: { origin }, body: upload, redirect: 'manual'
+  });
+  assert.equal(imported.status, 303);
+  assert.equal(await (await fetch(origin + studio + '/export')).text(), body);
+  const register = await (await fetch(origin + '/northline/register')).text();
+  assert.doesNotMatch(register, /Vehicle safety inspection kits/);
+});

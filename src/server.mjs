@@ -14,6 +14,7 @@ import { localize } from './localization.mjs';
 import { createTheme } from './theme.mjs';
 import { esc, index, page, render } from './render.mjs';
 import { fingerprint } from './fingerprint.mjs';
+import { blueprintDownload, blueprintPage, blueprintsPath, blueprintScript, blueprintScriptPath, matchBlueprintRoute } from './blueprints.mjs';
 
 const headers = {
   'content-type': 'text/html; charset=utf-8',
@@ -42,7 +43,7 @@ async function form(req) {
 }
 export function createAppServer({ directory, dataDirectory, registry = createBuiltinRegistry(), assets = new Map(), workflow = {}, theme, renderers, storage = createFileStorage(dataDirectory),
   registryForApp = () => registry, getDefinitions = () => loadApps(directory, registry, { registryForApp }),
-  previewReview, studioRoutes, authenticate, requireIdentity = false, maxRequests = Infinity, writeAudit, onDiagnostic }) {
+  previewReview, studioRoutes, sharedBlueprints = [], authenticate, requireIdentity = false, maxRequests = Infinity, writeAudit, onDiagnostic }) {
   if (onDiagnostic !== undefined && typeof onDiagnostic !== 'function') throw new TypeError('onDiagnostic must be a function');
   const report = event => {
     try { Promise.resolve(onDiagnostic(Object.freeze(event))).catch(() => {}); }
@@ -69,6 +70,9 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
     'content-security-policy': headers['content-security-policy'].replace("style-src 'unsafe-inline'", "style-src 'self' 'unsafe-inline'") + "; script-src 'self'"
   } : {};
   const problem = (res, status, message) => sendProblem(res, status, message, previewReview ? appHeaders : {});
+  const sharedDefinitions = new Map(sharedBlueprints.map(app => [app.id, fingerprint(app)]));
+  const shared = app => sharedDefinitions.has(app.id) && sharedDefinitions.get(app.id) === fingerprint(app);
+  const blueprintHeaders = { 'content-security-policy': headers['content-security-policy'] + "; script-src 'self'" };
   let pending = 0;
   const server = createServer(async (req, res) => {
     let observedApp, observedAction;
@@ -101,9 +105,12 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
         const type = url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript';
         return respond(res, 200, assets.get(url.pathname), { 'content-type': type + '; charset=utf-8' });
       }
+      if (req.method === 'GET' && url.pathname === blueprintScriptPath && (studioRoutes || sharedDefinitions.size)) {
+        return respond(res, 200, blueprintScript, { 'content-type': 'text/javascript; charset=utf-8' });
+      }
       if (studioRoutes && (url.pathname === '/__sintheto/studio' || url.pathname.startsWith('/__sintheto/studio/'))) {
         const result = await studioRoutes(req, url);
-        return respond(res, result.status, result.body, result.headers);
+        return respond(res, result.status, result.body, result.blueprint ? blueprintHeaders : result.headers);
       }
       if (req.method === 'GET' && previewReview && url.pathname === '/__sintheto/preview') {
         const preview = previewReview(url.searchParams.get('device'), actor);
@@ -119,7 +126,17 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
       const definitions = await definitionsFor('request');
       if (req.method === 'GET' && !segments.length) {
         const visible = new Map([...definitions.apps].filter(([, app]) => canReadApp(app, actor)));
-        return respond(res, 200, index({ ...definitions, apps: visible }));
+        const blueprints = new Map([...visible.values()].filter(shared).map(app => [app.id, blueprintsPath + '/' + app.id]));
+        return respond(res, 200, index({ ...definitions, apps: visible, blueprints }));
+      }
+      if (url.pathname.startsWith(blueprintsPath + '/')) {
+        const match = req.method === 'GET' && matchBlueprintRoute(url.pathname, blueprintsPath);
+        const app = match && definitions.apps.get(match.id);
+        if (!app || !canReadApp(app, actor) || !shared(app)) return problem(res, 404, 'Blueprint not found.');
+        const result = match.download ? blueprintDownload(app) : blueprintPage(app, registryForApp(app.id), {
+          href: url.pathname, back: '/#apps', backLabel: 'All apps', open: '/' + app.id
+        });
+        return respond(res, result.status, result.body, match.download ? result.headers : blueprintHeaders);
       }
       const [appId, blockId, ...actionSegments] = segments;
       const app = definitions.apps.get(appId);

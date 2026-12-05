@@ -9,6 +9,7 @@ import { createLocalAudit } from './audit.mjs';
 import { acceptAuthoringResponse, authorBlueprint, createAuthoringRequest } from './authoring.mjs';
 import { createStudioServer } from './studio.mjs';
 import { loadStarter } from './starter-templates.mjs';
+import { loadSampleBlueprints } from './sample-blueprints.mjs';
 import { createDraftPreviewServer, createMemoryStorage } from './preview.mjs';
 import { exportCatalog } from './catalog.mjs';
 import { loadApps } from './definition.mjs';
@@ -58,13 +59,13 @@ async function run() {
   };
   if (command === 'showcase') {
     if (input !== undefined || positionals.length !== 1 || Object.keys(values).some(key => key !== 'port')) throw new Error(usage);
-    const directory = new URL('../apps/', import.meta.url);
+    const directory = fileURLToPath(new URL('../apps/', import.meta.url));
     const storage = createMemoryStorage();
     for (const key of ['purchase-approvals', 'hospital-facilities']) {
       const { definition, fixtures } = await loadStarter(key);
       for (const { scope, collection, rows } of fixtures) storage.save(scope, definition.id, collection, rows);
     }
-    const server = createAppServer({ directory: fileURLToPath(directory), storage });
+    const server = createAppServer({ directory, storage, sharedBlueprints: await loadSampleBlueprints(directory) });
     server.once('error', error => { console.error('Sintheto:', error.message); process.exitCode = 1; });
     server.listen(parsePort('3000'), '127.0.0.1', () => {
       console.log('Sintheto showcase: http://127.0.0.1:' + server.address().port + '/');
@@ -156,6 +157,7 @@ async function run() {
   const getDefinitions = releaseDir ? releaseDefinitions({ directory: releaseDir, registry }) : undefined;
   if (getDefinitions) await getDefinitions();
   const server = createAppServer({ directory, dataDirectory, registry, assets, theme, getDefinitions,
+    sharedBlueprints: releaseDir ? undefined : await loadSampleBlueprints(directory),
     writeAudit: releaseDir ? createLocalAudit(dataDirectory) : undefined });
   server.once('error', error => { console.error('Sintheto:', error.message); process.exitCode = 1; });
   server.listen(parsePort('3000'), '127.0.0.1', () => {

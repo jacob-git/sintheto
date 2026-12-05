@@ -2,8 +2,8 @@
 
 Run **`npm run showcase`** and open the printed local address. Choose
 **Northline Spend Desk**. The same showcase also runs the
-[Hospital Facilities Desk](hospital-facilities.md). The small examples are still available under the reference
-apps disclosure; they are primarily isolated teaching and test examples.
+[Hospital Facilities Desk](hospital-facilities.md). The app directory includes
+smaller examples for individual capabilities.
 
 Northline is a fictional procurement workspace with six sample purchases,
 four live indicators, a request queue, a purchase register, and individual
@@ -28,6 +28,20 @@ a shared workspace shell, overview metrics, typed workflow fields, validation
 rules, and reusable register and detail blocks. There is no Northline-specific
 renderer or client application. The separate synthetic fixture file is used
 only by `showcase`; regular `serve` does not auto-seed applications.
+
+## Inspect the blueprint
+
+Choose **View blueprint** on the Northline card in **Your apps**. Under
+**Workflows**, select **If Estimated cost is at least $5,000** to jump to the
+condition in the JSON. The indented actions show which status each branch
+selects. **Copy JSON** and **Download JSON** give you the blueprint without
+sample records. Import the downloaded file using **Import a blueprint file**
+in [Studio](studio.md).
+
+Embedded hosts can pass `sharedBlueprints: [sampleDefinition]` to
+`createAppServer` to opt individual sample definitions into the viewer.
+The running definition must match the shared definition and the visitor must
+have read access to the app.
 
 ## Definition options used here
 

@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import test from 'node:test';
 import { index } from '../src/render.mjs';
+import { createMemoryStorage } from '../src/preview.mjs';
+import { createAppServer } from '../src/server.mjs';
 
 test('homepage describes the runtime and renders usable, escaped workspace states', () => {
   const home = index({
@@ -34,4 +37,28 @@ test('homepage previews the sample workspace only when the flagship is installed
   assert.match(home, /<figcaption><span>Northline Spend Desk<\/span><span>Sample data<\/span><\/figcaption>/);
   assert.match(home, /Replace two warehouse lift batteries/);
   assert.match(home, /\$6,800/);
+});
+
+test('the viewer requires an explicit, matching definition and the app read role', async t => {
+  const sample = { version: 1, id: 'sample', title: 'Shared definition',
+    access: { readRoles: ['reader'], writeRoles: ['reader'] }, blocks: [{ type: 'text', heading: 'Home', body: 'Sample content' }] };
+  const custom = { version: 1, id: 'custom', title: 'Custom definition', blocks: sample.blocks };
+  const apps = new Map([[sample.id, sample], [custom.id, custom]]);
+  const server = createAppServer({ getDefinitions: () => ({ apps, errors: [] }), sharedBlueprints: [sample], storage: createMemoryStorage(),
+    authenticate: req => req.headers['x-test-reader'] === 'yes' ? { id: 'reader', roles: ['reader'] } : null });
+  const ready = once(server, 'listening');
+  server.listen(0, '127.0.0.1');
+  await ready;
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const get = (path, reader = true) => fetch(origin + path, { headers: reader ? { 'x-test-reader': 'yes' } : {} });
+  const path = '/__sintheto/blueprints/sample';
+  assert.equal((await get(path, false)).status, 404);
+  assert.equal((await get(path + '/download', false)).status, 404);
+  assert.equal((await get('/__sintheto/blueprints/custom/download')).status, 404);
+  assert.match(await (await get('/')).text(), /class="app-blueprint" href="\/__sintheto\/blueprints\/sample"/);
+  assert.deepEqual(await (await get(path + '/download')).json(), sample);
+  apps.set(sample.id, { ...sample, title: 'Private replacement' });
+  assert.equal((await get(path)).status, 404);
+  assert.doesNotMatch(await (await get('/')).text(), /class="app-blueprint"/);
 });

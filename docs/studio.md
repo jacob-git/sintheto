@@ -34,7 +34,10 @@ Run the [prompt-to-preview benchmark](studio-benchmark.md) to measure the offlin
 
 ## Starter gallery and app layouts
 
-Choose **Start with a template** to load a validated blueprint:
+In **Start with a template**, choose **View blueprint** to inspect a starter's
+pages, fields, and workflow rules. Each explanation links to its JSON.
+**Use template** loads the starter with its sample records. **Download JSON**
+gives you a portable blueprint that you can import later.
 
 | Starter | Built-in experience |
 | --- | --- |

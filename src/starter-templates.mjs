@@ -27,6 +27,11 @@ const entries = [
 
 const readJson = async path => JSON.parse(await readFile(new URL(path, import.meta.url), 'utf8'));
 
+export async function loadStarterBlueprint(id) {
+  const entry = entries.find(template => template.id === id);
+  return entry ? readJson(entry.file) : null;
+}
+
 export function loadStarterCards() {
   return Promise.all(entries.map(async ({ id, name, kind, detail, file }) => {
     const definition = await readJson(file);

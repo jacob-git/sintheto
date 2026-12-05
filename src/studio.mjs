@@ -1,6 +1,8 @@
 import { createDemoIdentity, demoActors } from './demo-identity.mjs';
 import { appPages } from './application.mjs';
-import { loadStarter, loadStarterCards } from './starter-templates.mjs';
+import { loadStarter, loadStarterBlueprint, loadStarterCards } from './starter-templates.mjs';
+import { blueprintDownload, blueprintPage, matchBlueprintRoute } from './blueprints.mjs';
+import { validate } from './definition.mjs';
 import { lightPalette, sinthetoMark, uiFont } from './ui-design.mjs';
 import { tokenCss } from './theme.mjs';
 import { authorBlueprint } from './authoring.mjs';
@@ -9,6 +11,7 @@ import { esc } from './render.mjs';
 import { text } from './validation.mjs';
 
 const route = '/__sintheto/studio';
+const blueprints = route + '/blueprints';
 const css = `
   :root{color-scheme:light;${tokenCss(lightPalette)};--studio-gutter:clamp(1rem,4vw,3rem)}
   *{box-sizing:border-box}
@@ -50,7 +53,8 @@ const css = `
   .starter-body{display:flex;flex:1;flex-direction:column;align-items:start;padding:1rem}
   .starter h3{margin:0;font-size:1.13rem;letter-spacing:-.026em}
   .starter p{margin:.42rem 0 .8rem;color:var(--sin-muted);font-size:.87rem}
-  .starter button{margin-top:auto}
+  .starter-actions{display:flex;align-items:center;flex-wrap:wrap;gap:.45rem .85rem;margin-top:auto}
+  .starter-link{font-size:.88rem;font-weight:650;text-underline-offset:.2em}
   details{margin-top:1rem}summary{cursor:pointer}
   .error{padding:.8rem 1rem;border:1px solid #be8869;border-radius:.65rem;background:#fff3e9;color:#662d18}
   @media(max-width:450px){.bar div{min-height:3.75rem}.mode{display:none}}
@@ -81,7 +85,8 @@ function studioPage(starterCards, draft, revision, error, goal = '', actor = nul
         <strong>${esc(card.title)}</strong><ul>${card.pages.map(title => '<li>' + esc(title) + '</li>').join('')}</ul>
       </div>
       <div class="starter-body"><h3>${esc(card.name)}</h3><p>${esc(card.detail)}</p>
-        <button class="secondary" type="submit" aria-label="Use ${esc(card.name)} template">Use template</button>
+        <div class="starter-actions"><button class="secondary" type="submit" aria-label="Use ${esc(card.name)} template">Use template</button>
+          <a class="starter-link" href="${blueprints}/${card.id}" aria-label="View blueprint for ${esc(card.name)}">View blueprint</a></div>
       </div>
     </form>`).join('');
   const roles = draft?.id === 'admin-operations' ? '<form method="post" action="' + route + '/actor">' + version +
@@ -220,10 +225,17 @@ export function createStudioServer({ propose, modelTimeoutMs = 30_000 } = {}) {
       if (action === '/export') {
         const draft = workspace.current();
         if (!draft) return screen(404, 'Create or import a draft first.');
-        return { status: 200, body: JSON.stringify(draft, null, 2) + '\n', headers: {
-          'content-type': 'application/json; charset=utf-8',
-          'content-disposition': 'attachment; filename="' + draft.id + '.json"'
-        } };
+        return blueprintDownload(draft);
+      }
+      const match = matchBlueprintRoute(url.pathname, blueprints);
+      if (match) {
+        const starter = await loadStarterBlueprint(match.id);
+        if (!starter) return screen(404, 'Starter blueprint not found.');
+        const definition = validate(starter, workspace.registry);
+        if (match.download) return blueprintDownload(definition);
+        return { ...blueprintPage(definition, workspace.registry, {
+          href: url.pathname, back: route + '#starter-title', backLabel: 'Studio templates'
+        }), blueprint: true };
       }
       return screen(404, 'Studio page not found.');
     }
