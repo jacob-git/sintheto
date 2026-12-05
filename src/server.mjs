@@ -2,11 +2,11 @@ import { canReadApp, canWriteApp, checkedActor, filterWorkflowRecords } from './
 import { createServer } from 'node:http';
 import { entityListReturnQuery } from './capabilities/entity-list.mjs';
 import { createBuiltinRegistry } from './capabilities/builtins.mjs';
-import { createFileStorage } from './storage.mjs';
+import { CollectionLimitError, createFileStorage } from './storage.mjs';
 import { appAction, appPages, pagePath, walkBlocks } from './application.mjs';
 import { entityCollection } from './entities.mjs';
 import { exportCatalog } from './catalog.mjs';
-import { loadApps } from './definition.mjs';
+import { DefinitionLimitError, loadApps } from './definition.mjs';
 import { createPresentation } from './presentation.mjs';
 import { localize } from './localization.mjs';
 import { createTheme } from './theme.mjs';
@@ -38,7 +38,8 @@ async function form(req) {
   return new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
 }
 export function createAppServer({ directory, dataDirectory, registry = createBuiltinRegistry(), assets = new Map(), workflow = {}, theme, renderers, storage = createFileStorage(dataDirectory),
-  getDefinitions = () => loadApps(directory, registry), previewReview, studioRoutes, authenticate, requireIdentity = false }) {
+  registryForApp = () => registry, getDefinitions = () => loadApps(directory, registry, { registryForApp }),
+  previewReview, studioRoutes, authenticate, requireIdentity = false, maxRequests = Infinity }) {
   const activeTheme = createTheme(theme, registry);
   const presentation = createPresentation(renderers);
   const now = workflow.now ?? Date.now;
@@ -49,7 +50,10 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
     'content-security-policy': headers['content-security-policy'].replace("style-src 'unsafe-inline'", "style-src 'self' 'unsafe-inline'") + "; script-src 'self'"
   } : {};
   const problem = (res, status, message) => sendProblem(res, status, message, previewReview ? appHeaders : {});
+  let pending = 0;
   const server = createServer(async (req, res) => {
+    if (pending >= maxRequests) return problem(res, 429, 'This workspace is busy. Try again.');
+    pending++;
     try {
       const host = req.headers.host;
       const port = server.address()?.port;
@@ -92,6 +96,7 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
       const [appId, blockId, ...actionSegments] = segments;
       const app = definitions.apps.get(appId);
       if (!app) return problem(res, 404, 'App not found.');
+      const appRegistry = registryForApp(appId);
       if (app.access && !actor) return problem(res, 401, 'Sign in with an authorized account. In Studio, choose a simulated identity before opening this preview.');
       if (!canReadApp(app, actor)) return problem(res, 403, 'This account cannot open the app.');
       if (req.method === 'POST' && !canWriteApp(app, actor)) return problem(res, 403, 'This account cannot change the app.');
@@ -116,7 +121,7 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
         const workflowCache = new Map();
         const readRecords = collection => {
           if (!workflowCache.has(collection)) {
-            const block = appAction(app, registry, collection)?.block;
+            const block = appAction(app, appRegistry, collection)?.block;
             workflowCache.set(collection, filterWorkflowRecords(block?.type === 'workflow' ? block : undefined,
               storage.read('workflow', appId, collection), actor));
           }
@@ -127,12 +132,12 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
           if (actionSegments.length !== 1) return problem(res, 404, 'Record not found.');
           const record = readRecords(page.recordSource).find(item => item.id === recordId);
           if (!record) return problem(res, 404, 'Record not found.');
-          return respond(res, 200, render(app, page, registry, readRecords, record, { ...entityAccess, query: url.searchParams }, activeTheme, locale, presentation), languageHeaders);
+          return respond(res, 200, render(app, page, appRegistry, readRecords, record, { ...entityAccess, query: url.searchParams }, activeTheme, locale, presentation), languageHeaders);
         }
         if (actionSegments.length !== 0) return problem(res, 404, 'Page not found.');
-        return respond(res, 200, render(app, page, registry, readRecords, undefined, { ...entityAccess, query: url.searchParams }, activeTheme, locale, presentation), languageHeaders);
+        return respond(res, 200, render(app, page, appRegistry, readRecords, undefined, { ...entityAccess, query: url.searchParams }, activeTheme, locale, presentation), languageHeaders);
       }
-      const match = appAction(app, registry, blockId);
+      const match = appAction(app, appRegistry, blockId);
       if (!match) return problem(res, 404, 'Route not found.');
       const { block, capability: { action }, page } = match;
       if (req.headers.origin !== 'http://' + host) return problem(res, 403, 'Submit from the app page.');
@@ -155,10 +160,11 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
       const search = block.type === 'entity-list' ? entityListReturnQuery(block, url.searchParams) : '';
       return redirect(res, pagePath(appId, page.id) + search, previewReview ? appHeaders : {});
     } catch (error) {
+      if ((error instanceof CollectionLimitError || error instanceof DefinitionLimitError) && !res.headersSent) return problem(res, 507, error.message);
       console.error('Sintheto:', error.message);
       if (!res.headersSent) problem(res, 500, 'Sintheto could not complete this request.');
       else res.end();
-    }
+    } finally { pending--; }
   });
   let interval;
   let scanning = false;
@@ -171,8 +177,9 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
       if (stopped) return;
       const time = now();
       for (const app of apps.values()) {
+        const appRegistry = registryForApp(app.id);
         for (const page of appPages(app)) {
-          for (const { block, capability } of walkBlocks(page.blocks, registry)) {
+          for (const { block, capability } of walkBlocks(page.blocks, appRegistry)) {
             if (!capability.tick) continue;
             capability.tick(block, {
               now: time,
@@ -184,7 +191,7 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
         }
       }
     } catch (error) {
-      console.error('Sintheto workflow worker:', error.message);
+      if (!(error instanceof DefinitionLimitError)) console.error('Sintheto workflow worker:', error.message);
     } finally { scanning = false; }
   }
   server.on('listening', () => {

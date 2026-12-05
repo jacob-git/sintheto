@@ -62,16 +62,22 @@ export function validate(app, registry) {
   return app;
 }
 
-export async function loadApps(directory, registry) {
+export class DefinitionLimitError extends Error {
+  constructor() { super('This workspace has reached its definition limit.'); }
+}
+
+export async function loadApps(directory, registry, { maxFiles = Infinity, registryForApp = () => registry } = {}) {
   const entries = await readdir(directory, { withFileTypes: true });
+  const files = entries.filter(entry => entry.isFile() && /\.json$/i.test(entry.name));
+  if (files.length > maxFiles) throw new DefinitionLimitError();
   const groups = new Map();
   const errors = [];
-  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
-    if (!entry.isFile() || !/\.json$/i.test(entry.name)) continue;
+  for (const entry of files.sort((a, b) => a.name.localeCompare(b.name))) {
     try {
       const data = await readFile(join(directory, entry.name));
       if (data.length > 128 * 1024) fail('definition exceeds 128 KiB');
-      const app = validate(JSON.parse(data.toString('utf8')), registry);
+      const candidate = JSON.parse(data.toString('utf8'));
+      const app = validate(candidate, registryForApp(candidate?.id));
       if (!groups.has(app.id)) groups.set(app.id, []);
       groups.get(app.id).push(app);
     } catch (error) {

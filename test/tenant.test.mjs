@@ -86,3 +86,70 @@ test('tenant provisioning requires host membership and rejects aliased directori
   await symlink(join(root, 'alpha'), join(root, 'beta'), 'dir');
   assert.throws(() => createTenantServer({ root, tenantId: 'beta', authenticate }), /not symbolic links/);
 });
+
+test('tenant connectors are denied by default and explicitly granted per app and operation', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'sintheto-tenant-grants-'));
+  t.after(() => rm(root, { force: true, recursive: true }));
+  const attached = await listen(t, createTenantServer({ root, tenantId: 'alpha', authenticate, configure(registry) {
+    const base = mockCatalogPack.connectors['demo-catalog'];
+    registry.installPack({
+      ...mockCatalogPack, connectors: {
+        'demo-catalog': { ...base, operations: { ...base.operations, second: base.operations.list } }
+      }
+    }, ['fixtures:read']);
+    return { connectorGrants: { 'catalog-desk': ['demo-catalog.list'] } };
+  } }));
+  const connectorApp = (id, operation) => ({ id, title: id, version: 1, blocks: [{
+    type: 'layout', mode: 'stack', blocks: [{ type: 'connector-table', heading: 'Catalog',
+      connector: 'demo-catalog', operation, input: { catalog: 'equipment' }, columns: ['item'] }]
+  }] });
+  const dir = join(root, 'alpha', 'apps');
+  await writeFile(join(dir, 'desk.json'), JSON.stringify(connectorApp('catalog-desk', 'list')));
+  await writeFile(join(dir, 'other.json'), JSON.stringify(connectorApp('other-catalog', 'list')));
+  const open = path => attached(path, { session: 'alpha' });
+  const allowed = await open('/catalog-desk');
+  assert.equal(allowed.status, 200);
+  assert.match(await allowed.text(), /Projector/);
+  const blocked = await open('/other-catalog');
+  assert.equal(blocked.status, 404);
+  assert.doesNotMatch(await blocked.text(), /Projector/);
+  await writeFile(join(dir, 'desk.json'), JSON.stringify(connectorApp('catalog-desk', 'second')));
+  assert.equal((await open('/catalog-desk')).status, 404);
+});
+
+test('managed tenant limits reject excess requests and records without changing stored data', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'sintheto-tenant-limits-'));
+  t.after(() => rm(root, { force: true, recursive: true }));
+  const entered = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  const request = await listen(t, createTenantServer({
+    root, tenantId: 'alpha',
+    authenticate: async req => {
+      if (req.headers['x-fixture-wait'] === 'yes') {
+        entered.resolve();
+        await resume.promise;
+      }
+      return authenticate(req);
+    },
+    configure: () => ({ limits: { apps: 1, rowsPerCollection: 1, bytesPerCollection: 256, activeRequests: 1 } })
+  }));
+  const dir = join(root, 'alpha', 'apps');
+  await writeFile(join(dir, 'desk.json'), JSON.stringify(app('desk', 'Capacity desk')));
+  const session = 'alpha';
+  const first = request('/desk', { session, headers: { 'x-fixture-wait': 'yes' } });
+  await entered.promise;
+  try { assert.equal((await request('/desk', { session })).status, 429); }
+  finally { resume.resolve(); }
+  assert.equal((await first).status, 200);
+  const submit = text => request('/desk/requests', { session, data: { text } });
+  assert.equal((await submit('A'.repeat(190))).status, 507);
+  assert.equal((await submit('One permitted record')).status, 303);
+  assert.equal((await submit('Second record')).status, 507);
+  const page = await (await request('/desk', { session })).text();
+  assert.match(page, /One permitted record/);
+  assert.doesNotMatch(page, /Second record/);
+  await writeFile(join(dir, 'other.json'), JSON.stringify(app('other', 'Other desk')));
+  const limited = await request('/desk', { session });
+  assert.equal(limited.status, 507);
+  assert.match(await limited.text(), /definition limit/);
+});

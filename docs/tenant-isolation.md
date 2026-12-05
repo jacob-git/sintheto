@@ -14,6 +14,7 @@ const server = createTenantServer({
   configure(registry, tenantId) {
     // Install only host-approved capabilities here.
     // Construct adapters with credentials for this tenant alone.
+    return { limits: { apps: 20, activeRequests: 8 } };
   }
 });
 
@@ -38,7 +39,24 @@ expose a registration or tenant-switching endpoint.
 The operator must control the directories, provisioning, listeners, and
 credential adapters. Do not give tenant authors filesystem access. This
 isolates configured application resources; it does not sandbox trusted
-plug-in JavaScript, separate operating-system privileges, isolate resource
-use in a shared process, or restrict a tenant-wide connector to specific
-apps. App-specific connector authorization, definition and storage
-quotas, hard execution limits, and production sign-in are separate work.
+plug-in JavaScript, separate operating-system privileges, or guarantee CPU and memory
+isolation in a shared process. Production sign-in is separate.
+
+## App connector grants and limits
+
+An installed operation is unavailable to app blueprints until the host
+explicitly grants it to an app ID. After installing a connector, return
+`connectorGrants: { 'inventory-desk': ['inventory.list'] }` from
+`configure`. This grants only the named operation, not every operation
+or other app in the workspace. Blueprints cannot add or change grants.
+An app referencing an ungranted operation fails validation. The
+tenant-wide catalog can still describe what the host installed; the catalog
+is not a grant. Plug-in implementation code itself must be trusted.
+
+Dedicated tenants default to 50 definition files, 1,000 rows and 1 MiB
+per entity or workflow collection, and 16 active HTTP requests. To
+override these, return `limits` with `apps`, `rowsPerCollection`,
+`bytesPerCollection`, or `activeRequests` from `configure`. The file
+and collection limits apply to background work too. A rejected write
+leaves the prior collection intact. These limits do not cap cumulative
+receipt storage, terminate stuck plug-ins, or provide a hosted sandbox.

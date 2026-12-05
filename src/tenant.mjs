@@ -2,6 +2,8 @@ import { lstatSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createBuiltinRegistry } from './capabilities/builtins.mjs';
 import { createAppServer } from './server.mjs';
+import { loadApps } from './definition.mjs';
+import { createFileStorage } from './storage.mjs';
 import { id } from './validation.mjs';
 
 function ownedDirectory(path) {
@@ -9,6 +11,42 @@ function ownedDirectory(path) {
   catch (error) { if (error.code !== 'EEXIST') throw error; }
   if (!lstatSync(path).isDirectory()) throw new Error('Tenant paths must be directories, not symbolic links: ' + path);
   return path;
+}
+
+function scopedRegistries(registry, grants) {
+  if (!grants || typeof grants !== 'object' || Array.isArray(grants)) {
+    throw new TypeError('Connector grants must map app IDs to lists of operations');
+  }
+  const noConnectors = Object.freeze({ get: registry.get, getConnector: () => undefined });
+  const apps = new Map();
+  for (const [app, allow] of Object.entries(grants)) {
+    id(app, 'grant app ID');
+    if (!Array.isArray(allow)) throw new TypeError('Connector grants require operation lists');
+    const connectors = new Map();
+    for (const entry of allow) {
+      if (typeof entry !== 'string' || !/^[a-z][a-z0-9-]{0,47}\.[a-z][a-z0-9-]{0,47}$/.test(entry)) {
+        throw new TypeError('Use connector.operation in a connector grant');
+      }
+      const [name, operation] = entry.split('.');
+      const connector = registry.getConnector(name);
+      if (!connector || !Object.hasOwn(connector.operations, operation)) throw new Error('Connector grant is not installed: ' + entry);
+      if (!connectors.has(name)) connectors.set(name, { ...connector, operations: Object.create(null) });
+      connectors.get(name).operations[operation] = connector.operations[operation];
+    }
+    for (const connector of connectors.values()) {
+      Object.freeze(connector.operations);
+      Object.freeze(connector);
+    }
+    apps.set(app, Object.freeze({ get: registry.get, getConnector: name => connectors.get(name) }));
+  }
+  return app => apps.get(app) ?? noConnectors;
+}
+
+function positiveLimit(value, name, max) {
+  if (!Number.isSafeInteger(value) || value < 1 || value > max) {
+    throw new RangeError(name + ' must be an integer from 1 to ' + max);
+  }
+  return value;
 }
 
 /**
@@ -29,9 +67,16 @@ export function createTenantServer({ root, tenantId, authenticate, configure }) 
   const registry = createBuiltinRegistry();
   const options = configure?.(registry, tenantId) ?? {};
   if (typeof options.then === 'function') throw new TypeError('Tenant configure must complete synchronously');
-  const { assets, renderers, theme } = options;
+  const { assets, renderers, theme, connectorGrants = {}, limits = {} } = options;
+  const maxFiles = positiveLimit(limits.apps ?? 50, 'apps', 500);
+  const maxRows = positiveLimit(limits.rowsPerCollection ?? 1000, 'rowsPerCollection', 50_000);
+  const maxBytes = positiveLimit(limits.bytesPerCollection ?? 1024 * 1024, 'bytesPerCollection', 16 * 1024 * 1024);
+  const maxRequests = positiveLimit(limits.activeRequests ?? 16, 'activeRequests', 256);
+  const registryForApp = scopedRegistries(registry, connectorGrants);
+  const storage = createFileStorage(dataDirectory, { maxRows, maxBytes });
   return createAppServer({
-    directory, dataDirectory, registry, assets, renderers, theme,
+    directory, registry, assets, renderers, theme, registryForApp, maxRequests, storage,
+    getDefinitions: () => loadApps(directory, registry, { registryForApp, maxFiles }),
     requireIdentity: true,
     authenticate: async req => {
       const membership = await authenticate(req, tenantId);

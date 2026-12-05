@@ -1,10 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createReceiptWriter } from './receipts.mjs';
 import { id } from './validation.mjs';
 
-export function createFileStorage(directory) {
+export class CollectionLimitError extends Error {
+  constructor() { super('This collection has reached its storage limit.'); }
+}
+
+export function createFileStorage(directory, { maxRows = Infinity, maxBytes = Infinity } = {}) {
   const scopes = new Map([
     ['workflow', directory],
     ['entity', join(directory, 'entities')]
@@ -18,14 +22,25 @@ export function createFileStorage(directory) {
   };
   return {
     read(scope, app, collection) {
-      try { return JSON.parse(readFileSync(file(scope, app, collection), 'utf8')); }
+      try {
+        const path = file(scope, app, collection);
+        if (maxBytes !== Infinity && statSync(path).size > maxBytes) throw new CollectionLimitError();
+        const body = readFileSync(path);
+        if (body.length > maxBytes) throw new CollectionLimitError();
+        const rows = JSON.parse(body.toString('utf8'));
+        if (rows.length > maxRows) throw new CollectionLimitError();
+        return rows;
+      }
       catch (error) { if (error.code === 'ENOENT') return []; throw error; }
     },
     save(scope, app, collection, rows) {
       const path = file(scope, app, collection);
+      if (rows.length > maxRows) throw new CollectionLimitError();
+      const body = JSON.stringify(rows) + '\n';
+      if (Buffer.byteLength(body) > maxBytes) throw new CollectionLimitError();
       const temp = path + '.' + randomUUID() + '.tmp';
       try {
-        writeFileSync(temp, JSON.stringify(rows) + '\n', { flag: 'wx', mode: 0o600 });
+        writeFileSync(temp, body, { flag: 'wx', mode: 0o600 });
         renameSync(temp, path);
       } finally {
         try { unlinkSync(temp); } catch (error) { if (error.code !== 'ENOENT') throw error; }

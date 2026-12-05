@@ -7,7 +7,7 @@
 - Start with the first unchecked item in **Next**, unless it is blocked. Move on when its acceptance check passes. Use the stable IDs in commits and discussions.
 - Update the checkbox and the **Current focus** line in the same change that completes the item. Keep wishlist items unchecked until verified. Split a task here if it gets too large.
 - Work on `main` unless the owner asks for a branch. Follow [AGENTS.md](AGENTS.md), especially approval before any third-party runtime dependency. Run `npm test` for runtime changes.
-- **Current focus: SIN-009, flagship browser quality gate; SIN-503b tenant scopes and limits is the next independent task; SIN-406 awaits a configured provider for live verification.** Keep the default runtime dependency-free.
+- **Current focus: SIN-009, flagship browser quality gate; SIN-504 is the next independent task; SIN-406 awaits a configured provider for live verification.** Keep the default runtime dependency-free.
 
 ## Product guardrails
 
@@ -90,7 +90,8 @@
 - [x] **SIN-502 Identity and server-side authorization.** Add authenticated actors and app, record, and action permissions. **Done when:** a submitter cannot approve via the UI or a direct request and a reviewer can.
   - Verified with an embedded host identity adapter and fictional Studio sessions. Production identity-provider configuration is separate.
 - [x] **SIN-503a Dedicated tenant runtime boundaries.** Gate all routes on verified membership and isolate definitions, records, capability registries, and workflow workers. [Embedding and trust model](docs/tenant-isolation.md).
-- [ ] **SIN-503b App-scoped capabilities and tenant resource limits.** Add app-specific connector authorization, quotas and execution limits. Verify limits across foreground requests and background work before offering shared hosting.
+- [x] **SIN-503b App-scoped connector grants and basic quotas.** Deny ungranted operations, and cap definition count, collection capacity, and concurrent requests.
+- [ ] **SIN-503c Hard limits for shared hosting.** Prove execution cancellation, CPU/memory and cumulative receipt limits under foreground and background load before offering multi-tenant hosting.
 - [ ] **SIN-504 Audit and optional release summary.** Record who changed definitions, approved publishes, and ran actions. Show what a release can read or do and what checks passed. **Done when:** a maintainer can trace an action and a deployment to their exact definition. Reuse existing verification tools before considering a separate release checker.
 - [ ] **SIN-505 Operational scale.** Cache validated definitions with safe invalidation, measure load and response time as app and record counts rise, and add diagnostics for validation and workflow failures. **Done when:** a documented benchmark shows where the single-process design stops meeting agreed targets.
 - [ ] **SIN-506 Self-hosted and embedded distribution.** Document one install hosting many apps; evaluate an SDK for embedding the runtime in an existing product. **Done when:** a new team can serve more than one app from one deployment and embedding requires no repo per app.
