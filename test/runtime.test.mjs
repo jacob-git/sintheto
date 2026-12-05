@@ -81,7 +81,7 @@ test('one live CLI hosts two samples, then loads a third with no restart or code
     approvedPath = '/requests/equipment/' + id;
     const allowed = await post(running.url, approvedPath, { current: 'submitted', next: 'approved' });
     assert.equal(allowed.status, 303);
-    assert.match((await get(running.url, '/requests')).html, /Projector &lt;portable&gt;<\/strong> <span>· Approved/);
+    assert.match((await get(running.url, '/requests')).html, /Projector &lt;portable&gt;<\/strong><span class="record-state">Approved/);
     const forbidden = await post(running.url, approvedPath, { current: 'approved', next: 'declined' });
     assert.equal(forbidden.status, 409);
   });
@@ -92,11 +92,11 @@ test('one live CLI hosts two samples, then loads a third with no restart or code
     const result = await post(running.url, '/volunteers/signups', { text: 'Saturday helper' });
     assert.equal(result.status, 303);
     const queued = (await get(running.url, '/volunteers')).html;
-    assert.match(queued, /Saturday helper<\/strong> <span>· Waitlisted/);
+    assert.match(queued, /Saturday helper<\/strong><span class="record-state">Waitlisted/);
     const path = '/volunteers/signups/' + requestId(queued, 'volunteers', 'signups');
     assert.equal((await post(running.url, path, { current: 'waitlisted', next: 'confirmed' })).status, 303);
     assert.equal((await post(running.url, path, { current: 'confirmed', next: 'checked-in' })).status, 303);
-    assert.match((await get(running.url, '/volunteers')).html, /Saturday helper<\/strong> <span>· Checked in/);
+    assert.match((await get(running.url, '/volunteers')).html, /Saturday helper<\/strong><span class="record-state">Checked in/);
     assert.doesNotMatch((await get(running.url, '/requests')).html, /Saturday helper/);
   });
   await t.test('skips invalid definitions without taking down the other apps', async () => {
@@ -115,7 +115,7 @@ test('one live CLI hosts two samples, then loads a third with no restart or code
   await t.test('loads the saved status on restart', async () => {
     await running.stop();
     running = await start(apps, data);
-    assert.match((await get(running.url, '/requests')).html, /Projector &lt;portable&gt;<\/strong> <span>· Approved/);
+    assert.match((await get(running.url, '/requests')).html, /Projector &lt;portable&gt;<\/strong><span class="record-state">Approved/);
   });
 });
 
@@ -323,7 +323,7 @@ test('workflow events validate, branch by thresholds, and leave rejected transit
   assert.deepEqual(rows.map(row => [row.text, row.state, row.values.amount]), [
     ['Desk lamp', 'submitted', 45], ['Projector', 'manager-review', 500]
   ]);
-  assert.match((await get(url, '/expenses')).html, /Projector<\/strong> <span>· Manager review required/);
+  assert.match((await get(url, '/expenses')).html, /Projector<\/strong><span class="record-state">Manager review required/);
   await post(url, '/guarded-expenses/approvals', { text: 'Protected', amount: '600' });
   const guardedPath = join(data, 'guarded-expenses.approvals.json');
   const [protectedRow] = JSON.parse(await readFile(guardedPath, 'utf8'));
@@ -341,7 +341,7 @@ test('host themes restyle the same JSON app and capability without changing save
   const submitted = await post(running.url, '/requests/equipment', { text: 'Same app, same record' });
   assert.equal(submitted.status, 303);
   const light = (await get(running.url, '/requests')).html;
-  assert.match(light, /style="color-scheme:light;--sin-canvas:#f2f5f5/);
+  assert.match(light, /style="color-scheme:light;--sin-canvas:#f8f7fb/);
   const id = requestId(light, 'requests', 'equipment');
   await running.stop();
   running = await start('apps', data, ['--theme-file', 'examples/midnight-theme.json']);
@@ -351,7 +351,7 @@ test('host themes restyle the same JSON app and capability without changing save
   assert.equal(requestId(dark, 'requests', 'equipment'), id);
   const action = '/requests/equipment/' + id;
   assert.equal((await post(running.url, action, { current: 'submitted', next: 'approved' })).status, 303);
-  assert.match((await get(running.url, '/requests')).html, /Same app, same record<\/strong> <span>· Approved/);
+  assert.match((await get(running.url, '/requests')).html, /Same app, same record<\/strong><span class="record-state">Approved/);
   assert.equal((await post(running.url, action, { current: 'approved', next: 'declined' })).status, 409);
 });
 
@@ -380,19 +380,20 @@ test('one volunteer workflow renders in Spanish and English and shares records a
   const html = await page.text();
   assert.match(html, /<html lang="es"/);
   assert.match(html, /<title>Inscripciones de voluntariado<\/title>/);
-  assert.match(html, /<a class="skip-link" href="#main-content">Ir al contenido<\/a><main id="main-content" tabindex="-1">/);
+  assert.match(html, /<a class="skip-link" href="#main-content">Ir al contenido<\/a>/);
+  assert.match(html, /<main><header class="app-page-heading"><h1 id="main-content" tabindex="-1">Inscripciones de voluntariado<\/h1>/);
   assert.match(html, /<label for="field-signups">Nombre y tarea<\/label> <input id="field-signups"/);
   assert.match(html, /<button type="submit">Enviar<\/button>/);
   assert.match(html, /Aún no hay inscripciones/);
   assert.equal((await post(running.url, '/volunteers/signups', { text: 'Evening setup' })).status, 303);
   const roster = await (await spanish()).text();
-  assert.match(roster, /Evening setup<\/strong> <span>· En lista de espera/);
+  assert.match(roster, /Evening setup<\/strong><span class="record-state">En lista de espera/);
   assert.match(roster, /name="next" value="confirmed">Confirmada/);
   const id = requestId(roster, 'volunteers', 'signups');
   assert.equal((await post(running.url, '/volunteers/signups/' + id, { current: 'waitlisted', next: 'confirmed' })).status, 303);
   const english = await fetch(route, { headers: { 'accept-language': 'es;q=0, fr' } });
   assert.equal(english.headers.get('content-language'), 'en');
-  assert.match(await english.text(), /Evening setup<\/strong> <span>· Confirmed/);
+  assert.match(await english.text(), /Evening setup<\/strong><span class="record-state">Confirmed/);
 });
 
 test('translation dictionaries are validated and number display follows the negotiated locale', async () => {

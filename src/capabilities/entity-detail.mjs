@@ -24,7 +24,7 @@ export const entityDetailCapability = {
     const binding = context.pageState.read(block.selection);
     const heading = '<h2>' + esc(block.heading) + '</h2>';
     if (!binding.record) return '<section class="entity-detail">' + heading +
-      '<p>' + (binding.id ? 'That record was not found.' : 'Select a record to see its details.') + '</p></section>';
+      '<p class="empty-state">' + (binding.id ? 'That record was not found.' : 'Select a record to see its details.') + '</p></section>';
     const entity = context.entities.get(binding.entity);
     const byId = new Map(entity.fields.map(field => [field.id, field]));
     const fields = block.fields?.map(field => byId.get(field)) ?? entity.fields;

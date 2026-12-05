@@ -1,8 +1,4 @@
-const defaults = Object.freeze({
-  canvas: '#f2f5f5', surface: '#ffffff', text: '#172924', muted: '#36594b',
-  border: '#ccdcda', inputBorder: '#6d847d', accent: '#145f51',
-  accentSurface: '#e9f6f0', accentText: '#103b32', focus: '#145f51', radius: 12
-});
+import { lightPalette as defaults } from './ui-design.mjs';
 const presets = new Map([
   ['light', { scheme: 'light', tokens: defaults }],
   ['midnight', { scheme: 'dark', tokens: {

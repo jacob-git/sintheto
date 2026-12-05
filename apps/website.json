@@ -2,15 +2,20 @@
   "version": 1,
   "id": "website",
   "title": "Sintheto Field Guide",
+  "presentation": "editorial",
   "blocks": [
     {
       "type": "content-page",
       "heading": "The blueprint is the app.",
-      "body": "This site is defined in one YAML file. No app-specific code was generated.",
+      "body": "This guide runs from a single JSON blueprint. Explore the same building blocks in an approval workflow or a searchable directory.",
       "sections": [
         {
           "heading": "Try the request tracker",
-          "body": "Open Equipment Requests from the app list to try a live workflow."
+          "body": "Open Equipment Requests from the app list. Submit a request, then see how the workflow records an approval or a decline."
+        },
+        {
+          "heading": "Explore a data app",
+          "body": "Open Community Directory to search records, choose a result, and see the same details on a desktop or a phone."
         }
       ]
     }

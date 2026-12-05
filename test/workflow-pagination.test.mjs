@@ -63,5 +63,5 @@ test('workflow pagination applies after record permissions and preserves the pag
   });
   assert.equal(post.status, 303);
   assert.equal(post.headers.get('location'), '/desk/queue?requests.page=2');
-  assert.match(await read('?requests.page=2', 'reviewer'), /Own middle<\/strong> <span>· Approved/);
+  assert.match(await read('?requests.page=2', 'reviewer'), /Own middle<\/strong><span class="record-state">Approved/);
 });

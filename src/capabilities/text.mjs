@@ -8,6 +8,6 @@ export const textCapability = {
     text(block.body, at + '.body', 4000);
   },
   render(block, { locale: { t } }) {
-    return '<section><h2>' + esc(t(block.heading)) + '</h2><p>' + esc(t(block.body)) + '</p></section>';
+    return '<section class="text-block"><h2>' + esc(t(block.heading)) + '</h2><p>' + esc(t(block.body)) + '</p></section>';
   }
 };

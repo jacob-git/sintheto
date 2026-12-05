@@ -123,8 +123,10 @@ export const workflowCapability = {
         return '<button name="next" value="' + esc(next) + '">' + esc(t(label)) + '</button>';
       }).join('');
       const values = workflowFields(block).filter(field => record.values?.[field.id] !== undefined)
-        .map(field => '<span> · ' + esc(t(field.label)) + ': ' + esc(workflowValue(field, record.values[field.id], context)) + '</span>').join('');
-      return '<li><strong>' + esc(record.text) + '</strong> <span>· ' + esc(current ? t(current.label) : record.state) + '</span>' + values + describeRun(block, record, locale) +
+        .map(field => '<div><dt>' + esc(t(field.label)) + '</dt><dd>' + esc(workflowValue(field, record.values[field.id], context)) + '</dd></div>').join('');
+      return '<li><div class="workflow-record-heading"><strong>' + esc(record.text) + '</strong><span class="record-state">' +
+        esc(current ? t(current.label) : record.state) + '</span></div>' +
+        (values ? '<dl class="workflow-values">' + values + '</dl>' : '') + describeRun(block, record, locale) +
         (actions ? '<form method="post" action="' + route + '/' + esc(record.id) + esc(result.actionQuery) + '"><input type="hidden" name="current" value="' +
           esc(record.state) + '">' + (isApprovalState(block, record.state)
             ? '<label><input type="checkbox" name="approved" value="yes" required> ' + esc(t('Confirm approval decision')) + '</label>' : '') +
@@ -135,7 +137,7 @@ export const workflowCapability = {
       '" name="text" required maxlength="200"></div>' + referenceInputs + textInputs + numericInputs + ' <button type="submit">' +
       esc(t('Submit')) + '</button></form>' : '<p>Review-only view. This account cannot submit requests.</p>';
     return '<section><h2>' + esc(t(block.heading)) + '</h2>' + intake +
-      (rows ? '<ul class="workflow-rows">' + rows + '</ul>' : '<p>' + esc(t('No records yet.')) + '</p>') + result.controls + '</section>';
+      (rows ? '<ul class="workflow-rows">' + rows + '</ul>' : '<p class="empty-state">' + esc(t('No records yet.')) + '</p>') + result.controls + '</section>';
   },
   action(block, { segments, data, readRecords, saveRecords, readEntity, actor, now = Date.now }) {
     // From read through save there is no await: one server process serializes these mutations.

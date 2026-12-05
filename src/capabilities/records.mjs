@@ -40,12 +40,12 @@ export const recordsCapability = {
       const stateLabel = record => locale.t(workflow.states.find(state => state.id === record.state)?.label ?? record.state);
       const href = record => esc(pagePath(appId, block.detailPage, record.id));
       const body = sorted.map(record =>
-        '<tr><td><a href="' + href(record) + '">' + esc(record.text) + '</a></td><td>' +
-        esc(stateLabel(record)) + '</td>' +
+        '<tr><td><a href="' + href(record) + '">' + esc(record.text) + '</a></td><td><span class="record-state">' +
+        esc(stateLabel(record)) + '</span></td>' +
         fields.map(field => '<td>' + esc(workflowValue(field, record.values?.[field.id], context)) + '</td>').join('') + '</tr>'
       ).join('');
       const cards = sorted.map(record => '<li><a href="' + href(record) + '">' + esc(record.text) +
-        '</a><p>' + esc(stateLabel(record)) + '</p><dl>' + fields.map(field => '<div><dt>' + esc(locale.t(field.label)) +
+        '</a> <span class="record-state">' + esc(stateLabel(record)) + '</span><dl>' + fields.map(field => '<div><dt>' + esc(locale.t(field.label)) +
           '</dt><dd>' + esc(workflowValue(field, record.values?.[field.id], context)) + '</dd></div>').join('') + '</dl></li>').join('');
       return '<section><h2>' + esc(block.heading) + '</h2><div class="entity-table workflow-register-table"><table><caption>' +
         esc(block.heading) + ' · newest first</caption><thead><tr><th scope="col">Request</th><th scope="col">Status</th>' +
@@ -56,7 +56,7 @@ export const recordsCapability = {
       '<li><a href="' + esc(pagePath(appId, block.detailPage, record.id)) + '">' + esc(record.text) + '</a></li>'
     );
     return '<section><h2>' + esc(block.heading) + '</h2>' +
-      (rows.length ? '<ul>' + rows.join('') + '</ul>' : '<p>No records yet.</p>') + '</section>';
+      (rows.length ? '<ul class="records-list">' + rows.join('') + '</ul>' : '<p class="empty-state">No records yet.</p>') + '</section>';
   }
 };
 

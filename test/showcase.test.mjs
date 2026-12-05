@@ -43,7 +43,10 @@ test('one showcase serves the Northline and Facilities flagship workflows with i
   assert.match(home, /Explore flagship demos/);
   assert.match(home, /href="\/hospital-facilities">Open Facilities Desk/);
   assert.match(home, /href="\/northline">Open Northline/);
-  assert.match(home, /<details class="reference-apps"><summary>Browse the smaller reference apps/);
+  const directory = home.match(/<ul class="app-grid">([\s\S]*?)<\/ul>/)?.[1];
+  assert.match(directory, /href="\/directory"/);
+  assert.match(directory, /href="\/northline"/);
+  assert.match(directory, /href="\/hospital-facilities"/);
   const overview = await get('/northline');
   assert.match(overview, /class="app-body workspace-app"/);
   assert.match(overview, /Requests in register<\/dt><dd>6<\/dd>/);
@@ -58,8 +61,8 @@ test('one showcase serves the Northline and Facilities flagship workflows with i
   assert.equal(await post('/northline/spend', { text: 'Storage crates', team: 'Facilities', supplier, amount: '4999' }), 303);
   assert.equal(await post('/northline/spend', { text: 'Inventory scanners', team: 'Technology', supplier, amount: '5000' }), 303);
   const queue = await get('/northline/requests');
-  assert.match(queue, /<strong>Storage crates<\/strong> <span>· Standard review/);
-  assert.match(queue, /<strong>Inventory scanners<\/strong> <span>· Escalated review/);
+  assert.match(queue, /<strong>Storage crates<\/strong><span class="record-state">Standard review/);
+  assert.match(queue, /<strong>Inventory scanners<\/strong><span class="record-state">Escalated review/);
   const details = await get('/northline/register');
   const link = details.match(/href="(\/northline\/purchase\/[0-9a-f-]{36})">Inventory scanners/)[1];
   const id = link.split('/').at(-1);

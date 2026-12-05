@@ -59,9 +59,9 @@ export const entityFormCapability = {
     const rows = readEntity(entity.id).map(row => '<li>' +
       entity.fields.map(field => entityDisplayValue(field, row.values[field.id], context)).filter(Boolean).join(' · ') +
       '</li>').join('');
-    return '<section><h2>' + esc(block.heading) + '</h2><form method="post" action="/' + appId + '/' +
+    return '<section><h2>' + esc(block.heading) + '</h2><form class="entity-entry" method="post" action="/' + appId + '/' +
       block.id + '">' + input + '<button type="submit">Create record</button></form>' +
-      (rows ? '<ul>' + rows + '</ul>' : '<p>No records yet.</p>') + '</section>';
+      (rows ? '<ul class="entity-saved">' + rows + '</ul>' : '<p class="empty-state">No records yet.</p>') + '</section>';
   },
   action(block, context) {
     if (context.segments.length) return { status: 404, message: 'Route not found.' };

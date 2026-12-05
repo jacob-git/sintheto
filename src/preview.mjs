@@ -6,6 +6,8 @@ import { validate } from './definition.mjs';
 import { esc } from './render.mjs';
 import { createAppServer } from './server.mjs';
 import { enterDurableState } from './workflow-durable.mjs';
+import { lightPalette, sinthetoMark, uiFont } from './ui-design.mjs';
+import { tokenCss } from './theme.mjs';
 
 const maxBytes = 128 * 1024;
 const maxChanges = 150;
@@ -77,7 +79,33 @@ function seedSampleRecords(app, registry, storage) {
   }
 }
 
-const css = 'body{font:1rem/1.5 system-ui,sans-serif;background:#eff4f2;color:#172924;margin:0}main{max-width:78rem;padding:1.5rem;margin:auto}h1{line-height:1.15}p{max-width:72ch}.label{color:#145f51;font-weight:700;text-transform:uppercase;letter-spacing:.09em}nav{display:flex;flex-wrap:wrap;gap:.75rem;margin:1rem 0}a{color:#145f51}nav a{padding:.4rem .8rem;border:1px solid #145f51;border-radius:6px}nav a[aria-current]{background:#145f51;color:white}a:focus-visible,summary:focus-visible,iframe:focus-visible{outline:3px solid #145f51;outline-offset:3px}iframe{display:block;width:100%;height:44rem;max-height:80vh;border:1px solid #6d847d;border-radius:12px;background:white;box-sizing:border-box;margin:auto}iframe.phone{width:min(100%,390px)}details{margin:1rem 0;background:white;padding:1rem;border-radius:12px}summary{font-weight:700;cursor:pointer}.diff{padding:0;list-style:none}.diff li{border-top:1px solid #ccdcda;padding:.65rem 0}.values{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.75rem}.values pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:.25rem 0;padding:.6rem;background:#eff4f2}';
+const css = `
+:root{color-scheme:light;${tokenCss(lightPalette)};--preview-gutter:clamp(1rem,3vw,2.5rem)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--sin-canvas);color:var(--sin-text);font:1rem/1.5 ${uiFont}}
+.review-bar{border-bottom:1px solid var(--sin-border);background:var(--sin-surface)}
+.review-bar>div{min-height:4rem;display:flex;align-items:center;justify-content:space-between;gap:.75rem}
+.review-bar>div,main{width:min(100%,83rem);margin-inline:auto;padding-inline:var(--preview-gutter)}
+.review-brand{display:inline-flex;align-items:center;gap:.55rem;font-weight:720;letter-spacing:-.03em}
+.review-brand svg{width:1.9rem;height:1.9rem;flex:none}
+main{padding-block:clamp(1rem,3vw,2.4rem) 3rem}
+.review-heading{display:flex;justify-content:space-between;align-items:end;flex-wrap:wrap;gap:.7rem 1.2rem;margin-bottom:.9rem}
+h1{margin:0;font-size:clamp(1.7rem,4.4vw,2.8rem);line-height:1.12;letter-spacing:-.048em;overflow-wrap:anywhere}
+p{max-width:65ch;margin:.45rem 0 0;color:var(--sin-muted);font-size:.89rem}
+nav{display:inline-flex;gap:.28rem;padding:.25rem;border:1px solid var(--sin-border);border-radius:.7rem;background:var(--sin-surface)}
+a{color:var(--sin-accent-text);font-size:.88rem;font-weight:640;text-underline-offset:.2em}
+nav a{display:block;padding:.35rem .68rem;border-radius:.45rem;text-decoration:none}
+nav a[aria-current]{background:var(--sin-accent-surface);color:var(--sin-accent-text);font-weight:720}
+a:focus-visible,summary:focus-visible,iframe:focus-visible{outline:2px solid var(--sin-focus);outline-offset:3px}
+.preview-stage{min-width:0;padding:clamp(.35rem,1.4vw,1rem);border:1px solid var(--sin-border);border-radius:1rem;background:var(--sin-accent-surface)}
+iframe{display:block;width:100%;height:47rem;max-height:85vh;margin:auto;border:1px solid var(--sin-input-border);border-radius:.7rem;background:var(--sin-surface)}
+iframe.phone{width:min(100%,390px);border-radius:1.15rem}
+details{margin:1rem 0;padding:1rem;border:1px solid var(--sin-border);border-radius:.85rem;background:var(--sin-surface)}
+summary{font-weight:690;cursor:pointer}.diff{padding:0;list-style:none}
+.diff li{padding:.65rem 0;border-top:1px solid var(--sin-border);overflow-wrap:anywhere}
+.values{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.75rem}
+.values pre{margin:.25rem 0;padding:.6rem;border-radius:.4rem;background:var(--sin-canvas);white-space:pre-wrap;overflow-wrap:anywhere}
+`;
 function review(app, diff, mode, studio) {
   const phone = mode === 'phone';
   const link = (value, title, current) =>
@@ -85,13 +113,13 @@ function review(app, diff, mode, studio) {
   const beforeAfter = (title, value) => '<div><strong>' + title + '</strong><pre>' +
     (value === null ? '(not present)' : esc(value)) + '</pre></div>';
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
-    '<title>Draft review | ' + esc(app.title) + '</title><style>' + css + '</style></head><body><main>' +
-    (studio ? '<p><a href="/__sintheto/studio">Back to Studio</a></p>' : '') +
-    '<p class="label">Sintheto · Draft preview</p><h1>' + esc(app.title) + '</h1>' +
-    '<p>Try the workflow with sample data. Records and receipts are simulated in memory and discarded when the preview stops. Nothing is published.</p>' +
-    '<nav aria-label="Preview width">' + link('desktop', 'Desktop', !phone) + link('phone', 'Phone', phone) + '</nav>' +
-    '<iframe class="' + (phone ? 'phone' : 'desktop') + '" title="' + (phone ? 'Phone' : 'Desktop') +
-    ' app preview" sandbox="allow-forms allow-same-origin" src="' + esc(pagePath(app.id, 'home')) + '"></iframe>' +
+    '<title>Draft review | ' + esc(app.title) + '</title><style>' + css + '</style></head><body>' +
+    '<header class="review-bar"><div><span class="review-brand">' + sinthetoMark + 'Draft preview</span>' +
+    (studio ? '<a href="/__sintheto/studio">Back to Studio</a>' : '') + '</div></header><main>' +
+    '<div class="review-heading"><div><h1>' + esc(app.title) + '</h1><p>Try the app with sample data. Changes are discarded when the preview server stops.</p></div>' +
+    '<nav aria-label="Preview width">' + link('desktop', 'Desktop', !phone) + link('phone', 'Phone', phone) + '</nav></div>' +
+    '<div class="preview-stage"><iframe class="' + (phone ? 'phone' : 'desktop') + '" title="' + (phone ? 'Phone' : 'Desktop') +
+    ' app preview" sandbox="allow-forms allow-same-origin" src="' + esc(pagePath(app.id, 'home')) + '"></iframe></div>' +
     (studio ? '<details>' : '<details open>') + '<summary>Blueprint changes</summary>' +
     (diff.entries.length ? '<ul class="diff">' + diff.entries.map(change =>
       '<li><strong>' + esc(change.kind) + ': ' + esc(change.path) + '</strong><div class="values">' +

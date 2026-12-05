@@ -49,7 +49,7 @@ test('approval tracker and website go directly from offline intent to running bl
   await writeFile(join(directory, 'gear.json'), updated);
   const changed = await (await fetch(origin + '/gear-requests')).text();
   assert.match(changed, /Gear Desk/);
-  assert.match(changed, /Tripod<\/strong> <span>· Approved/);
+  assert.match(changed, /Tripod<\/strong><span class="record-state">Approved/);
 });
 
 test('provider receives the installed catalog; validated candidates are data, not executable output', async t => {

@@ -100,7 +100,7 @@ test('preview CLI compares the draft, simulates workflow receipts, and does not 
     if (after.includes('Receipt written')) break;
     await wait(75);
   }
-  assert.match(after, /Preview test device<\/strong> <span>· Ready/);
+  assert.match(after, /Preview test device<\/strong><span class="record-state">Ready/);
   assert.match(after, /Receipt written/);
   assert.equal(await readFile(join(dataDirectory, 'onboarding.provision.json'), 'utf8'), originalRecords);
   assert.deepEqual(await readdir(dataDirectory), originalFiles);

@@ -19,7 +19,8 @@ export const contentPageCapability = {
       '<section><h3>' + esc(section.heading) + '</h3><p>' + esc(section.body) + '</p></section>'
     ).join('');
     return '<article class="content-pattern"><header><h2>' + esc(block.heading) +
-      '</h2><p>' + esc(block.body) + '</p></header>' + sections + '</article>';
+      '</h2><p>' + esc(block.body) + '</p></header>' +
+      (sections ? '<div class="content-sections">' + sections + '</div>' : '') + '</article>';
   }
 };
 

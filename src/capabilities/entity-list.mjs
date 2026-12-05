@@ -173,7 +173,7 @@ export const entityListCapability = {
     const table = visibleRows.length ? (context.presentation ?? defaultPresentation).render('entityTableV1', defaultTable,
       Object.freeze({ caption: block.heading, headers: Object.freeze(headers),
         rows: Object.freeze(visibleRows) }), tableHelpers) : '';
-    const mobile = block.presentation === 'adaptive' && visibleRows.length ?
+    const mobile = visibleRows.length ?
       '<ul class="entity-mobile-cards" aria-label="' + esc(block.heading) + '">' + visibleRows.map(row =>
         '<li' + (row.selected ? ' data-selected' : '') + '><dl>' + headers.map((label, i) =>
           '<dt>' + esc(label) + '</dt><dd>' + esc(row.cells[i]) + '</dd>').join('') +
@@ -197,8 +197,7 @@ export const entityListCapability = {
       '<form class="entity-controls" method="get" action="' + esc(route) + '">' + retained + selectors +
       '<button type="submit">Apply</button></form>' : '') +
       '<p>' + results.total + ' matching ' + (results.total === 1 ? 'record' : 'records') + '</p>' +
-      (table ? '<div class="entity-table' + (block.presentation === 'adaptive' ? ' entity-adaptive-table' : '') +
-        '">' + table + '</div>' : '<p>No records match.</p>') +
+      (table ? '<div class="entity-table entity-adaptive-table">' + table + '</div>' : '<p class="empty-state">No records match.</p>') +
       mobile + pager + detail + '</section>';
   },
   action(block, context) {

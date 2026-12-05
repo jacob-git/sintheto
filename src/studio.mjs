@@ -1,6 +1,8 @@
 import { createDemoIdentity, demoActors } from './demo-identity.mjs';
 import { appPages } from './application.mjs';
-import { loadStarter, starterCards } from './starter-templates.mjs';
+import { loadStarter, loadStarterCards } from './starter-templates.mjs';
+import { lightPalette, sinthetoMark, uiFont } from './ui-design.mjs';
+import { tokenCss } from './theme.mjs';
 import { authorBlueprint } from './authoring.mjs';
 import { createPreviewWorkspace } from './preview.mjs';
 import { esc } from './render.mjs';
@@ -8,34 +10,50 @@ import { text } from './validation.mjs';
 
 const route = '/__sintheto/studio';
 const css = `
+  :root{color-scheme:light;${tokenCss(lightPalette)};--studio-gutter:clamp(1rem,4vw,3rem)}
   *{box-sizing:border-box}
-  :root{font:100%/1.55 system-ui,sans-serif;color:#142b25;background:#eef3ef}
-  body{margin:0}
-  .bar{background:#102820;color:#eef8ee;padding:1rem max(1.25rem,calc((100vw - 70rem)/2))}
-  .bar div{display:flex;align-items:center;justify-content:space-between;gap:1rem;white-space:nowrap}
-  .brand{font-weight:800;letter-spacing:-.04em;font-size:1.35rem}.mode{font-size:.83rem;color:#c4d9cd}
-  main{max-width:72.5rem;margin:auto;padding:2.5rem 1.25rem 4rem}.intro{max-width:45rem;margin-bottom:2rem}
-  .eyebrow{font-weight:750;color:#135e4c;text-transform:uppercase;letter-spacing:.14em;font-size:.76rem}
-  h1{font-size:clamp(2rem,6vw,4rem);line-height:1;letter-spacing:-.065em;margin:.5rem 0 .9rem}
-  h2{letter-spacing:-.03em;margin:.2rem 0 .65rem;line-height:1.15}
-  p{margin:.4rem 0 1rem}.muted,.hint{color:#405d51}.hint{font-size:.92rem}
-  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,23rem),1fr));gap:1rem;align-items:start}
-  .card{background:#fff;border:1px solid #c4d6cc;border-radius:16px;padding:1.35rem;min-width:0}
-  .draft{border-top:5px solid #16806a;overflow-wrap:anywhere}
-  label,summary{font-weight:650}textarea,input{display:block;width:100%;padding:.6rem .75rem;margin:.35rem 0 .85rem;border:1px solid #6d847d;border-radius:7px;background:#f9fbfa;color:inherit;font:inherit}
-  textarea{min-height:6rem;resize:vertical}
-  button,.button{display:inline-block;padding:.55rem .9rem;border-radius:7px;border:1px solid #145f51;background:#145f51;color:white;font:inherit;font-weight:650;cursor:pointer;text-decoration:none}
-  .secondary{color:#145f51;background:white}.actions{display:flex;flex-wrap:wrap;gap:.5rem;margin:.9rem 0 1.25rem}
-  a{color:#145f51}:focus-visible{outline:3px solid #186a52;outline-offset:3px}
-  .starters{margin:0 0 1.3rem}.starter-heading{margin:0 0 .85rem}.starter-heading h2{margin-bottom:.35rem}
-  .starter-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.75rem}
-  .starter{display:flex;flex-direction:column;border:1px solid #c4d6cc;border-radius:14px;background:#fff;padding:1rem;min-width:0;height:100%}
-  .starter[data-kind="workflow"]{border-top:4px solid #37796c}.starter[data-kind="data"]{border-top:4px solid #345989}.starter[data-kind="content"]{border-top:4px solid #795c9e}
-  .starter .eyebrow{font-size:.65rem;margin:0 0 .45rem}.starter h3{margin:0;letter-spacing:-.025em;font-size:1.07rem}
-  .starter p:not(.eyebrow){font-size:.85rem;color:#405d51;margin:.35rem 0 .75rem}
-  .starter button{align-self:flex-start;margin-top:auto}
-  select{display:block;width:100%;padding:.6rem .75rem;margin:.35rem 0 .85rem;border:1px solid #6d847d;border-radius:7px;background:#f9fbfa;color:inherit;font:inherit}
-  details{margin-top:1.1rem}summary{cursor:pointer}.error{background:#fff4e9;color:#5c260f;border:1px solid #ad6040;border-radius:8px;padding:.75rem;margin-bottom:1rem}
+  body{margin:0;color:var(--sin-text);background:var(--sin-canvas);font:1rem/1.55 ${uiFont}}
+  .bar{background:var(--sin-surface);border-bottom:1px solid var(--sin-border)}
+  .bar div,main{width:min(100%,74rem);margin-inline:auto;padding-inline:var(--studio-gutter)}
+  .bar div{min-height:4.5rem;display:flex;align-items:center;justify-content:space-between;gap:.75rem}
+  .brand{display:inline-flex;align-items:center;gap:.6rem;font-size:1.2rem;font-weight:740;letter-spacing:-.045em;color:var(--sin-text);text-decoration:none}
+  .brand svg{width:2rem;height:2rem;flex:none}
+  .mode{font-size:.8rem;color:var(--sin-muted)}
+  main{padding-block:clamp(1.7rem,4.7vw,4rem) 4rem}
+  .intro{padding:clamp(1.35rem,4vw,3rem);border:1px solid var(--sin-border);border-radius:1.2rem;background:radial-gradient(ellipse at 96% 0%,var(--sin-accent-surface),var(--sin-surface) 76%);margin-bottom:clamp(1.5rem,4vw,3rem)}
+  h1,h2,h3{line-height:1.1;overflow-wrap:anywhere;text-wrap:balance}
+  h1{margin:0;font-size:clamp(2.45rem,6vw,4.25rem);font-weight:735;letter-spacing:-.055em}h1 em{font-style:normal;color:var(--sin-accent)}
+  h2{margin:0 0 .55rem;font-size:clamp(1.4rem,3vw,1.9rem);letter-spacing:-.038em}
+  p{margin:.45rem 0 .9rem}.muted,.hint{color:var(--sin-muted)}.hint{font-size:.89rem}
+  .intro p{max-width:50ch;margin:.7rem 0 0}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:1rem;align-items:start;margin-bottom:clamp(1.5rem,4vw,3rem)}
+  .card{padding:clamp(1rem,3vw,1.55rem);border:1px solid var(--sin-border);border-radius:var(--sin-radius);background:var(--sin-surface);min-width:0}
+  .card-title{color:var(--sin-muted);font-size:.82rem;font-weight:660;margin:0 0 .35rem}
+  label,summary{font-size:.9rem;font-weight:650}
+  textarea,input,select{display:block;width:100%;min-width:0;min-height:2.65rem;padding:.52rem .68rem;margin:.3rem 0 .85rem;border:1px solid var(--sin-input-border);border-radius:.65rem;background:var(--sin-surface);color:var(--sin-text);font:inherit}
+  textarea{min-height:5.4rem;resize:vertical}
+  button,.button{display:inline-flex;align-items:center;min-height:2.65rem;padding:.5rem .85rem;border:1px solid var(--sin-accent);border-radius:.65rem;background:var(--sin-accent);color:white;font:inherit;font-size:.9rem;font-weight:670;cursor:pointer;text-decoration:none}
+  button:hover,.button:hover{box-shadow:inset 0 0 0 1px currentColor}
+  .secondary{color:var(--sin-accent-text);background:var(--sin-surface);border-color:var(--sin-input-border)}
+  .actions{display:flex;flex-wrap:wrap;gap:.5rem;margin:.65rem 0 1.2rem}
+  a{color:var(--sin-accent-text)}:focus-visible{outline:2px solid var(--sin-focus);outline-offset:3px}
+  .starter-heading{margin:0 0 1rem}
+  .starters + .grid{margin-top:clamp(1.5rem,4vw,3rem)}
+  .starter-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18.25rem),1fr));gap:.9rem}
+  .starter{display:flex;flex-direction:column;min-width:0;overflow:hidden;border:1px solid var(--sin-border);border-radius:var(--sin-radius);background:var(--sin-surface)}
+  .starter-art{display:flex;flex-direction:column;justify-content:space-between;gap:.7rem;min-height:8.8rem;padding:.9rem 1rem .8rem;background:#f1ebfc;border-bottom:1px solid var(--sin-border);color:#392668}
+  .starter[data-kind="data"] .starter-art{background:#e8f5f0;color:#254d40}
+  .starter[data-kind="content"] .starter-art{background:#f8eee6;color:#674532}
+  .starter-art strong{font-size:1.15rem;font-weight:735;letter-spacing:-.04em;line-height:1.18;text-wrap:balance;overflow-wrap:anywhere}
+  .starter-art ul{display:flex;flex-wrap:wrap;gap:.27rem;margin:0;padding:0;list-style:none}
+  .starter-art li{min-width:0;padding:.22rem .42rem;border:1px solid #ffffffbf;border-radius:.35rem;background:#ffffffa3;font-size:.7rem;font-weight:650;overflow-wrap:anywhere}
+  .starter-body{display:flex;flex:1;flex-direction:column;align-items:start;padding:1rem}
+  .starter h3{margin:0;font-size:1.13rem;letter-spacing:-.026em}
+  .starter p{margin:.42rem 0 .8rem;color:var(--sin-muted);font-size:.87rem}
+  .starter button{margin-top:auto}
+  details{margin-top:1rem}summary{cursor:pointer}
+  .error{padding:.8rem 1rem;border:1px solid #be8869;border-radius:.65rem;background:#fff3e9;color:#662d18}
+  @media(max-width:450px){.bar div{min-height:3.75rem}.mode{display:none}}
 `;
 const designs = [['', 'Standard'], ['workspace', 'Operations workspace'], ['editorial', 'Editorial site']];
 function editableBlocks(app) {
@@ -46,7 +64,7 @@ function editableBlocks(app) {
     workflow: pages.flatMap(page => page.blocks).find(block => block.type === 'workflow')
   };
 }
-function studioPage(draft, revision, error, goal = '', actor = null, provider = false) {
+function studioPage(starterCards, draft, revision, error, goal = '', actor = null, provider = false) {
   const version = '<input type="hidden" name="revision" value="' + revision + '">';
   const { content, workflow } = editableBlocks(draft);
   const editFields = (content ? '<label for="headline">Home headline</label><input id="headline" name="headline" required maxlength="200" value="' +
@@ -56,10 +74,16 @@ function studioPage(draft, revision, error, goal = '', actor = null, provider = 
       esc(workflow.fieldLabel) + '">' : '');
   const options = designs.map(([key, label]) => '<option value="' + key + '"' +
     ((draft?.presentation ?? '') === key ? ' selected' : '') + '>' + label + '</option>').join('');
-  const gallery = starterCards.map(card => '<form class="starter" data-kind="' + card.kind + '" method="post" action="' + route + '/template">' +
-    version + '<input type="hidden" name="template" value="' + card.id + '"><p class="eyebrow">' + esc(card.tag) +
-    '</p><h3>' + esc(card.name) + '</h3><p>' + esc(card.detail) + '</p><button class="secondary" type="submit" aria-label="Use ' +
-    esc(card.name) + ' template">Use template</button></form>').join('');
+  const gallery = starterCards.map(card => `
+    <form class="starter" data-kind="${card.kind}" method="post" action="${route}/template">
+      ${version}<input type="hidden" name="template" value="${card.id}">
+      <div class="starter-art" aria-label="Template preview">
+        <strong>${esc(card.title)}</strong><ul>${card.pages.map(title => '<li>' + esc(title) + '</li>').join('')}</ul>
+      </div>
+      <div class="starter-body"><h3>${esc(card.name)}</h3><p>${esc(card.detail)}</p>
+        <button class="secondary" type="submit" aria-label="Use ${esc(card.name)} template">Use template</button>
+      </div>
+    </form>`).join('');
   const roles = draft?.id === 'admin-operations' ? '<form method="post" action="' + route + '/actor">' + version +
     '<label for="actor">Demo identity</label><select id="actor" name="actor" required><option value="">Choose a role to try</option>' +
     demoActors.map(identity => '<option value="' + identity.id + '"' + (actor?.id === identity.id ? ' selected' : '') +
@@ -68,16 +92,10 @@ function studioPage(draft, revision, error, goal = '', actor = null, provider = 
     '<button class="secondary" type="submit">Switch demo identity</button></form>' : '';
   const canPreview = !draft?.access || (draft.id === 'admin-operations' && actor);
   const openPreview = canPreview ? '<a class="button" href="/__sintheto/preview">Open preview</a>' : '';
-  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
-    '<title>Sintheto Studio</title><style>' + css + '</style></head><body><header class="bar"><div>' +
-    '<span class="brand">Sintheto Studio</span><span class="mode">Local workspace</span></div></header><main>' +
-    '<header class="intro"><p class="eyebrow">Intent → Blueprint → Preview</p><h1>Build the app.<br>Keep the blueprint.</h1>' +
-    '<p class="muted">Describe a page or approval workflow, try it with sample data, and take the definition with you. Nothing is published.</p></header>' +
-    (error ? '<p role="alert" class="error">' + esc(error) + '</p>' : '') +
-    '<section class="starters" aria-labelledby="starter-title"><div class="starter-heading"><h2 id="starter-title">Start with a template</h2>' +
-    '<p class="hint">' + (draft ? 'Starting from a template replaces this draft. Export it first to keep a copy.' :
-      'Start with real pages, a working flow, and sample records where useful.') + '</p></div><div class="starter-grid">' + gallery +
-    '</div></section><div class="grid"><section class="card"><h2>Start a draft</h2><form method="post" action="' + route + '/draft">' +
+  const gallerySection = '<section class="starters" aria-labelledby="starter-title"><div class="starter-heading"><h2 id="starter-title">Start with a template</h2>' +
+    (draft ? '<p class="hint">Choosing a template replaces the open draft. Export it first to keep a copy.</p>' : '') +
+    '</div><div class="starter-grid">' + gallery + '</div></section>';
+  const drafts = '<div class="grid"><section class="card"><h2>Start a draft</h2><form method="post" action="' + route + '/draft">' +
     version + '<label for="goal">What do you want to build?</label><textarea id="goal" name="goal" required maxlength="2000" aria-describedby="examples">' +
     esc(goal) + '</textarea><p class="hint" id="examples">Try: Create an approval tracker called “Equipment Requests” for “Equipment needed”.</p>' +
     (draft ? '<p class="hint">A new draft replaces this one. Export first to keep a copy.</p>' : '') +
@@ -85,20 +103,26 @@ function studioPage(draft, revision, error, goal = '', actor = null, provider = 
     (provider ? '<button class="secondary" type="submit" formaction="' + route + '/model-draft" aria-describedby="model-note">Create with configured model</button>' : '') +
     '</div>' + (provider ? '<p class="hint" id="model-note">The model option sends this prompt and the runtime capabilities to your configured provider. Do not include secrets or private data.</p>' : '') +
     '</form><details><summary>Import a blueprint file</summary>' +
-    '<p class="hint">Import replaces the current in-memory draft. Export it first if you want to keep it.</p>' +
+    '<p class="hint">Import replaces the open draft. Export it first to keep a copy.</p>' +
     '<form method="post" enctype="multipart/form-data" action="' + route + '/import">' + version +
     '<label for="file">Blueprint file</label><input id="file" name="blueprint" type="file" accept=".json,application/json" required>' +
     '<button class="secondary" type="submit">Import draft</button></form></details></section>' +
-    '<section class="card draft"><p class="eyebrow">Current draft</p>' +
-    (draft ? '<h2>' + esc(draft.title) + '</h2><div class="actions">' +
-      openPreview +
+    '<section class="card"><p class="card-title">Current draft</p>' +
+    (draft ? '<h2>' + esc(draft.title) + '</h2><div class="actions">' + openPreview +
       '<a class="button secondary" href="' + route + '/export">Export blueprint</a></div>' + roles +
       '<form method="post" action="' + route + '/edit">' + version + '<label for="title">App title</label>' +
       '<input id="title" name="title" required maxlength="200" value="' + esc(draft.title) + '">' +
       '<label for="design">App layout</label><select id="design" name="design">' + options + '</select>' +
       editFields + '<button class="secondary" type="submit">Save edits</button></form>' :
-      '<h2>No draft yet</h2><p class="muted">Create or import a draft to edit it, preview it, or export it.</p>') +
-    '</section></div></main></body></html>';
+      '<h2>No draft yet</h2><p class="muted">Choose a template, write a prompt, or import a blueprint to get started.</p>') +
+    '</section></div>';
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<title>Sintheto Studio</title><style>' + css + '</style></head><body><header class="bar"><div>' +
+    '<a class="brand" href="' + route + '">' + sinthetoMark + '<span>Sintheto Studio</span></a><span class="mode">Local workspace</span></div></header><main>' +
+    '<header class="intro"><h1>Build the app. <em>Keep the blueprint.</em></h1>' +
+    '<p class="muted">Start with a working template, or describe what you need. Try it with sample data and export the blueprint when it’s ready.</p></header>' +
+    (error ? '<p role="alert" class="error">' + esc(error) + '</p>' : '') +
+    (draft ? drafts + gallerySection : gallerySection + drafts) + '</main></body></html>';
 }
 
 async function readStudioForm(req, upload) {
@@ -184,8 +208,12 @@ export function createStudioServer({ propose, modelTimeoutMs = 30_000 } = {}) {
   const demos = createDemoIdentity();
   let revision = 0;
   let starterFixtures = [];
+  let gallery;
   return workspace.runtime(async (req, url) => {
-    const screen = (status, error, goal) => ({ status, body: studioPage(workspace.current(), revision, error, goal, demos.actor(req), Boolean(model)) });
+    const screen = async (status, error, goal) => {
+      const cards = await (gallery ??= loadStarterCards());
+      return { status, body: studioPage(cards, workspace.current(), revision, error, goal, demos.actor(req), Boolean(model)) };
+    };
     const action = url.pathname.slice(route.length);
     if (req.method === 'GET') {
       if (action === '') return screen(200);
