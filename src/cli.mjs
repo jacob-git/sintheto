@@ -2,21 +2,38 @@
 import { resolve } from 'node:path';
 import { stat } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
+import { backupStorage, migrateStorage, restoreStorage } from './storage-snapshot.mjs';
 import { createAppServer } from './server.mjs';
 import { loadApps } from './definition.mjs';
 import { createBuiltinRegistry } from './capabilities/builtins.mjs';
 import { mockCatalogPack } from './packs/mock-catalog.mjs';
 import { registerPallattuTable } from './capabilities/pallattu-table.mjs';
 
-const usage = 'Usage: sintheto serve [apps-directory] [--port 3000] [--data-dir ./.sintheto]\n       sintheto validate [apps-directory]\n       Add --pallattu-table to enable the optional Pallattu table pack.\n       Add --mock-catalog to enable the local mock connector.';
+const usage = 'Usage: sintheto serve [apps-directory] [--port 3000] [--data-dir ./.sintheto]\n       sintheto validate [apps-directory]\n       Add --pallattu-table to enable the optional Pallattu table pack.\n       Add --mock-catalog to enable the local mock connector.\n       sintheto backup <snapshot.json> [--data-dir ./.sintheto]\n       sintheto restore <snapshot.json> --data-dir <new-directory>\n       sintheto migrate <snapshot.json> --plan <plan.json> --output <new-snapshot.json>';
 async function run() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { port: { type: 'string' }, 'data-dir': { type: 'string' }, help: { type: 'boolean', short: 'h' }, 'pallattu-table': { type: 'boolean' }, 'mock-catalog': { type: 'boolean' } }
+    options: { plan: { type: 'string' }, output: { type: 'string' }, port: { type: 'string' }, 'data-dir': { type: 'string' }, help: { type: 'boolean', short: 'h' }, 'pallattu-table': { type: 'boolean' }, 'mock-catalog': { type: 'boolean' } }
   });
   if (values.help) { console.log(usage); return; }
   const [command, input] = positionals;
-  if (!['serve', 'validate'].includes(command) || positionals.length > 2) throw new Error(usage);
+  if (['backup', 'restore', 'migrate'].includes(command)) {
+    if (!input || positionals.length !== 2 || values.port !== undefined || values['mock-catalog'] || values['pallattu-table']) {
+      throw new Error(usage);
+    }
+    if (command === 'migrate') {
+      if (!values.plan || !values.output || values['data-dir']) throw new Error(usage);
+      const changed = migrateStorage(resolve(input), resolve(values.plan), resolve(values.output));
+      console.log('Migrated ' + changed + ' workflow collection(s) to a new snapshot.');
+      return;
+    }
+    if (values.plan || values.output || (command === 'restore' && !values['data-dir'])) throw new Error(usage);
+    const location = resolve(values['data-dir'] ?? './.sintheto');
+    const count = command === 'backup' ? backupStorage(location, resolve(input)) : restoreStorage(resolve(input), location);
+    console.log((command === 'backup' ? 'Backed up ' : 'Restored ') + count + ' storage file(s).');
+    return;
+  }
+  if (!['serve', 'validate'].includes(command) || positionals.length > 2 || values.plan || values.output) throw new Error(usage);
   const directory = resolve(input ?? './apps');
   if (!(await stat(directory).catch(() => null))?.isDirectory()) throw new Error('Apps directory not found: ' + directory);
   const registry = createBuiltinRegistry();

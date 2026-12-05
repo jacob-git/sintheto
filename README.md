@@ -84,6 +84,10 @@ npm test
 
 The tests start the actual CLI, add a third definition during execution, submit and transition a record, confirm persistence after restart, check that an invalid definition is skipped, and register and exercise new capabilities without changing the core.
 
+## Back up or migrate local data
+
+See [offline storage operations](docs/storage.md) for checksummed backups, restores into a new directory, and explicit workflow-state migrations.
+
 ## Scope
 
-This is a local, single-process demo, not a hosted platform. It binds to the loopback interface and has no user accounts, authentication, permissions by role, or tenant isolation. Do not expose it to a network or use real sensitive records. Keep app and workflow IDs stable; definitions can change live, but existing records are not migrated when a state or ID is removed. See [BACKLOG.md](BACKLOG.md) for upcoming work. AI authoring comes after the app contract is proven.
+This is a local, single-process demo, not a hosted platform. It binds to the loopback interface and has no user accounts, authentication, permissions by role, or tenant isolation. Do not expose it to a network or use real sensitive records. Keep app and workflow IDs stable. Use an offline migration for supported state renames; the runtime does not automatically migrate records when definitions change. See [BACKLOG.md](BACKLOG.md) for upcoming work. AI authoring comes after the app contract is proven.

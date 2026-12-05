@@ -1,9 +1,6 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { join } from 'node:path';
 import { createBuiltinRegistry } from './capabilities/builtins.mjs';
-import { id } from './validation.mjs';
-import { createReceiptWriter } from './receipts.mjs';
+import { createFileStorage } from './storage.mjs';
 import { appAction, appPages, pagePath, walkBlocks } from './application.mjs';
 import { entityCollection } from './entities.mjs';
 import { loadApps } from './definition.mjs';
@@ -34,31 +31,9 @@ async function form(req) {
   }
   return new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
 }
-function collectionStore(directory) {
-  mkdirSync(directory, { recursive: true, mode: 0o700 });
-  const file = (app, collection) => {
-    id(app, 'app storage id'); id(collection, 'collection storage id');
-    return join(directory, app + '.' + collection + '.json');
-  };
-  return {
-    read(app, workflow) {
-      try { return JSON.parse(readFileSync(file(app, workflow), 'utf8')); }
-      catch (error) { if (error.code === 'ENOENT') return []; throw error; }
-    },
-    save(app, workflow, rows) {
-      const filePath = file(app, workflow);
-      const tmp = filePath + '.tmp';
-      writeFileSync(tmp, JSON.stringify(rows) + '\n', { mode: 0o600 });
-      renameSync(tmp, filePath);
-    }
-  };
-}
-export function createAppServer({ directory, dataDirectory, registry = createBuiltinRegistry(), assets = new Map(), workflow = {} }) {
-  const store = collectionStore(dataDirectory);
+export function createAppServer({ directory, dataDirectory, registry = createBuiltinRegistry(), assets = new Map(), workflow = {}, storage = createFileStorage(dataDirectory) }) {
   const now = workflow.now ?? Date.now;
-  const publishReceipt = createReceiptWriter(join(dataDirectory, 'receipts'));
   const deliverReceipt = workflow.deliverReceipt ?? ((_receipt, persist) => persist());
-  const entityStore = collectionStore(join(dataDirectory, 'entities'));
   const appHeaders = assets.size ? {
     'content-security-policy': headers['content-security-policy'] + "; script-src 'self'"
   } : {};
@@ -93,14 +68,14 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
         entities,
         readEntity: entityId => {
           assertEntity(entityId);
-          if (!entityCache.has(entityId)) entityCache.set(entityId, entityStore.read(appId, entityId));
+          if (!entityCache.has(entityId)) entityCache.set(entityId, storage.read('entity', appId, entityId));
           return entityCache.get(entityId);
         }
       };
       if (req.method === 'GET') {
         const page = appPages(app).find(candidate => candidate.id === (blockId ?? 'home'));
         if (!page) return problem(res, 404, 'Page not found.');
-        const readRecords = collection => store.read(appId, collection);
+        const readRecords = collection => storage.read('workflow', appId, collection);
         const [recordId] = actionSegments;
         if (page.recordSource) {
           if (actionSegments.length !== 1) return problem(res, 404, 'Record not found.');
@@ -125,9 +100,9 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
         segments: actionSegments,
         data,
         ...entityAccess,
-        saveEntity: (entityId, rows) => { assertEntity(entityId); entityStore.save(appId, entityId, rows); },
-        readRecords: () => store.read(appId, blockId),
-        saveRecords: rows => store.save(appId, blockId, rows)
+        saveEntity: (entityId, rows) => { assertEntity(entityId); storage.save('entity', appId, entityId, rows); },
+        readRecords: () => storage.read('workflow', appId, blockId),
+        saveRecords: rows => storage.save('workflow', appId, blockId, rows)
       });
       if (error) return problem(res, error.status, error.message);
       return redirect(res, pagePath(appId, page.id));
@@ -153,9 +128,9 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
             if (!capability.tick) continue;
             capability.tick(block, {
               now: time,
-              readRecords: () => store.read(app.id, block.id),
-              saveRecords: rows => store.save(app.id, block.id, rows),
-              writeReceipt: receipt => deliverReceipt(receipt, () => publishReceipt(app.id, block.id, receipt))
+              readRecords: () => storage.read('workflow', app.id, block.id),
+              saveRecords: rows => storage.save('workflow', app.id, block.id, rows),
+              writeReceipt: receipt => deliverReceipt(receipt, () => storage.writeReceipt(app.id, block.id, receipt))
             });
           }
         }
