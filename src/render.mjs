@@ -1,6 +1,7 @@
 import { appPages, pagePath, walkBlocks } from './application.mjs';
 
 import { createPageState } from './page-state.mjs';
+import { defaultPresentation } from './presentation.mjs';
 import { localize } from './localization.mjs';
 import { defaultTheme, tokenCss } from './theme.mjs';
 import { homeContent, homeCss } from './home.mjs';
@@ -19,7 +20,7 @@ export function index(definitions) {
     '<title>Sintheto | App workspace</title><style>' + css + homeCss + '</style></head>' +
     '<body class="home">' + homeContent(definitions, esc) + '</body></html>';
 }
-export function render(app, current, registry, readRecords, record, entityAccess, theme = defaultTheme, locale = localize(app)) {
+export function render(app, current, registry, readRecords, record, entityAccess, theme = defaultTheme, locale = localize(app), presentation = defaultPresentation) {
   const { t } = locale;
   const workflows = new Map();
   for (const appPage of appPages(app)) {
@@ -28,7 +29,7 @@ export function render(app, current, registry, readRecords, record, entityAccess
     }
   }
   const context = {
-    locale,
+    locale, presentation,
     workflowStates: id => workflows.get(id) ?? [],
     appId: app.id, pageId: current.id, readRecords, record, registry, ...entityAccess,
     pageState: createPageState({ appId: app.id, page: current, query: entityAccess?.query ?? new URLSearchParams(), readEntity: entityAccess?.readEntity }),

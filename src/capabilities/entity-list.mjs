@@ -1,8 +1,9 @@
 import { pagePath } from '../application.mjs';
 import { createEntityOperations, listEntityRecords } from '../entity-operations.mjs';
+import { defaultPresentation } from '../presentation.mjs';
 import { esc } from '../render.mjs';
 import { fail, id, list, shape, text } from '../validation.mjs';
-import { entityDisplayValue, renderEntityFields } from './entity-form.mjs';
+import { entityDisplayText, entityDisplayValue, renderEntityFields } from './entity-form.mjs';
 
 const searchTypes = new Set(['text', 'number', 'boolean']);
 const optionalLists = ['search', 'filters', 'sort'];
@@ -13,6 +14,20 @@ function keyList(value, at) {
 }
 const selected = (left, right) => left === right ? ' selected' : '';
 const queryKey = (block, key) => block.id + '.' + key;
+
+function recordLink(row) {
+  return '<a href="' + esc(row.href) + '"' + (row.selected ? ' aria-current="true"' : '') +
+    ' aria-label="' + esc(row.linkLabel) + '">' + (row.selected ? 'Selected' : 'View') + '</a>';
+}
+function defaultTable({ caption, headers, rows }, { renderRecordLink }) {
+  return '<table><caption>' + esc(caption) + '</caption><thead><tr>' +
+    headers.map(label => '<th scope="col">' + esc(label) + '</th>').join('') +
+    '<th scope="col">Details</th></tr></thead><tbody>' +
+    rows.map(row => '<tr' + (row.selected ? ' data-selected' : '') + '>' +
+      row.cells.map(value => '<td>' + esc(value) + '</td>').join('') +
+      '<td>' + renderRecordLink(row) + '</td></tr>').join('') + '</tbody></table>';
+}
+const tableHelpers = Object.freeze({ escape: esc, renderRecordLink: recordLink });
 
 export const entityListCapability = {
   validate(block, at) {
@@ -70,14 +85,15 @@ export const entityListCapability = {
       search: { term, fields: block.search ?? [] }, filters, sort, descending, page, pageSize: block.pageSize ?? 20
     });
     const route = pagePath(appId, pageId);
-    const link = overrides => {
+    const hrefFor = overrides => {
       const params = new URLSearchParams(query);
       for (const [key, value] of Object.entries(overrides)) {
         if (value === undefined || value === '') params.delete(name(key));
         else params.set(name(key), String(value));
       }
-      return esc(route + (params.size ? '?' + params.toString() : ''));
+      return route + (params.size ? '?' + params.toString() : '');
     };
+    const link = overrides => esc(hrefFor(overrides));
     const selectors = [
       block.search ? '<label>Search <input name="' + name('q') + '" value="' + esc(term) + '" maxlength="100"></label>' : '',
       ...(block.filters ?? []).map(key => {
@@ -96,23 +112,21 @@ export const entityListCapability = {
         '</select></label><label>Order <select name="' + name('order') + '"><option value="asc">Ascending</option>' +
         '<option value="desc"' + selected(descending, true) + '>Descending</option></select></label>' : ''
     ].join('');
-    const ts = columns.map(field => '<th scope="col">' + esc(field.label) + '</th>').join('');
     const selectedId = block.selection ? context.pageState.read(block.selection).id : null;
-    const presented = results.rows.map(row => {
-      const active = row.id === selectedId;
-      const href = block.selection ? esc(context.pageState.href(block.selection, row.id)) : link({ record: row.id });
-      const values = columns.map(field => entityDisplayValue(field, row.values[field.id], context));
-      const control = '<a href="' + href + '"' + (active ? ' aria-current="true"' : '') + ' aria-label="View record ' +
-        esc(row.values[columns[0].id] ?? row.id) + '">' + (active ? 'Selected' : 'View') + '</a>';
-      return { active, values, control };
-    });
-    const body = presented.map(row => '<tr' + (row.active ? ' data-selected' : '') + '>' +
-      row.values.map(value => '<td>' + value + '</td>').join('') + '<td>' + row.control + '</td></tr>').join('');
-    const mobile = block.presentation === 'adaptive' && presented.length ?
-      '<ul class="entity-mobile-cards" aria-label="' + esc(block.heading) + '">' + presented.map(row =>
-        '<li' + (row.active ? ' data-selected' : '') + '><dl>' + columns.map((field, i) =>
-          '<dt>' + esc(field.label) + '</dt><dd>' + row.values[i] + '</dd>').join('') +
-        '</dl>' + row.control + '</li>').join('') + '</ul>' : '';
+    const visibleRows = results.rows.map(row => Object.freeze({
+      selected: row.id === selectedId,
+      cells: Object.freeze(columns.map(field => entityDisplayText(field, row.values[field.id], context))),
+      href: block.selection ? context.pageState.href(block.selection, row.id) : hrefFor({ record: row.id }),
+      linkLabel: 'View record ' + (row.values[columns[0].id] ?? row.id)
+    }));
+    const table = visibleRows.length ? (context.presentation ?? defaultPresentation).render('entityTableV1', defaultTable,
+      Object.freeze({ caption: block.heading, headers: Object.freeze(columns.map(field => field.label)),
+        rows: Object.freeze(visibleRows) }), tableHelpers) : '';
+    const mobile = block.presentation === 'adaptive' && visibleRows.length ?
+      '<ul class="entity-mobile-cards" aria-label="' + esc(block.heading) + '">' + visibleRows.map(row =>
+        '<li' + (row.selected ? ' data-selected' : '') + '><dl>' + columns.map((field, i) =>
+          '<dt>' + esc(field.label) + '</dt><dd>' + esc(row.cells[i]) + '</dd>').join('') +
+        '</dl>' + recordLink(row) + '</li>').join('') + '</ul>' : '';
     const found = !block.selection && current('record') ? createEntityOperations(context).lookup(entity.id, limit('record', 60)) : null;
     const detail = found ? '<section class="entity-detail"><h3>Record details</h3><a href="' + link({ record: '' }) +
       '">Close details</a><dl>' + entity.fields.map(field => '<dt>' + esc(field.label) + '</dt><dd>' +
@@ -131,9 +145,8 @@ export const entityListCapability = {
       '<form class="entity-controls" method="get" action="' + esc(route) + '">' + retained + selectors +
       '<button type="submit">Apply</button></form>' : '') +
       '<p>' + results.total + ' matching ' + (results.total === 1 ? 'record' : 'records') + '</p>' +
-      (body ? '<div class="entity-table' + (block.presentation === 'adaptive' ? ' entity-adaptive-table' : '') +
-        '"><table><caption>' + esc(block.heading) + '</caption><thead><tr>' +
-        ts + '<th scope="col">Details</th></tr></thead><tbody>' + body + '</tbody></table></div>' : '<p>No records match.</p>') +
+      (table ? '<div class="entity-table' + (block.presentation === 'adaptive' ? ' entity-adaptive-table' : '') +
+        '">' + table + '</div>' : '<p>No records match.</p>') +
       mobile + pager + detail + '</section>';
   },
   action(block, context) {

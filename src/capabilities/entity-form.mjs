@@ -34,11 +34,15 @@ export function renderEntityFields(entity, context, values = {}) {
     Object.hasOwn(values, field.id) ? values[field.id] : undefined) + '</label>').join('');
 }
 
-export function entityDisplayValue(field, value, { entities, readEntity }) {
+export function entityDisplayText(field, value, { entities, readEntity }) {
   if (value === undefined) return '';
-  if (field.type !== 'reference') return esc(value);
+  if (field.type !== 'reference') return String(value);
   const related = readEntity(field.target).find(parent => parent.id === value);
-  return related ? esc(recordLabel(related, entities.get(field.target))) : 'Unavailable record';
+  return related ? String(recordLabel(related, entities.get(field.target))) : 'Unavailable record';
+}
+
+export function entityDisplayValue(field, value, context) {
+  return esc(entityDisplayText(field, value, context));
 }
 
 export const entityFormCapability = {

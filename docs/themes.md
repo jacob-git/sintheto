@@ -20,3 +20,30 @@ A theme file accepts `base` (`light` or `midnight`, default `light`), global `to
 | `radius` | Panel corner radius, an integer from 0 to 32 CSS pixels. |
 
 Colors must use six-digit hex. Unknown or malformed values stop startup. Custom palettes should be checked for contrast against their actual backgrounds. Tokens style Sintheto's app shell and built-in markup, not the workspace homepage or internal styles owned by optional UI packs. Registered components can opt into the same contract using the `--sin-*` CSS variables (e.g. `--sin-accent-surface`).
+
+## Use your own table component
+
+A trusted host can override the table inside the built-in `entity-list`
+capability without changing any app JSON. Run the dependency-free example:
+
+```sh
+node examples/customer-table-host.mjs
+```
+
+Go to `http://127.0.0.1:3000/directory`, add a few directory entries, then open
+the list. The example uses a separate demo data directory by default.
+
+Set `renderers: { entityTableV1: yourTable }` on `createAppServer`. The renderer
+receives a frozen model with `caption`, ordered `headers`, and current-page
+`rows`. Each row includes display `cells`, a `selected` flag, a relative
+`href`, and a plain-text `linkLabel`. Use the provided `escape(text)` helper
+when emitting labels or cells as HTML, and `renderRecordLink(row)` for the
+accessible built-in selection link.
+
+Return a synchronous HTML string with a semantic table and keyboard-accessible
+row links. This slot replaces just the table; the runtime still handles
+search, filtering, sorting, pagination, mobile cards, details, validation,
+and writes. No storage handles or action handlers are passed to the renderer.
+The host explicitly registers trusted server-side code; app JSON cannot
+register a renderer, supply code, or load a module. This does not add support for
+third-party client scripts or override the website homepage.

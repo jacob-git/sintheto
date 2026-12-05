@@ -101,7 +101,30 @@ The worker runs while the server is up and catches up on restart. It does not se
 
 ## Extension point
 
-The host, not the definition, registers a capability with `registry.register(type, { validate, render, action?, children?, validateLinks?, tick? })`. `validate(block, location)` checks capability-specific config. `render(block, { appId, readRecords })` returns HTML; escape user-supplied text. An optional `action(block, { segments, data, readRecords, saveRecords })` handles app-scoped form submissions. Return no value to redirect to the app, or a `{ status, message }` problem. The built-in storage writes synchronously in…939 tokens truncated…xt.
+The host, not the definition, registers a capability with `registry.register(type, { validate, render, action?, children?, validateLinks?, tick? })`. `validate(block, location)` checks capability-specific config. `render(block, { appId, readRecords })` returns HTML; escape user-supplied text. An optional `action(block, { segments, data, readRecords, saveRecords })` handles app-scoped form submissions. Return no value to redirect to the app, or a `{ status, message }` problem. The built-in storage writes synchronously in one local process; do not assume read-modify-write is safe across awaits or separate processes. Action-capable blocks require a unique `id` in the app. `children(block)` optionally exposes nested blocks to validation and routing; `validateLinks(block, context)` can check cross-block and cross-page references after indexing. App JSON must never load code or grant permissions. A custom capability can extend the machine-readable vocabulary without changing the core loader. See the [registry test](../test/registry.test.mjs).
+
+## Optional Pallattu table
+
+When the host explicitly enables the Pallattu table pack, a `table` block takes `heading`, `data` (the ID of a workflow in the same app), and `columns` (an ordered list of objects with `key` and `label`). The pilot supports unique keys from `id`, `text`, and `state`. The server provides a plain HTML fallback and serves the pinned table module locally. No scripts, package names, or asset paths are accepted from app definitions. This block is not part of the built-in editor schema.
+
+## Optional mock catalog pack
+
+Start with `node src/cli.mjs serve ./examples/mock-catalog/apps --mock-catalog`. Two JSON apps use the same `demo-catalog` connector, but select different catalogs and output columns. No package installation, network access, or secret is needed. Its `connector-table` block takes `heading`, `connector`, `operation`, `input`, and `columns`. The input fields and allowed output columns are checked before the app loads. The runtime validates returned rows before display. Malformed or failed output shows an unavailable state rather than partial or unvalidated data.
+
+A host installs a pack with `registry.installPack({ id, version, capabilities, connectors }, allowedPermissions)`. Versions are exact, an install grants nothing by itself, and names are scoped to the host registry. The mock only gets the explicit `fixtures:read` grant. Connector operations declare typed input fields and typed output row fields; this first contract supports synchronous read operations. Permission declarations are host policy checks, not a sandbox for arbitrary plug-in code. App JSON cannot install packs or request extra permissions. See [mock catalog source](../src/packs/mock-catalog.mjs) for the pack contract.
+
+## Optional Pallattu chart and dashboard
+
+With `--pallattu-charts`, a `chart` block takes `heading`, `data` (the ID of a workflow in the same app), and an optional `kind` of `bar`, `horizontalBar`, or `donut`. The runtime supplies only counts by declared state; record text and raw rows are not included in the chart payload.
+
+With `--pallattu-deck`, a `dashboard` block takes a slug `id`, `heading`, a list of up to eight `datasets` (`{ "id": "...", "workflow": "..." }`), and up to 12 `widgets` (`{ "id": "...", "type": "chart" | "table", "title": "...", "dataset": "..." }`). Optional `kind` is supported only for a chart widget. Each dataset must bind a workflow declared in this app, and each widget must use a declared dataset. The adapter supplies a layout and configures view mode with editing and sharing disabled. The backend controls which aggregate data is delivered; view mode is not an authorization boundary.
+
+Both packs use the pinned Pallattu 0.4.0 packages. The chart has no dependencies and the dashboard's graph contains only Pallattu data, layout, charts, and table. No definition may load a URL, package, script, custom query, or dashboard plug-in. The plain HTML counts remain available even when the interactive module cannot load.
+
+### App translations
+
+An app can add a top-level `translations` object keyed by language tag. Each
+dictionary maps the original English display string to its translated text.
 The server negotiates the locale using the browser's `Accept-Language` header,
 falling back to a matching base language or English. Missing translations retain
 the original text. Keys and values are plain text, not HTML or expressions.

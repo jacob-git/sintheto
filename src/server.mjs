@@ -4,6 +4,7 @@ import { createFileStorage } from './storage.mjs';
 import { appAction, appPages, pagePath, walkBlocks } from './application.mjs';
 import { entityCollection } from './entities.mjs';
 import { loadApps } from './definition.mjs';
+import { createPresentation } from './presentation.mjs';
 import { localize } from './localization.mjs';
 import { createTheme } from './theme.mjs';
 import { esc, index, page, render } from './render.mjs';
@@ -33,8 +34,9 @@ async function form(req) {
   }
   return new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
 }
-export function createAppServer({ directory, dataDirectory, registry = createBuiltinRegistry(), assets = new Map(), workflow = {}, theme, storage = createFileStorage(dataDirectory) }) {
-  const presentation = createTheme(theme, registry);
+export function createAppServer({ directory, dataDirectory, registry = createBuiltinRegistry(), assets = new Map(), workflow = {}, theme, renderers, storage = createFileStorage(dataDirectory) }) {
+  const activeTheme = createTheme(theme, registry);
+  const presentation = createPresentation(renderers);
   const now = workflow.now ?? Date.now;
   const deliverReceipt = workflow.deliverReceipt ?? ((_receipt, persist) => persist());
   const appHeaders = assets.size ? {
@@ -87,10 +89,10 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
           if (actionSegments.length !== 1) return problem(res, 404, 'Record not found.');
           const record = readRecords(page.recordSource).find(item => item.id === recordId);
           if (!record) return problem(res, 404, 'Record not found.');
-          return respond(res, 200, render(app, page, registry, readRecords, record, { ...entityAccess, query: url.searchParams }, presentation, locale), languageHeaders);
+          return respond(res, 200, render(app, page, registry, readRecords, record, { ...entityAccess, query: url.searchParams }, activeTheme, locale, presentation), languageHeaders);
         }
         if (actionSegments.length !== 0) return problem(res, 404, 'Page not found.');
-        return respond(res, 200, render(app, page, registry, readRecords, undefined, { ...entityAccess, query: url.searchParams }, presentation, locale), languageHeaders);
+        return respond(res, 200, render(app, page, registry, readRecords, undefined, { ...entityAccess, query: url.searchParams }, activeTheme, locale, presentation), languageHeaders);
       }
       const match = appAction(app, registry, blockId);
       if (!match) return problem(res, 404, 'Route not found.');
