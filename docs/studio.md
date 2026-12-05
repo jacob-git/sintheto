@@ -49,20 +49,23 @@ The same option works when starting Studio on its own:
 node src/cli.mjs studio --draft-dir ./drafts
 ```
 
-1. Create or import a blueprint. Use **Apply edits to preview** after changing
-   fields; this updates the open draft, not the saved copy.
-2. Under **Keep this draft**, give it a name and select **Save draft locally**.
-   Use **Save to this draft** to save later edits or **Save a copy** for an
-   independent experiment. Each entry shows its latest saved revision.
-3. After a restart, select **Open** next to the named draft. Opening another
-   draft replaces the editor. Save or export work you want to keep first.
+1. Create or import a blueprint. **Apply edits to preview** updates an
+   unnamed draft without writing it to disk.
+2. In **Keep this draft**, give it a name and select **Save draft locally**.
+   From then on, **Apply and save revision** validates the submitted edits
+   and saves them without a second step. Identical edits create no new
+   saved revision. Use **Save a copy** for an independent experiment.
+3. After a restart, open the named draft from **Saved drafts**. In **Recent
+   revisions**, select **Restore** to bring back an earlier version as a
+   new revision. The previous version remains available within the
+   five-revision limit (current plus four older snapshots).
 
 Saved drafts contain the blueprint and local metadata only. Preview records,
 starter fixture state, and model prompt history are not saved. A copy keeps
 the blueprint's app ID; it is not a second deployable app with a new ID.
-A stale editor tab cannot replace the current draft. The workspace retains
-the latest saved revision per entry; it does not autosave or offer revision
-history yet.
+A stale editor tab cannot replace a newer saved draft. If you submit from
+a stale tab, Studio shows the rejected values so you can recover them
+manually. Text you type but never submit is not saved.
 
 Use one Studio process per private draft directory and keep it on loopback.
 The store supports up to 30 saved drafts; it is not a shared team store.

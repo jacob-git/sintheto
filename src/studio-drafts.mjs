@@ -1,14 +1,18 @@
 import { randomUUID } from 'node:crypto';
 import { constants, closeSync, fstatSync, mkdirSync, openSync, readSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { isDeepStrictEqual } from 'node:util';
 import { join } from 'node:path';
 import { validate } from './definition.mjs';
 import { shape, text } from './validation.mjs';
 
 const maxDrafts = 30;
 const maxDefinitionBytes = 128 * 1024;
-const maxStoreBytes = maxDrafts * (maxDefinitionBytes + 1024);
+const maxPriorRevisions = 4;
+const maxStoreBytes = maxDrafts * ((1 + maxPriorRevisions) * (maxDefinitionBytes + 1024));
 const keyPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const metadata = ({ id, name, revision, updatedAt }) => ({ id, name, revision, updatedAt });
+const snapshot = ({ revision, updatedAt, definition }) => ({ revision, updatedAt, definition });
+const timeline = entry => (entry.history ?? []).map(({ revision, updatedAt }) => ({ revision, updatedAt }));
 const copyDefinition = (definition, registry) => {
   const raw = JSON.stringify(definition);
   if (typeof raw !== 'string' || Buffer.byteLength(raw) > maxDefinitionBytes) throw new Error('A saved blueprint must be at most 128 KiB.');
@@ -39,16 +43,29 @@ export function createStudioDraftStore(directory, registry) {
       shape(store, ['version', 'drafts'], 'Draft store');
       if (store.version !== 1 || !Array.isArray(store.drafts) || store.drafts.length > maxDrafts) throw new Error('Invalid draft store.');
       const seen = new Set();
+      const checkRevision = draft => {
+        if (!Number.isSafeInteger(draft.revision) || draft.revision < 1 || typeof draft.updatedAt !== 'string' ||
+            !Number.isFinite(Date.parse(draft.updatedAt))) throw new Error('Invalid saved draft revision.');
+        // Apply schema validation when opening: obsolete drafts must not hide the rest.
+        if (!draft.definition || typeof draft.definition !== 'object' || Array.isArray(draft.definition) ||
+            Buffer.byteLength(JSON.stringify(draft.definition)) > maxDefinitionBytes) throw new Error('Invalid saved blueprint.');
+      };
       for (const draft of store.drafts) {
-        shape(draft, ['id', 'name', 'revision', 'updatedAt', 'definition'], 'Saved draft');
-        if (typeof draft.id !== 'string' || !keyPattern.test(draft.id) || seen.has(draft.id) ||
-          !Number.isSafeInteger(draft.revision) || draft.revision < 1 || typeof draft.updatedAt !== 'string' ||
-          !Number.isFinite(Date.parse(draft.updatedAt))) throw new Error('Invalid saved draft.');
+        shape(draft, ['id', 'name', 'revision', 'updatedAt', 'definition', 'history'], 'Saved draft');
+        if (typeof draft.id !== 'string' || !keyPattern.test(draft.id) || seen.has(draft.id)) throw new Error('Invalid saved draft.');
         seen.add(draft.id);
         text(draft.name, 'Draft name', 100);
-        // Validate against the installed runtime when opening, so one obsolete draft does not hide the rest.
-        if (!draft.definition || typeof draft.definition !== 'object' ||
-            Buffer.byteLength(JSON.stringify(draft.definition)) > maxDefinitionBytes) throw new Error('Invalid saved blueprint.');
+        checkRevision(draft);
+        if (Object.hasOwn(draft, 'history') && (!Array.isArray(draft.history) || draft.history.length > maxPriorRevisions)) {
+          throw new Error('Invalid draft history.');
+        }
+        let latest = draft.revision;
+        for (const prior of draft.history ?? []) {
+          shape(prior, ['revision', 'updatedAt', 'definition'], 'Draft history');
+          checkRevision(prior);
+          if (prior.revision >= latest || prior.definition.id !== draft.definition.id) throw new Error('Invalid draft history order.');
+          latest = prior.revision;
+        }
       }
       return store.drafts;
     } catch (error) {
@@ -71,9 +88,37 @@ export function createStudioDraftStore(directory, registry) {
       try { unlinkSync(temp); } catch (error) { if (error.code !== 'ENOENT') throw error; }
     }
   };
+  function persist(drafts, index, definition, name, restoring = false) {
+    const prior = drafts[index];
+    const checked = copyDefinition(definition, registry);
+    if (prior && checked.id !== prior.definition.id) throw new Error('A saved draft cannot change its app ID.');
+    if (prior && !restoring && isDeepStrictEqual(checked, prior.definition)) return metadata(prior);
+    const revision = (prior?.revision ?? 0) + 1;
+    if (!Number.isSafeInteger(revision)) throw new Error('Create a copy to continue saving this draft.');
+    const entry = { id: prior?.id ?? randomUUID(), name, revision, updatedAt: new Date().toISOString(), definition: checked,
+      ...(prior ? { history: [snapshot(prior), ...(prior.history ?? [])].slice(0, maxPriorRevisions) } : {}) };
+    if (prior) drafts[index] = entry;
+    else drafts.push(entry);
+    write(drafts);
+    return metadata(entry);
+  }
+  function requireCurrent(drafts, active) {
+    const index = drafts.findIndex(item => item.id === active.id);
+    if (index === -1 || drafts[index].revision !== active.revision) throw new StaleStudioSaveError();
+    return index;
+  }
   read(); // Fail closed before serving if an existing store is unreadable.
   return {
-    list: () => read().map(metadata).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.name.localeCompare(b.name)),
+    list(active) {
+      const drafts = read();
+      const current = active && drafts.find(item => item.id === active.id);
+      const changed = Boolean(active && current?.revision !== active.revision);
+      return {
+        drafts: drafts.map(metadata).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.name.localeCompare(b.name)),
+        history: current && !changed ? timeline(current) : [],
+        changed
+      };
+    },
     open: key => {
       if (typeof key !== 'string' || !keyPattern.test(key)) return null;
       const draft = read().find(item => item.id === key);
@@ -81,20 +126,20 @@ export function createStudioDraftStore(directory, registry) {
     },
     save(definition, { name, active } = {}) {
       const drafts = read();
-      const index = active ? drafts.findIndex(item => item.id === active.id) : -1;
-      const prior = drafts[index];
-      if (active && (!prior || prior.revision !== active.revision)) throw new StaleStudioSaveError();
-      if (!prior && drafts.length >= maxDrafts) throw new Error('This local workspace supports up to 30 saved drafts.');
-      const label = prior?.name ?? name?.trim();
+      const index = active ? requireCurrent(drafts, active) : -1;
+      if (index === -1 && drafts.length >= maxDrafts) throw new Error('This local workspace supports up to 30 saved drafts.');
+      const label = drafts[index]?.name ?? name?.trim();
       text(label, 'Draft name', 100);
-      const revision = (prior?.revision ?? 0) + 1;
-      if (!Number.isSafeInteger(revision)) throw new Error('Create a copy to continue saving this draft.');
-      const entry = { id: prior?.id ?? randomUUID(), name: label, revision,
-        updatedAt: new Date().toISOString(), definition: copyDefinition(definition, registry) };
-      if (prior) drafts[index] = entry;
-      else drafts.push(entry);
-      write(drafts);
-      return metadata(entry);
+      return persist(drafts, index, definition, label);
+    },
+    restore(active, revision) {
+      const drafts = read();
+      const index = requireCurrent(drafts, active);
+      const draft = drafts[index];
+      const prior = draft.history?.find(item => item.revision === revision);
+      if (!prior) return null;
+      const definition = copyDefinition(prior.definition, registry);
+      return { ...persist(drafts, index, definition, draft.name, true), definition };
     }
   };
 }
