@@ -1,0 +1,34 @@
+# Sintheto app definition v1
+
+Sintheto reads UTF-8 JSON files from the apps directory on each request. Keep definitions at or below 128 KiB. The [JSON Schema](app-v1.schema.json) describes the built-in vocabulary for editor tooling; the runtime uses its own dependency-free validator and also checks references between fields. App files do not need a `$schema` property. To use a schema in your editor, associate the relevant files with `docs/app-v1.schema.json` in the editor configuration.
+
+## Application
+
+| Field | Meaning |
+| --- | --- |
+| `version` | The integer `1`. |
+| `id` | Stable slug: a lowercase ASCII letter followed by up to 47 lowercase letters, digits, or hyphens. Unique across app files. |
+| `title` | Nonblank display text, at most 200 characters. |
+| `blocks` | Ordered list of 1–100 blocks. Each block's `type` selects a capability already registered by the host. |
+
+The app is available at `/<app-id>`. Unknown fields and unregistered block types are rejected, and if multiple files claim the same ID, none of those files is loaded. Other valid apps keep working and the local index gives an error for each skipped definition.
+
+## Built-in blocks
+
+**Text:** `type: "text"`, `heading` (nonblank, up to 200 characters), and `body` (nonblank, up to 4,000 characters). Headings and body are plain text, not HTML or executable code.
+
+**Workflow:** `type: "workflow"`, `id` (slug), `heading` and `fieldLabel` (nonblank, up to 200 characters), `initial` (the ID of an existing state), and `states` (1–100 objects). Each state has a unique slug `id`, a nonblank `label` of up to 200 characters, and optional `next`, an array of unique IDs for permitted target states. Omit `next` or use `[]` for a terminal state. Workflow IDs must be unique within the app because they bind both actions and storage. Keep app and workflow IDs stable to retain existing records.
+
+See [equipment requests](../apps/requests.json) for a complete example.
+
+## Action bindings and errors
+
+The runtime generates HTML forms from the workflow config:
+
+- `POST /<app-id>/<workflow-id>` takes form-encoded `text` (1–200 characters, trimmed), creates a record in the initial state, and redirects to the app with HTTP 303.
+- `POST /<app-id>/<workflow-id>/<record-id>` takes `current` and `next`. The server compares `current` with the saved state and checks that `next` is allowed from there. Success is HTTP 303; a stale or disallowed transition is 409.
+- Unknown apps, routes, or records return 404. Invalid form values return 422; non-form submissions return 415. Browser submissions must be same-origin. This is a loopback demo with no user accounts or role-based permissions.
+
+## Extension point
+
+The host, not the definition, registers a capability with `registry.register(type, { validate, render, action? })`. `validate(block, location)` checks capability-specific config. `render(block, { appId, readRecords })` returns HTML; escape user-supplied text. An optional `action(block, { segments, data, readRecords, saveRecords })` handles app-scoped form submissions. Return no value to redirect to the app, or a `{ status, message }` problem. The built-in storage writes synchronously in one local process; do not assume read-modify-write is safe across awaits or separate processes. Action-capable blocks require a unique `id` in the app. App JSON must never load code or grant permissions. A custom capability can extend the machine-readable vocabulary without changing the core loader. See the [registry test](../test/registry.test.mjs).

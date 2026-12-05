@@ -12,14 +12,17 @@ Requires Node.js 22+. No third-party packages are needed.
 npm start
 ```
 
-Open **http://127.0.0.1:3000/**. The index lists the two examples:
+Open **http://127.0.0.1:3000/**. The index lists the built-in examples:
 
 - **Sintheto Field Guide** (/website): a content site defined entirely in JSON.
-- **Equipment Requests** (/requests): submit a request, then approve or decline it. Records persist in `./.sintheto` across restarts.
+- **Equipment Requests** (/requests): submit a request, then approve or decline it.
+- **Volunteer Signups** (/volunteers): join the waitlist, confirm a signup, and check the volunteer in.
+
+Both workflows keep separate records in `./.sintheto` across restarts.
 
 To try the CLI directly: `node src/cli.mjs serve ./apps --port 3000`. Use `--data-dir` to put local records elsewhere. The npm package is not published; `npm start` is the supported local entry point.
 
-## Add a third app without touching the runtime
+## Add another app without touching the runtime
 
 Save this as `apps/directory.json` while the server is still running, then refresh:
 
@@ -40,6 +43,8 @@ Save this as `apps/directory.json` while the server is still running, then refre
 
 The index reads the folder at request time, so there is no rebuild or restart. For definitions from the earlier prototype, convert YAML to JSON and retain the same app and workflow IDs to keep local records. YAML files are no longer loaded. You can add a `workflow` block to the same app; see [requests.json](apps/requests.json) for the format. Unknown block types and invalid state transitions in definitions are rejected. An invalid file does not hide other valid apps.
 
+See the [version 1 definition contract](docs/app-definition-v1.md) and [editor schema](docs/app-v1.schema.json) for accepted fields.
+
 ## Runtime capabilities
 
 The host registers executable capabilities in code. A JSON definition can only name an already registered block. The built-in `text` and `workflow` blocks use the same [registry](src/registry.mjs) as extensions; each provides validation and rendering, and only action-capable blocks receive POST dispatch. See the [extension test](test/registry.test.mjs) for a complete example.
@@ -54,4 +59,4 @@ The tests start the actual CLI, add a third definition during execution, submit 
 
 ## Scope
 
-This is a local, single-process demo, not a hosted platform. It binds to the loopback interface and has no user accounts, authentication, permissions by role, or tenant isolation. Do not expose it to a network or use real sensitive records. Keep app and workflow IDs stable; definitions can change live, but existing records are not migrated when a state or ID is removed. See [BACKLOG.md](BACKLOG.md) for the next milestones: documenting the definition contract and proving reuse in a third sample app. AI authoring comes after the app contract is proven.
+This is a local, single-process demo, not a hosted platform. It binds to the loopback interface and has no user accounts, authentication, permissions by role, or tenant isolation. Do not expose it to a network or use real sensitive records. Keep app and workflow IDs stable; definitions can change live, but existing records are not migrated when a state or ID is removed. See [BACKLOG.md](BACKLOG.md) for upcoming work. AI authoring comes after the app contract is proven.

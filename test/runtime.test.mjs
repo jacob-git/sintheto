@@ -54,6 +54,7 @@ test('one live CLI hosts two samples, then loads a third with no restart or code
   let running;
   t.after(async () => { await running?.stop(); await rm(root, { recursive: true, force: true }); });
   await cp('apps', apps, { recursive: true });
+  await rm(join(apps, 'volunteers.json'));
   running = await start(apps, data);
 
   let approvedPath;
@@ -78,15 +79,17 @@ test('one live CLI hosts two samples, then loads a third with no restart or code
     assert.equal(forbidden.status, 409);
   });
   await t.test('loads a third JSON definition that reuses the workflow block', async () => {
-    const app = JSON.parse(await readFile(join(apps, 'requests.json'), 'utf8'));
-    app.id = 'volunteers';
-    app.title = 'Volunteer Requests';
-    await writeFile(join(apps, 'volunteers.json'), JSON.stringify(app));
+    await writeFile(join(apps, 'volunteers.json'), await readFile('apps/volunteers.json', 'utf8'));
     assert.match((await get(running.url, '/')).html, /href="\/volunteers"/);
     assert.match((await get(running.url, '/volunteers')).html, /No records yet/);
-    const result = await post(running.url, '/volunteers/equipment', { text: 'Saturday helper' });
+    const result = await post(running.url, '/volunteers/signups', { text: 'Saturday helper' });
     assert.equal(result.status, 303);
-    assert.match((await get(running.url, '/volunteers')).html, /Saturday helper/);
+    const queued = (await get(running.url, '/volunteers')).html;
+    assert.match(queued, /Saturday helper<\/strong> <span>· Waitlisted/);
+    const path = '/volunteers/signups/' + requestId(queued, 'volunteers', 'signups');
+    assert.equal((await post(running.url, path, { current: 'waitlisted', next: 'confirmed' })).status, 303);
+    assert.equal((await post(running.url, path, { current: 'confirmed', next: 'checked-in' })).status, 303);
+    assert.match((await get(running.url, '/volunteers')).html, /Saturday helper<\/strong> <span>· Checked in/);
     assert.doesNotMatch((await get(running.url, '/requests')).html, /Saturday helper/);
   });
   await t.test('skips invalid definitions without taking down the other apps', async () => {

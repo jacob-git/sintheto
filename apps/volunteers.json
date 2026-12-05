@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "volunteers",
+  "title": "Volunteer Signups",
+  "blocks": [
+    {
+      "type": "text",
+      "heading": "Help at the community fair",
+      "body": "Enter your name and preferred assignment. Organizers can confirm, check in, or cancel signups."
+    },
+    {
+      "type": "workflow",
+      "id": "signups",
+      "heading": "Signup roster",
+      "fieldLabel": "Name and assignment",
+      "initial": "waitlisted",
+      "states": [
+        { "id": "waitlisted", "label": "Waitlisted", "next": ["confirmed", "canceled"] },
+        { "id": "confirmed", "label": "Confirmed", "next": ["checked-in", "canceled"] },
+        { "id": "checked-in", "label": "Checked in" },
+        { "id": "canceled", "label": "Canceled" }
+      ]
+    }
+  ]
+}
