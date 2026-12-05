@@ -13,8 +13,8 @@ const headers = {
   'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
   'x-content-type-options': 'nosniff'
 };
-function respond(res, status, body) {
-  res.writeHead(status, headers); res.end(body);
+function respond(res, status, body, extra = {}) {
+  res.writeHead(status, { ...headers, ...extra }); res.end(body);
 }
 function problem(res, status, message) {
   respond(res, status, page(String(status), '<h1>' + status + '</h1><p>' + esc(message) + '</p><a href="/">All apps</a>'));
@@ -51,8 +51,11 @@ function collectionStore(directory) {
     }
   };
 }
-export function createAppServer({ directory, dataDirectory, registry = createBuiltinRegistry() }) {
+export function createAppServer({ directory, dataDirectory, registry = createBuiltinRegistry(), assets = new Map() }) {
   const store = collectionStore(dataDirectory);
+  const appHeaders = assets.size ? {
+    'content-security-policy': headers['content-security-policy'] + "; script-src 'self'"
+  } : {};
   const server = createServer(async (req, res) => {
     try {
       const host = req.headers.host;
@@ -66,6 +69,9 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
       }
       const url = new URL(req.url, 'http://' + host);
       if (url.origin !== 'http://' + host) return problem(res, 400, 'Invalid request URL.');
+      if (req.method === 'GET' && assets.has(url.pathname)) {
+        return respond(res, 200, assets.get(url.pathname), { 'content-type': 'text/javascript; charset=utf-8' });
+      }
       const segments = url.pathname.split('/').filter(Boolean);
       const definitions = await loadApps(directory, registry);
       if (req.method === 'GET' && !segments.length) return respond(res, 200, index(definitions));
@@ -81,10 +87,10 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
           if (actionSegments.length !== 1) return problem(res, 404, 'Record not found.');
           const record = readRecords(page.recordSource).find(item => item.id === recordId);
           if (!record) return problem(res, 404, 'Record not found.');
-          return respond(res, 200, render(app, page, registry, readRecords, record));
+          return respond(res, 200, render(app, page, registry, readRecords, record), appHeaders);
         }
         if (actionSegments.length !== 0) return problem(res, 404, 'Page not found.');
-        return respond(res, 200, render(app, page, registry, readRecords));
+        return respond(res, 200, render(app, page, registry, readRecords), appHeaders);
       }
       const match = appAction(app, registry, blockId);
       if (!match) return problem(res, 404, 'Route not found.');

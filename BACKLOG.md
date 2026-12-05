@@ -7,7 +7,7 @@
 - Start with the first unchecked item in **Next**, unless it is blocked. Move on when its acceptance check passes. Use the stable IDs in commits and discussions.
 - Update the checkbox and the **Current focus** line in the same change that completes the item. Keep wishlist items unchecked until verified. Split a task here if it gets too large.
 - Work on `main` unless the owner asks for a branch. Follow [AGENTS.md](AGENTS.md), especially approval before any third-party runtime dependency. Run `npm test` for runtime changes.
-- **Current focus: SIN-106, pilot the optional Pallattu table adapter.** Keep the default runtime dependency-free.
+- **Current focus: SIN-201, add typed entities and relationships.** Keep the default runtime dependency-free.
 
 ## Product guardrails
 
@@ -33,7 +33,7 @@
 - [x] **SIN-103 Ship a third, meaningfully different demo.** Add a volunteer signup or review queue that combines existing content and workflow capabilities with its own states and labels. **Done when:** the sample is only JSON, runs next to the other two without restarting, and stores its records separately.
 - [x] **SIN-104 Add routes and reusable layout composition.** Add navigable pages and reusable stacks, regions, and sections, without requiring custom HTML per app. **Done when:** a two-page app with a list and detail route runs from a definition.
 - [x] **SIN-105 Package the local CLI.** Verify the package contents and commands for a clean install, run, and config validation. **Done when:** the packed CLI can serve the sample directory outside this repository. Publishing is a later decision.
-- [ ] **SIN-106 Pilot the Pallattu UI pack.** Keep `@pallattu/table`, `@pallattu/charts`, and `@pallattu/deck` out of the default runtime. After SIN-101 and SIN-102, add a thin `table` adapter first, then a `chart` adapter; expose Deck in view mode as a `dashboard` capability when a page needs a whole interactive dashboard. App JSON names registered capabilities and binds data; the host decides which pinned packages to install and serves assets locally. The runtime, not the library, owns app state, actions, and permissions. **Done when:** a JSON-only sample binds approved rows and columns to the optional table, the default install still runs without it, the installed graph has no unapproved third-party runtime dependencies, and later chart/dashboard adapters can reuse the same contract without editing the core.
+- [x] **SIN-106 Pilot the optional Pallattu table pack.** Added a JSON-only dashboard sample that binds live workflow rows to the optional table adapter. The host explicitly enables the pinned first-party package and serves the modules locally; the default runtime installs no packages.
 
 ## Grow the app model: data, state, and actions
 
@@ -44,6 +44,8 @@
 - [ ] **SIN-205 Durable workflow execution.** Add human approval steps, timers, retries, idempotency for side effects, and visible run state. **Done when:** an in-flight approval or delay survives restart and a retry does not send a duplicate notification.
 - [ ] **SIN-206 Connectors and capability packs.** Register versioned packs with typed inputs and outputs, declared permissions, and clear failure behavior. Start with one approved example integration or a mock. **Done when:** two apps reuse one installed capability pack without a core edit or app-specific code.
 - [ ] **SIN-207 Storage providers and migrations.** Define the boundary between app logic and storage. Evaluate a production-capable store only when needed. **Done when:** backups and restore are tested and a definition upgrade can preserve records and in-flight workflows.
+- [ ] **SIN-208 Add the optional Pallattu chart adapter.** Reuse the table pack's host-defined, locally served module pattern and bind vetted data to `@pallattu/charts`. **Done when:** a definition can add a chart to a page without affecting the default install.
+- [ ] **SIN-209 Add the optional Pallattu Deck adapter.** Embed a full `@pallattu/deck` dashboard in view mode where needed. **Done when:** approved datasets and a dashboard definition work as one block with version-pinned first-party libraries and no app code.
 
 ## Adaptive UI and design systems
 

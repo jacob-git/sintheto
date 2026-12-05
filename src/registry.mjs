@@ -15,12 +15,17 @@ export function createCapabilityRegistry() {
           throw new TypeError('A capability ' + method + ' must be a function: ' + type);
         }
       }
+      const scripts = capability.scripts ?? [];
+      if (!Array.isArray(scripts) || scripts.some(path => typeof path !== 'string' || !/^\/__sintheto\/[a-z0-9.-]+\.mjs$/.test(path))) {
+        throw new TypeError('Capability scripts require local module paths: ' + type);
+      }
       entries.set(type, Object.freeze({
         validate: capability.validate,
         render: capability.render,
         action: capability.action,
         children: capability.children,
-        validateLinks: capability.validateLinks
+        validateLinks: capability.validateLinks,
+        scripts: Object.freeze([...scripts])
       }));
       return registry;
     },

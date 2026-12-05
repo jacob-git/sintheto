@@ -18,6 +18,7 @@
     "src/",
     "apps/",
     "docs/",
-    "README.md"
+    "README.md",
+    "examples/"
   ]
 }

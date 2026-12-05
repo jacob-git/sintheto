@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "id": "requests-table",
+  "title": "Equipment Requests with Pallattu Table",
+  "blocks": [
+    {
+      "type": "text",
+      "heading": "Request equipment",
+      "body": "Describe what you need. Each new request starts in Submitted."
+    },
+    {
+      "type": "workflow",
+      "id": "equipment",
+      "heading": "Request queue",
+      "fieldLabel": "Equipment needed",
+      "initial": "submitted",
+      "states": [
+        {
+          "id": "submitted",
+          "label": "Submitted",
+          "next": [
+            "approved",
+            "declined"
+          ]
+        },
+        {
+          "id": "approved",
+          "label": "Approved"
+        },
+        {
+          "id": "declined",
+          "label": "Declined"
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "heading": "Live request table",
+      "data": "equipment",
+      "columns": [
+        {
+          "key": "text",
+          "label": "Equipment"
+        },
+        {
+          "key": "state",
+          "label": "Status"
+        }
+      ]
+    }
+  ]
+}

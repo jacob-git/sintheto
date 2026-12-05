@@ -29,6 +29,18 @@ Run `node src/cli.mjs validate ./apps` to check definitions without starting the
 
 For a local package trial, run `npm pack` from the repository and install the resulting tarball in a separate directory with `npm install --no-audit --no-fund /absolute/path/to/pallattu-sintheto-0.0.1.tgz`. From that directory run `npx --no-install sintheto serve ./node_modules/@pallattu/sintheto/apps`. This uses a local tarball and does not publish anything. The package is marked private.
 
+## Optional Pallattu table pilot
+
+The default runtime remains dependency-free. In a workspace used for this example, explicitly install the verified first-party table package without changing the project manifest:
+
+```sh
+npm install --no-save --no-audit --no-fund @pallattu/table@0.4.0
+node src/cli.mjs validate ./examples/pallattu-table/apps --pallattu-table
+node src/cli.mjs serve ./examples/pallattu-table/apps --pallattu-table
+```
+
+Open `/requests-table` and submit a request. The `table` block binds the workflow's saved records, enhances a server-rendered fallback with Pallattu Table, and loads its modules locally. It is disabled unless the host sets the flag. See [the example definition](examples/pallattu-table/apps/requests.json) and [the table contract](docs/app-definition-v1.md#optional-pallattu-table).
+
 ## Add another app without touching the runtime
 
 Save this as `apps/directory.json` while the server is still running, then refresh:
