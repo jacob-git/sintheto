@@ -47,7 +47,9 @@ function describeRelease(definition) {
   return summary;
 }
 
-async function openLedger(directory, allowMissing = false) {
+const fileRevision = stat => [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(':');
+
+async function openLedger(directory, allowMissing = false, snapshot) {
   const file = await open(join(directory, 'releases.json'), 'r').catch(error => {
     if (allowMissing && error.code === 'ENOENT') return null;
     if (error.code === 'ENOENT') throw new Error('No release is published in ' + directory);
@@ -55,9 +57,16 @@ async function openLedger(directory, allowMissing = false) {
   });
   if (!file) return { version: 1, active: null, releases: [] };
   try {
-    const stat = await file.stat();
+    const stat = await file.stat({ bigint: true });
     if (!stat.isFile() || stat.size > maxBytes) throw new Error('Release history exceeds the size limit.');
-    const ledger = JSON.parse(await file.readFile('utf8'));
+    const revision = snapshot && fileRevision(stat);
+    if (snapshot && snapshot.revision === revision) return snapshot.definitions;
+    const body = await file.readFile();
+    const after = await file.stat({ bigint: true });
+    if (body.length > maxBytes || stat.size !== after.size || stat.mtimeNs !== after.mtimeNs) {
+      throw new Error('Release history changed during the read.');
+    }
+    const ledger = JSON.parse(body.toString('utf8'));
     if (ledger?.version !== 1 || !Array.isArray(ledger.releases) || ledger.releases.length > maxReleases ||
       !digestPattern.test(ledger.active) || !ledger.releases.some(entry => entry?.id === ledger.active) ||
       new Set(ledger.releases.map(entry => entry?.id)).size !== ledger.releases.length) {
@@ -72,7 +81,11 @@ async function openLedger(directory, allowMissing = false) {
         throw new Error('Release history failed its fingerprint check.');
       }
     }
-    return ledger;
+    if (!snapshot) return ledger;
+    const definitions = snapshot.build(ledger);
+    snapshot.revision = revision;
+    snapshot.definitions = definitions;
+    return definitions;
   } finally { await file.close(); }
 }
 
@@ -180,10 +193,12 @@ export async function releaseStatus(directory) {
   };
 }
 
-export function releaseDefinitions({ directory, registry }) {
+export function releaseDefinitions({ directory, registry, cache = true }) {
   const pin = runtimePin(registry);
-  return async () => {
-    const release = activeRelease(await openLedger(directory));
+  const build = ledger => {
+    const release = activeRelease(ledger);
     return { apps: checkedApps(release, pin, registry), errors: [], releaseId: release.id };
   };
+  const snapshot = cache ? { build, revision: null, definitions: null } : null;
+  return snapshot ? () => openLedger(directory, false, snapshot) : async () => build(await openLedger(directory));
 }

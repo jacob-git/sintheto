@@ -124,3 +124,33 @@ test('invalid, incompatible, or mismatched releases leave the active snapshot in
   await writeFile(file, JSON.stringify(ledger));
   assert.match(run('serve', ...w.flags).stderr, /fingerprint check/);
 });
+
+test('release cache serves a verified snapshot and fails closed if the current ledger changes', async t => {
+  const { createBuiltinRegistry } = await import('../src/capabilities/builtins.mjs');
+  const { releaseDefinitions } = await import('../src/releases.mjs');
+  const w = await workspace(t);
+  const first = w.publish();
+  const getDefinitions = releaseDefinitions({ directory: w.directory, registry: createBuiltinRegistry() });
+  const initial = await getDefinitions();
+  assert.strictEqual(await getDefinitions(), initial);
+  const revised = { ...blueprint, title: 'A second release' };
+  await w.writeDraft(revised);
+  const second = w.publish();
+  assert.notEqual(first, second);
+  const latest = await getDefinitions();
+  assert.equal(latest.releaseId, second);
+  assert.notStrictEqual(latest, initial);
+  const file = join(w.directory, 'releases.json');
+  const before = await readFile(file, 'utf8');
+  // Same-size replacement invalidates the warm snapshot too.
+  const tampered = before.replace('A second release', 'A broken release');
+  assert.equal(tampered.length, before.length);
+  await writeFile(file, tampered);
+  await assert.rejects(getDefinitions(), /fingerprint check/);
+  await writeFile(file, before);
+  assert.equal((await getDefinitions()).releaseId, second);
+  cli('rollback', first, ...w.flags);
+  assert.equal((await getDefinitions()).releaseId, first);
+  await rm(file);
+  await assert.rejects(getDefinitions(), /No release is published/);
+});
