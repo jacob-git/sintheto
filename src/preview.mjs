@@ -8,12 +8,12 @@ import { attachAppRuntime, createAppServer } from './server.mjs';
 import { enterDurableState } from './workflow-durable.mjs';
 import { lightPalette, sinthetoMark, uiFont } from './ui-design.mjs';
 import { tokenCss } from './theme.mjs';
+import { maxBlueprintBytes } from './validation.mjs';
 
-const maxBytes = 128 * 1024;
 const maxChanges = 150;
 function validatedCopy(input, registry) {
   const raw = JSON.stringify(input);
-  if (typeof raw !== 'string' || Buffer.byteLength(raw) > maxBytes) {
+  if (typeof raw !== 'string' || Buffer.byteLength(raw) > maxBlueprintBytes) {
     throw new Error('Preview requires a JSON definition no larger than 128 KiB.');
   }
   return validate(JSON.parse(raw), registry);

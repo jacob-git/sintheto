@@ -66,9 +66,10 @@ export function validateEntities(app) {
       }
     }
   }
-  for (const entity of entities.values()) {
-    for (const field of entity.fields) {
-      if (field.type === 'reference' && !entities.has(field.target)) fail(entity.id + '.' + field.id + ': unknown reference target');
+  for (const [i, entity] of app.entities.entries()) {
+    for (const [j, field] of entity.fields.entries()) {
+      if (field.type === 'reference' && !entities.has(field.target)) fail(entity.id + '.' + field.id + ': unknown reference target',
+        { path: 'entities[' + i + '].fields[' + j + '].target', code: 'entity-reference' });
     }
   }
   return entities;

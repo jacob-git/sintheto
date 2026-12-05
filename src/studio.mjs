@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { canReadApp } from './access.mjs';
 import { createStudioDraftStore, StaleStudioSaveError } from './studio-drafts.mjs';
 import { editStructure, structurePage, structurePath, structureSection } from './studio-structure.mjs';
+import { applyStudioRepair, inspectStudioImport, repairPath, studioRepairPage } from './studio-repair.mjs';
 import { createDemoIdentity, demoActors } from './demo-identity.mjs';
 import { appPages, previewPath, studioPath as route, studioPreviewPath } from './application.mjs';
 import { loadStarter, loadStarterBlueprint, loadStarterCards } from './starter-templates.mjs';
@@ -14,7 +15,7 @@ import { tokenCss } from './theme.mjs';
 import { authorBlueprint } from './authoring.mjs';
 import { createPreviewWorkspace } from './preview.mjs';
 import { esc } from './render.mjs';
-import { text } from './validation.mjs';
+import { maxBlueprintBytes, text } from './validation.mjs';
 
 const blueprints = route + '/blueprints';
 const editorScript = readFileSync(new URL('./studio-editor.mjs', import.meta.url), 'utf8');
@@ -82,7 +83,7 @@ function editableBlocks(app) {
     workflow: pages.flatMap(page => page.blocks).find(block => block.type === 'workflow')
   };
 }
-function studioPage(starterCards, draft, revision, error, goal = '', actor = null, provider = false, local = null, showcase = false, recovery = []) {
+function studioPage(starterCards, draft, revision, error, goal = '', actor = null, provider = false, local = null, showcase = false, recovery = [], importState) {
   const version = '<input type="hidden" name="revision" value="' + revision + '">';
   const { content, workflow } = editableBlocks(draft);
   const editFields = (content ? '<label for="headline">Home headline</label><input id="headline" name="headline" required maxlength="200" value="' +
@@ -149,7 +150,7 @@ function studioPage(starterCards, draft, revision, error, goal = '', actor = nul
     '<div class="actions"><button type="submit">Create draft offline</button>' +
     (provider ? '<button class="secondary" type="submit" formaction="' + route + '/model-draft" aria-describedby="model-note">Create with configured model</button>' : '') +
     '</div>' + (provider ? '<p class="hint" id="model-note">The model option sends this prompt and the runtime capabilities to your configured provider. Do not include secrets or private data.</p>' : '') +
-    '</form><details><summary>Import a blueprint file</summary>' +
+    '</form><details id="studio-import"' + (importState?.retry ? ' open' : '') + '><summary>Import a blueprint file</summary>' +
     '<p class="hint">Import replaces the open draft. ' + storageNotice + '</p>' +
     '<form method="post" enctype="multipart/form-data" action="' + route + '/import">' + version +
     '<label for="file">Blueprint file</label><input id="file" name="blueprint" type="file" accept=".json,application/json" required>' +
@@ -186,7 +187,9 @@ function studioPage(starterCards, draft, revision, error, goal = '', actor = nul
     '</div></header><main>' +
     '<header class="intro"><h1>Build the app. <em>Keep the blueprint.</em></h1>' +
     '<p class="muted">Start with a working template, or describe what you need. Try it with sample data and export the blueprint when it’s ready.</p></header>' +
-    (error ? '<p id="studio-error" role="alert" class="error">' + esc(error) + '</p>' : '') + recoveryPanel +
+    (error ? '<p id="studio-error" role="alert" class="error">' + esc(error) +
+      (importState?.retry ? ' <a href="#studio-import">Choose another file</a>' : '') + '</p>' : '') +
+    (importState?.pending ? '<p><a href="' + repairPath + '">Review pending import</a></p>' : '') + recoveryPanel +
     (draft ? drafts + (local ? '<div class="grid">' + savePanel + savedList + '</div>' : '') + gallerySection :
       savedList + gallerySection + drafts) + '</main>' + (local?.active ? '<script type="module" src="' + route + '/editor.js"></script>' : '') + '</body></html>';
 }
@@ -286,6 +289,7 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory } = {}
   let starterFixtures = [];
   let active = null;
   let structureChange = null;
+  let pendingImport = null;
   let gallery;
   const editorVersion = () => (savedDrafts ? boot : '') + revision;
   const structureVersion = () => boot + revision;
@@ -295,18 +299,28 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory } = {}
     catch (error) { return { active, changed: false, history: [], drafts: [], error: error.message }; }
   };
   return workspace.runtime(async (req, url) => {
+    const action = url.pathname.slice(route.length);
+    const importCurrent = () => {
+      if (pendingImport && pendingImport.version !== structureVersion()) pendingImport = null;
+      return pendingImport !== null;
+    };
     const screen = async (status, error, goal, recovery) => {
       const cards = await (gallery ??= loadStarterCards());
       return { status, body: studioPage(cards, workspace.current(), editorVersion(), error, goal,
-        demos.actor(req), Boolean(model), localState(), Boolean(server), recovery), autosave: Boolean(active) };
+        demos.actor(req), Boolean(model), localState(), Boolean(server), recovery,
+        { pending: importCurrent(), retry: action === '/import' && status >= 400 }), autosave: Boolean(active) };
     };
-    const action = url.pathname.slice(route.length);
+    const showRepair = (status, error) => importCurrent() ?
+      { status, body: studioRepairPage({ ...pendingImport, error }) } :
+      screen(409, 'This pending import is no longer current. Choose the file again.');
     const section = structureSection(url.searchParams.get('section'));
+    let structureForm;
     const showStructure = (status, error) => {
       const draft = workspace.current();
       if (!draft) return screen(404, 'Create or import a draft first.');
       const preview = canReadApp(draft, demos.actor(req)) ? (server ? studioPreviewPath : previewPath) : null;
       return { status, body: structurePage(draft, { section, revision: structureVersion(), preview, error,
+        submitted: status === 422 ? structureForm : null,
         notice: structureChange?.description, canUndo: Boolean(structureChange?.previous) }) };
     };
     const showError = (status, error, recovery) => action === '/structure' ?
@@ -314,6 +328,7 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory } = {}
     if (req.method === 'GET') {
       if (action === '') return screen(200);
       if (action === '/structure') return showStructure(200);
+      if (action === '/repair') return showRepair(200);
       if (action === '/editor.js' && savedDrafts) return { status: 200, body: editorScript,
         headers: { 'content-type': 'text/javascript; charset=utf-8' } };
       if (action === '/export') {
@@ -336,13 +351,38 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory } = {}
     let goal;
     if (req.headers.origin !== url.origin) return showError(403, 'Submit from the Studio page.');
     const storageActions = ['/save', '/save-copy', '/open-draft', '/restore-revision'];
-    if (!['/draft', '/model-draft', '/edit', '/structure', '/import', '/template', '/actor',
+    if (!['/draft', '/model-draft', '/edit', '/structure', '/import', '/repair', '/template', '/actor',
       ...(savedDrafts ? storageActions : [])].includes(action)) return screen(404, 'Studio action not found.');
     if (action === '/model-draft' && !model) return screen(404, 'No model provider is configured.');
     const autosave = action === '/edit' && req.headers['x-sintheto-autosave'] === '1';
     let recovery = [];
     try {
       const form = await readStudioForm(req, action === '/import');
+      if (action === '/repair') {
+        if (!importCurrent() || pendingImport.token !== form.get('token')) return showRepair(409, 'This repair changed. Review the current import.');
+        const operation = form.get('operation');
+        if (operation === 'fix' && pendingImport.issue) {
+          try {
+            const definition = applyStudioRepair(pendingImport.definition, pendingImport.issue, form.get('value'));
+            const issue = inspectStudioImport(definition, workspace.registry);
+            pendingImport = { ...pendingImport, definition, issue, token: randomUUID() };
+          } catch (error) {
+            return showRepair(422, error.message);
+          }
+          return { status: 303, body: 'Repair ready for review.', headers: { location: repairPath } };
+        }
+        if (operation !== 'open' || pendingImport.issue) return showRepair(422, 'Resolve the validation issue before opening this blueprint.');
+        const previous = workspace.current();
+        const definition = pendingImport.definition;
+        workspace.replace(definition, previous?.id === definition.id ? previous : undefined);
+        pendingImport = null;
+        starterFixtures = [];
+        active = null;
+        structureChange = null;
+        revision++;
+        return { status: 303, body: 'Draft ready.', headers: { location: route } };
+      }
+      if (action === '/structure') structureForm = form;
       if (savedDrafts && action === '/edit' && !autosave) {
         recovery = [['App title', 'title', 200], ['Home headline', 'headline', 200], ['Page text', 'copy', 4000],
           ['Request field label', 'fieldLabel', 200], ['App layout', 'design', 50]]
@@ -426,11 +466,22 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory } = {}
         ({ definition: candidate, fixtures } = starter);
       } else {
         const upload = form.get('blueprint');
-        if (!(upload instanceof File) || upload.size > 128 * 1024) throw new Error('Choose a blueprint JSON file up to 128 KiB.');
+        if (!(upload instanceof File) || upload.size > maxBlueprintBytes) throw new Error('Choose a blueprint JSON file up to 128 KiB.');
         try { candidate = JSON.parse(await upload.text()); }
-        catch { throw new Error('The uploaded file is not valid JSON.'); }
+        catch (error) {
+          const where = /\(line (\d+) column (\d+)\)/.exec(error.message);
+          throw new Error('The uploaded file is not valid JSON.' + (where ? ' Check line ' + where[1] + ', column ' + where[2] + '.' : ''));
+        }
       }
       if (editorVersion() !== version) return screen(409, 'This draft changed in another tab. Review the current draft before editing again.');
+      if (action === '/import') {
+        const issue = inspectStudioImport(candidate, workspace.registry);
+        if (issue) {
+          pendingImport = { definition: candidate, issue, version: structureVersion(), token: randomUUID() };
+          return showRepair(422);
+        }
+        pendingImport = null;
+      }
       const nextHead = action === '/edit' && active ? savedDrafts.save(candidate, { active }) : null;
       const ready = { status: 303, body: 'Draft ready.', headers: { location: route } };
       if (nextHead && nextHead.revision === active.revision) {
@@ -443,7 +494,7 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory } = {}
       revision++;
       return autosave ? screen(200) : ready;
     } catch (error) {
-      return showError(error instanceof StaleStudioSaveError ? 409 : 422, error.message, recovery);
+      return showError(error instanceof StaleStudioSaveError ? 409 : 422, action === '/structure' ? error : error.message, recovery);
     }
   }, request => workspace.currentId() === 'admin-operations' ? demos.actor(request) : null, server);
 }

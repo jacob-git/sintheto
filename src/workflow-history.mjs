@@ -9,13 +9,14 @@ export function validateDecisionActions(block, at) {
   list(block.decisionActions, where);
   const ids = new Set();
   const edges = new Set();
-  for (const action of block.decisionActions) {
-    shape(action, ['id', 'label', 'from', 'to', 'reasonLabel'], where);
-    id(action.id, where + '.id');
-    text(action.label, where + '.label');
-    if (Object.hasOwn(action, 'reasonLabel')) text(action.reasonLabel, where + '.reasonLabel');
+  for (const [index, action] of block.decisionActions.entries()) {
+    const path = where + '[' + index + ']';
+    shape(action, ['id', 'label', 'from', 'to', 'reasonLabel'], path);
+    id(action.id, path + '.id');
+    text(action.label, path + '.label');
+    if (Object.hasOwn(action, 'reasonLabel')) text(action.reasonLabel, path + '.reasonLabel');
     if (!block.states.find(state => state.id === action.from)?.next?.includes(action.to)) {
-      fail(where + ': each action must name a declared transition');
+      fail(where + ': each action must name a declared transition', { path, code: 'decision-transition' });
     }
     if (block.durable?.timers?.some(timer => timer.state === action.from && timer.next === action.to)) {
       fail(where + ': a decision action cannot replace a scheduled transition');

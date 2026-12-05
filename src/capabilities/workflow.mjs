@@ -195,8 +195,9 @@ export const workflowCapability = {
         fail(at + ': intakePage must be a separate page with one matching workflow-intake block');
       }
     }
-    for (const field of block.referenceFields ?? []) {
-      if (!entities.has(field.target)) fail(at + ': workflow reference target must be a declared entity');
+    for (const [index, field] of (block.referenceFields ?? []).entries()) {
+      if (!entities.has(field.target)) fail(at + ': workflow reference target must be a declared entity',
+        { path: at + '.referenceFields[' + index + '].target', code: 'entity-reference' });
     }
   },
   render(block, context) {

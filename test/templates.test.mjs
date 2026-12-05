@@ -71,6 +71,10 @@ test('Studio changes a flagship blueprint visually, validates references, and un
   const invalid = await edit('workflow', [['command', 'edit-state'], ['block', 'requests.1'], ['state', 'standard-review'],
     ['label', 'Standard review'], ['next', 'approved']], 422);
   assert.match(invalid, /each action must name a declared transition/);
+  assert.match(invalid, /pages\[2\]\.blocks\[1\]\.decisionActions\[1\]/);
+  const repairAnchor = invalid.match(/href="#([^"]+)">Return to the control/)[1];
+  assert.match(invalid, new RegExp('<details open>[\\s\\S]*<form id="' + repairAnchor + '"'));
+  assert.match(invalid, new RegExp('<form id="' + repairAnchor + '"[^>]*>[\\s\\S]*?name="state" value="standard-review"'));
   assert.deepEqual((await exported()).pages[2].blocks[1].states, workflow.states);
   await edit('workflow', [['command', 'edit-action'], ['block', 'requests.1'], ['actionId', 'approve-standard'],
     ['label', 'Approve standard spend'], ['reason', 'Add your reason']]);

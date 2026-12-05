@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
+import { maxBlueprintBytes, maxBlueprintLabelLength } from './validation.mjs';
 
 const appSchema = JSON.parse(readFileSync(new URL('../docs/app-v1.schema.json', import.meta.url), 'utf8'));
 const release = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 const id = { $ref: '#/$defs/id' };
-const label = { type: 'string', minLength: 1, maxLength: 200, pattern: '\\S' };
+const label = { type: 'string', minLength: 1, maxLength: maxBlueprintLabelLength, pattern: '\\S' };
 const shape = (properties, required = Object.keys(properties)) =>
   ({ type: 'object', additionalProperties: false, properties, required });
 const list = (items, maxItems = 100) => ({ type: 'array', minItems: 1, maxItems, items, uniqueItems: true });
@@ -85,7 +86,7 @@ export function exportCatalog(registry) {
   });
   if (!capabilities.length) schema.$defs.block = { not: {} };
   return { catalogVersion: 1, runtimeVersion: release, definitionVersion: 1, capabilities, schema,
-    limits: { definitionBytes: 128 * 1024, blocksPerApp: 500, itemsPerList: 100 },
+    limits: { definitionBytes: maxBlueprintBytes, blocksPerApp: 500, itemsPerList: 100 },
     packs: registry.installedPacks().sort((a, b) => a.id.localeCompare(b.id)),
     connectors: registry.catalogConnectors() };
 }

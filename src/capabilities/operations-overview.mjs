@@ -39,9 +39,10 @@ export const operationsOverview = {
   validateLinks(block, { workflows, entities, pages, at }) {
     const source = block.source ? workflows.get(block.source) : entities.get(block.entitySource);
     if (!source) fail(at + ': overview requires a declared workflow or entity');
-    for (const link of block.links) {
+    for (const [index, link] of block.links.entries()) {
       const page = pages.get(link.page);
-      if (!page || page.recordSource) fail(at + ': overview link requires a regular app page');
+      if (!page || page.recordSource) fail(at + ': overview link requires a regular app page',
+        { path: at + '.links[' + index + '].page', code: 'page-reference' });
     }
     for (const metric of block.metrics) {
       if (metric.where && !source.fields?.some(field => field.id === metric.where.field)) fail(at + ': metric requires a declared entity field');

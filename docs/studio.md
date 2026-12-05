@@ -55,6 +55,23 @@ a synthetic purchase for $5,000 and check that it enters standard review.
 is open. Named drafts save structural changes as revisions. Use **Export
 blueprint** to download the validated JSON.
 
+## Repair an import or structural edit
+
+When a blueprint fails validation, Studio shows the first issue and its
+location. For supported repairs, you can supply a title or label, choose a
+destination or related record type, repair a numeric rule, or replace an
+unavailable component with a text block. Each repair runs the same validation
+used by the runtime. Choose **Open repaired blueprint** once the blueprint
+passes. The uploaded file stays unchanged.
+
+For malformed JSON or an unsupported blueprint version, use **Choose another
+file**. The installed capability catalog lists the components and schema that
+Studio can validate.
+
+If a structural change fails, choose **Return to the control**. Studio opens
+the matching form using the last valid configuration so you can make the
+correction there.
+
 ## Keep drafts locally
 
 Start the showcase with a draft directory to opt in to persistent storage:

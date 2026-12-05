@@ -4,6 +4,7 @@ import { lightPalette, sinthetoMark, uiFont } from './ui-design.mjs';
 import { tokenCss } from './theme.mjs';
 import { text } from './validation.mjs';
 import { workflowFields } from './workflow-fields.mjs';
+import { workflowComparisonLabels as operatorLabels } from './workflow-rules.mjs';
 
 export const structurePath = studioPath + '/structure';
 const sections = {
@@ -41,8 +42,6 @@ function numericRules(events) {
   for (const [event, actions] of Object.entries(events ?? {})) visit(actions, event);
   return rules;
 }
-
-const operatorLabels = { gt: 'is greater than', gte: 'is at least', lt: 'is less than', lte: 'is at most', eq: 'equals' };
 
 function newId(label, existing, fallback) {
   const base = label.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
@@ -222,11 +221,11 @@ const select = (title, name, choices, selected) => '<label>' + esc(title) + '<se
   choices.map(([value, label]) => option(value, label, selected)).join('') + '</select></label>';
 const tick = (title, name, value, checked) => '<label class="tick"><input type="checkbox" name="' + name + '" value="' +
   esc(value) + '"' + (checked ? ' checked' : '') + '> ' + esc(title) + '</label>';
-const disclosure = (title, body, subtitle = '') => '<details><summary><strong>' + esc(title) + '</strong>' +
+const disclosure = (title, body, subtitle, open) => '<details' + (open ? ' open' : '') + '><summary><strong>' + esc(title) + '</strong>' +
   (subtitle ? ' <span>' + esc(subtitle) + '</span>' : '') + '</summary><div class="details">' + body + '</div></details>';
 const note = message => '<p class="note">' + esc(message) + '</p>';
 
-function renderPages({ pages, blocks }, form) {
+function renderPages({ pages, blocks }, form, disclosure) {
   const navigation = pages.filter(page => !page.recordSource);
   return '<section><h2>Page order</h2>' + note('Regular pages appear in this order in the app navigation.') +
     '<ol class="page-list">' + navigation.map((page, i) => '<li>' +
@@ -249,7 +248,7 @@ function renderPages({ pages, blocks }, form) {
         'Save shortcut'))).join('') + '</section>').join('');
 }
 
-function renderFields(fields, target, entities, form) {
+function renderFields(fields, target, entities, form, disclosure) {
   return fields.map(field => disclosure(field.label, form('edit-field', { ...target, field: field.id },
     input('Field label', 'label', field.label), 'Rename field'), field.target ?
     'Links to ' + entities.find(entity => entity.id === field.target)?.label : field.type ?? '')).join('') +
@@ -261,21 +260,21 @@ function renderFields(fields, target, entities, form) {
       'Add relationship')) : '');
 }
 
-function renderForms({ blocks, entities }, form) {
+function renderForms({ blocks, entities }, form, disclosure) {
   const entries = blocks.filter(({ block }) => ['workflow', 'workflow-intake', 'entity-form', 'form'].includes(block.type));
   if (!entries.length) return '<section><h2>Forms</h2>' + note('This draft has no forms to edit.') + '</section>';
   return '<section><h2>Forms</h2>' + entries.map(({ key, block, page }) => disclosure(block.heading,
     form('edit-form', { block: key }, input('Form heading', 'heading', block.heading) +
       (block.type === 'workflow' ? input('Request title label', 'fieldLabel', block.fieldLabel) : ''), 'Save form') +
-    (block.type === 'workflow' ? '<h3>Request fields</h3>' + renderFields(workflowFields(block), { block: key }, entities, form) :
+    (block.type === 'workflow' ? '<h3>Request fields</h3>' + renderFields(workflowFields(block), { block: key }, entities, form, disclosure) :
       note(block.type === 'workflow-intake' ? 'Edit request fields on the associated workflow form.' :
         'Edit this form’s fields in Data and views.')), page.title)).join('') + '</section>';
 }
 
-function renderData({ blocks, entities, workflows }, form) {
+function renderData({ blocks, entities, workflows }, form, disclosure) {
   const views = blocks.map(entry => ({ ...entry, source: viewSource(entry, entities, workflows) })).filter(entry => entry.source);
   return '<section><h2>Record types</h2>' +
-    (entities.length ? entities.map(entity => disclosure(entity.label, renderFields(entity.fields, { entity: entity.id }, entities, form))).join('') :
+    (entities.length ? entities.map(entity => disclosure(entity.label, renderFields(entity.fields, { entity: entity.id }, entities, form, disclosure))).join('') :
       note('This draft has no separate record types. Workflow fields are under Forms and fields.')) +
     '</section><section><h2>Views</h2>' + (views.length ? views.map(({ key, page, source: { view, fields } }) => {
       const selected = view.columns ?? [];
@@ -286,7 +285,7 @@ function renderData({ blocks, entities, workflows }, form) {
     }).join('') : note('This draft has no lists, registers, or record views to edit.')) + '</section>';
 }
 
-function renderWorkflows({ workflows }, form) {
+function renderWorkflows({ workflows }, form, disclosure) {
   if (!workflows.length) return '<section><h2>Workflows</h2>' + note('This draft has no workflows to edit.') + '</section>';
   return workflows.map(({ key, block }) => {
     const states = new Map(block.states.map(state => [state.id, state.label]));
@@ -363,16 +362,33 @@ const css = `
   button:hover,.button:hover{box-shadow:inset 0 0 0 1px currentColor}
   .note{margin:.3rem 0 .7rem;font-size:.9rem;color:var(--sin-muted)}
   .error{padding:.75rem;border:1px solid #be8869;border-radius:.6rem;background:#fff3e9;color:#662d18}
+  .error p{margin:.25rem 0 .45rem;overflow-wrap:anywhere}
+  form:target{outline:2px solid var(--sin-focus);outline-offset:4px;border-radius:.4rem;scroll-margin-block:1rem}
   @media(max-width:32rem){.page-list li{flex-wrap:wrap}.tabs a{padding:.45rem .55rem}.bar .wrap{min-height:3.6rem}}
 `;
 
-export function structurePage(app, { section, revision, notice, canUndo, error, preview }) {
+const controlKeys = ['page', 'direction', 'block', 'link', 'entity', 'field', 'type', 'state', 'rule', 'actionId'];
+function controlId(command, fields) {
+  const identity = controlKeys.map(key => key === 'type' && fields[key] !== 'reference' ? '' : String(fields[key] ?? ''));
+  return 'edit-' + Buffer.from(JSON.stringify([command, ...identity])).toString('base64url');
+}
+
+export function structurePage(app, { section, revision, notice, canUndo, error, preview, submitted }) {
+  const requested = submitted && controlId(submitted.get('command'), Object.fromEntries(submitted));
   const hidden = (key, value) => '<input type="hidden" name="' + esc(key) + '" value="' + esc(value) + '">';
-  const form = (command, fields, content, label, accessible = '') => '<form method="post" action="' + structurePath + '?section=' + section + '">' +
+  const form = (command, fields, content, label, accessible = '') => '<form id="' + controlId(command, fields) +
+    '" tabindex="-1" method="post" action="' + structurePath + '?section=' + section + '">' +
     hidden('revision', revision) + hidden('command', command) +
     Object.entries(fields).map(([key, value]) => hidden(key, value)).join('') + content +
     '<button type="submit"' + (accessible ? ' aria-label="' + esc(accessible) + '"' : '') + '>' + esc(label) + '</button></form>';
   const render = { pages: renderPages, forms: renderForms, data: renderData, workflow: renderWorkflows }[section];
+  const containsControl = body => Boolean(requested && body.includes(' id="' + requested + '"'));
+  const controls = render(structure(app), form, (title, body, subtitle = '') =>
+    disclosure(title, body, subtitle, containsControl(body)));
+  const report = error ? '<div class="error" role="alert"><p>' + esc(error.message ?? error) + '</p>' +
+    (error.path ? '<p>Blueprint location <code>' + esc(error.path) + '</code></p>' : '') +
+    (error.code === 'decision-transition' ? '<p>Keep the destination required by the decision action.</p>' : '') +
+    (containsControl(controls) ? '<a href="#' + requested + '">Return to the control</a>' : '') + '</div>' : '';
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<title>Edit structure | ' + esc(app.title) + '</title><style>' + css + '</style></head><body>' +
     '<header class="bar"><div class="wrap"><a class="brand" href="' + studioPath + '">' + sinthetoMark +
@@ -382,8 +398,8 @@ export function structurePage(app, { section, revision, notice, canUndo, error, 
     '<a class="button" href="' + studioPath + '/export">Export blueprint</a></div></header>' +
     '<nav class="tabs" aria-label="Blueprint sections">' + Object.entries(sections).map(([key, label]) =>
       '<a href="' + structurePath + '?section=' + key + '"' + (key === section ? ' aria-current="page"' : '') + '>' + label + '</a>').join('') +
-    '</nav>' + (error ? '<p class="error" role="alert">' + esc(error) + '</p>' : '') +
+    '</nav>' + report +
     (notice ? '<div class="actions"><span role="status">' + esc(notice) + '</span>' +
       (canUndo ? form('undo', {}, '', 'Undo last change') : '') + '</div>' : '') +
-    render(structure(app), form) + '</main></body></html>';
+    controls + '</main></body></html>';
 }

@@ -4,6 +4,8 @@ const numberOps = new Map([
   ['gt', (a, b) => a > b], ['gte', (a, b) => a >= b],
   ['lt', (a, b) => a < b], ['lte', (a, b) => a <= b], ['eq', (a, b) => a === b]
 ]);
+export const workflowComparisonLabels = Object.freeze({ gt: 'is greater than', gte: 'is at least',
+  lt: 'is less than', lte: 'is at most', eq: 'equals' });
 function finite(value) { return typeof value === 'number' && Number.isFinite(value); }
 
 export function validateWorkflowRules(block, at, states) {
@@ -27,9 +29,10 @@ export function validateWorkflowRules(block, at, states) {
       if (!states.has(condition.state)) fail(location + ': unknown state');
     } else {
       shape(condition, ['op', 'field', 'value'], location);
-      if (!numberOps.has(condition.op) || !fields.has(condition.field) || !finite(condition.value)) {
-        fail(location + ': condition requires a declared number field and finite comparison');
-      }
+      const message = location + ': condition requires a declared number field and finite comparison';
+      if (!numberOps.has(condition.op)) fail(message, { path: location + '.op', code: 'workflow-comparison' });
+      if (!fields.has(condition.field)) fail(message, { path: location + '.field', code: 'workflow-number-field' });
+      if (!finite(condition.value)) fail(message, { path: location + '.value' });
     }
   }
   function checkActions(actions, location, depth = 0) {

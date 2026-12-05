@@ -2,7 +2,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { validateAppAccess, validateAccessLinks } from './access.mjs';
-import { fail, id, list, shape, text } from './validation.mjs';
+import { fail, id, list, maxBlueprintBytes, shape, text } from './validation.mjs';
 
 import { validateTranslations } from './localization.mjs';
 import { validateSelections } from './page-state.mjs';
@@ -12,7 +12,7 @@ import { appPages, walkBlocks } from './application.mjs';
 export function validate(app, registry) {
   shape(app, ['version', 'id', 'title', 'blocks', 'pages', 'entities', 'translations', 'presentation', 'access'], 'app');
   if (Object.hasOwn(app, 'presentation') && !['workspace', 'editorial'].includes(app.presentation)) fail('app.presentation must be workspace or editorial');
-  if (app.version !== 1) fail('version must be 1');
+  if (app.version !== 1) fail('version must be 1', { path: 'app.version', code: 'unsupported-version' });
   id(app.id, 'app.id'); text(app.title, 'app.title');
   const hasPages = Object.hasOwn(app, 'pages');
   if (Object.hasOwn(app, 'blocks') === hasPages) fail('app must have either blocks or pages');
@@ -75,7 +75,7 @@ export async function loadApps(directory, registry, { maxFiles = Infinity, regis
   for (const entry of files.sort((a, b) => a.name.localeCompare(b.name))) {
     try {
       const data = await readFile(join(directory, entry.name));
-      if (data.length > 128 * 1024) fail('definition exceeds 128 KiB');
+      if (data.length > maxBlueprintBytes) fail('definition exceeds 128 KiB');
       const candidate = JSON.parse(data.toString('utf8'));
       const app = validate(candidate, registryForApp(candidate?.id));
       if (!groups.has(app.id)) groups.set(app.id, []);

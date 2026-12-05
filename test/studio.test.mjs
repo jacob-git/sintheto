@@ -98,7 +98,7 @@ test('Studio rejects imported source, disabled capabilities, and oversized files
   const base = 'http://127.0.0.1:' + server.address().port;
   for (const [data, message] of [
     ['export default <div />', /not valid JSON/],
-    [JSON.stringify({ version: 1, id: 'hidden', title: 'Hidden', blocks: [{ type: 'connector-table' }] }), /unsupported block type/],
+    [JSON.stringify({ version: 1, id: 'hidden', title: 'Hidden', blocks: [{ type: 'connector-table' }] }), /does not have the “connector-table” capability/],
     ['x'.repeat(129 * 1024), /up to 128 KiB/]
   ]) {
     const form = new FormData();
@@ -108,8 +108,85 @@ test('Studio rejects imported source, disabled capabilities, and oversized files
     assert.equal(res.status, 422);
     const html = await res.text();
     assert.match(html, message);
-    assert.match(html, /No draft yet/);
+    if (/not valid JSON|up to 128 KiB/.test(html)) assert.match(html, /href="#studio-import">Choose another file/);
+    else assert.match(html, /type<\/code>|Replace with text/);
+    assert.match(await (await fetch(base + studio)).text(), /No draft yet/);
   }
+});
+
+test('Studio repairs a title, a disabled component, and broken links before activating an import', async t => {
+  const server = createStudioServer();
+  const ready = once(server, 'listening');
+  server.listen(0, '127.0.0.1');
+  await ready;
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const repair = studio + '/repair';
+  const post = (route, body, origin = base) => fetch(base + route, {
+    method: 'POST', headers: { origin }, body, redirect: 'manual'
+  });
+  assert.equal((await post(studio + '/template', new URLSearchParams({ revision: '0', template: 'resource-hub' }))).status, 303);
+  const currentTitle = async () => (await (await fetch(base + studio + '/export')).json()).title;
+  const originalTitle = await currentTitle();
+  const candidate = { version: 1, id: 'repair-demo', entities: [
+    { id: 'assets', label: 'Assets', fields: [{ id: 'name', label: 'Name', type: 'text' }] },
+    { id: 'sites', label: 'Sites', fields: [{ id: 'asset', label: 'Asset', type: 'reference', target: 'missing' }] }
+  ], pages: [
+    { id: 'home', title: 'Overview', blocks: [{ type: 'operations-overview', eyebrow: 'Work', heading: 'Overview',
+      body: 'Check the list', entitySource: 'assets', links: [{ page: 'missing', label: 'Help' }], metrics: [{ label: 'Assets' }] }] },
+    { id: 'help', title: 'Help', blocks: [{ type: 'layout', mode: 'stack', blocks: [{ type: 'connector-table' }] }] }
+  ] };
+  const upload = (definition, revision = '1') => {
+    const data = new FormData();
+    data.set('revision', revision);
+    data.set('blueprint', new File([JSON.stringify(definition)], 'repair-demo.json'));
+    return post(studio + '/import', data);
+  };
+  const tokenOf = html => html.match(/name="token" value="([^"]+)"/)?.[1];
+  const screen = async () => (await fetch(base + repair)).text();
+  const fix = (token, value, operation = 'fix') =>
+    post(repair, new URLSearchParams({ token, operation, ...(value === undefined ? {} : { value }) }));
+  const invalid = await upload(candidate);
+  assert.equal(invalid.status, 422);
+  let page = await invalid.text();
+  assert.match(page, /app\.title/);
+  assert.match(page, /<label for="repair-value">Title/);
+  let token = tokenOf(page);
+  assert.equal((await post(repair, new URLSearchParams({ token, operation: 'fix', value: 'Foreign' }), 'http://example.test')).status, 403);
+  assert.equal((await fix(token, undefined, 'open')).status, 422);
+  assert.equal((await fix(token, ' ')).status, 422);
+  assert.equal((await fix(token, 'Repaired equipment desk')).status, 303);
+  assert.equal((await fix(token, 'Stale tab')).status, 409);
+  page = await screen();
+  assert.match(page, /entities\[1\]\.fields\[0\]\.target/);
+  assert.match(page, /<label for="repair-value">Related record type/);
+  assert.equal((await fix(tokenOf(page), 'assets')).status, 303);
+  page = await screen();
+  assert.match(page, /pages\[1\]\.blocks\[0\]\.blocks\[0\]\.type/);
+  assert.match(page, /Replace with text/);
+  assert.equal((await fix(tokenOf(page))).status, 303);
+  page = await screen();
+  assert.match(page, /pages\[0\]\.blocks\[0\]\.links\[0\]\.page/);
+  assert.match(page, /<option value="help">Help<\/option>/);
+  assert.equal((await fix(tokenOf(page), 'missing')).status, 422);
+  assert.equal((await fix(tokenOf(page), 'help')).status, 303);
+  assert.equal(await currentTitle(), originalTitle);
+  assert.equal((await fetch(base + '/repair-demo')).status, 404);
+  page = await screen();
+  assert.match(page, /Blueprint passed validation/);
+  assert.equal((await fix(tokenOf(page), undefined, 'open')).status, 303);
+  assert.equal(await currentTitle(), 'Repaired equipment desk');
+  assert.match(await (await fetch(base + '/repair-demo')).text(), /href="\/repair-demo\/help">Help/);
+  assert.match(await (await fetch(base + '/repair-demo/help')).text(), /Component unavailable/);
+  assert.equal((await fetch(base + repair)).status, 409);
+
+  const unsupported = await upload({ ...candidate, title: 'Future blueprint', version: 2 }, '2');
+  assert.equal(unsupported.status, 422);
+  const versionIssue = await unsupported.text();
+  assert.match(versionIssue, /Studio imports version 1 blueprints/);
+  assert.match(versionIssue, /app\.version/);
+  assert.doesNotMatch(versionIssue, /name="token"/);
+  assert.equal(await currentTitle(), 'Repaired equipment desk');
 });
 
 async function modelStudio(t, options) {

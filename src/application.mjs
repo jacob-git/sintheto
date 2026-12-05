@@ -1,3 +1,5 @@
+import { fail } from './validation.mjs';
+
 // Treat an existing single-page app as a home page without changing its URL.
 export const appPages = app => app.pages ?? [{ id: 'home', title: app.title, blocks: app.blocks }];
 
@@ -6,7 +8,9 @@ export function* walkBlocks(blocks, registry, parent = 'blocks', depth = 0) {
   for (const [i, block] of blocks.entries()) {
     const at = parent + '[' + i + ']';
     const capability = registry.get(block?.type);
-    if (!capability) throw new Error(at + ': unsupported block type');
+    if (!capability) fail(at + ': unsupported block type', {
+      path: at + '.type', code: 'unsupported-capability', capability: typeof block?.type === 'string' ? block.type : undefined
+    });
     yield { block, capability, at };
     if (capability.children) yield* walkBlocks(capability.children(block), registry, at + '.blocks', depth + 1);
   }
