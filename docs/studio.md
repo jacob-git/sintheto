@@ -29,3 +29,25 @@ does not include sample records or publish the app.
 
 See [authoring](authoring.md) for the optional model handoff outside Studio
 and [preview](preview.md) for the simulation boundaries.
+
+## Starter gallery and app layouts
+
+Choose **Start with a template** to load a validated blueprint:
+
+| Starter | Built-in experience |
+| --- | --- |
+| Purchase approvals | Northline's live spend overview, standard and escalated review, and a purchase register. |
+| Service desk | Internal request intake, a queue with assignment and resolution states, and a request register. |
+| Asset register | A searchable, filterable equipment catalog with a responsive detail pane and typed location relationships. |
+| Team resource hub | An editorial onboarding and reference site with multiple pages and no workflow requirement. |
+
+Sample records are added only to the local preview, not exported. Starting
+from a template replaces the open draft. You can edit the app title, home
+headline and copy, and the first workflow's field label when those fields
+exist. **App layout** lets you switch between Standard, Operations workspace,
+and Editorial site. Switching the layout does not change the app's routes,
+entities or actions, but saving an edit resets the simulated preview data.
+
+To use a blueprint outside Studio, export it and place the file in the
+target runtime's apps directory. The receiving runtime will validate it,
+and it starts without preview fixtures.

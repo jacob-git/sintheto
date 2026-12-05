@@ -139,3 +139,7 @@ Run `npm run showcase` for a populated procurement workspace with a live overvie
 standard and escalated review queues, and a purchase register. Everything is
 described by [one JSON blueprint](apps/northline.json). Follow the
 [showcase walkthrough](docs/showcase.md) to try a request from intake to decision.
+
+Studio also includes four working starters: purchase approvals, service desk,
+asset register, and team resource hub. Change the layout independently of the
+app's data and workflow. See the [starter gallery](docs/studio.md#starter-gallery-and-app-layouts).

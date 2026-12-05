@@ -10,7 +10,7 @@ import { appPages, walkBlocks } from './application.mjs';
 
 export function validate(app, registry) {
   shape(app, ['version', 'id', 'title', 'blocks', 'pages', 'entities', 'translations', 'presentation'], 'app');
-  if (Object.hasOwn(app, 'presentation') && app.presentation !== 'workspace') fail('app.presentation must be workspace');
+  if (Object.hasOwn(app, 'presentation') && !['workspace', 'editorial'].includes(app.presentation)) fail('app.presentation must be workspace or editorial');
   if (app.version !== 1) fail('version must be 1');
   id(app.id, 'app.id'); text(app.title, 'app.title');
   const hasPages = Object.hasOwn(app, 'pages');

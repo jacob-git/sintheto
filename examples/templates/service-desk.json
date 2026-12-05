@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "id": "service-desk",
+  "title": "Service Desk",
+  "presentation": "workspace",
+  "pages": [
+    {
+      "id": "home", "title": "Service overview",
+      "blocks": [{
+        "type": "operations-overview", "eyebrow": "INTERNAL SERVICE OPERATIONS",
+        "heading": "Keep every request moving toward resolution.",
+        "body": "Capture internal requests in one place, triage the queue, and track work through resolution.",
+        "source": "tickets",
+        "links": [{ "page": "queue", "label": "Open the queue" }, { "page": "register", "label": "Browse requests" }],
+        "metrics": [
+          { "label": "New requests", "states": ["new"] },
+          { "label": "Assigned or in progress", "states": ["assigned", "in-progress"] },
+          { "label": "Resolved", "states": ["resolved"] }
+        ]
+      }, {
+        "type": "content-page", "heading": "How to use the queue",
+        "body": "Record enough context for triage. Assign the request before starting work, then mark it resolved after the requester has a usable answer.",
+        "sections": [
+          { "heading": "Give the team a useful title", "body": "Name the system or workspace and the outcome needed. Do not include passwords or sensitive information." },
+          { "heading": "Escalate urgent interruptions separately", "body": "This demo does not page or notify anyone. Use your support team's escalation channel for active incidents." }
+        ]
+      }]
+    },
+    {
+      "id": "queue", "title": "Request queue",
+      "blocks": [{
+        "type": "workflow", "id": "tickets", "heading": "Intake and triage", "fieldLabel": "Request summary",
+        "initial": "new",
+        "textFields": [
+          { "id": "category", "label": "Request category", "required": true, "choices": ["Access", "Hardware", "Workspace", "Other"] },
+          { "id": "team", "label": "Requesting team", "required": true },
+          { "id": "priority", "label": "Priority", "required": true, "choices": ["Routine", "Time sensitive"] }
+        ],
+        "states": [
+          { "id": "new", "label": "New", "next": ["assigned", "closed"] },
+          { "id": "assigned", "label": "Assigned", "next": ["in-progress", "new"] },
+          { "id": "in-progress", "label": "In progress", "next": ["resolved", "assigned"] },
+          { "id": "resolved", "label": "Resolved", "next": ["closed"] },
+          { "id": "closed", "label": "Closed" }
+        ]
+      }]
+    },
+    {
+      "id": "register", "title": "Request register",
+      "blocks": [{
+        "type": "records", "heading": "Service requests", "source": "tickets", "detailPage": "request", "columns": ["category", "team", "priority"]
+      }]
+    },
+    {
+      "id": "request", "title": "Request details", "recordSource": "tickets",
+      "blocks": [{ "type": "record", "heading": "Request", "columns": ["category", "team", "priority"] }]
+    }
+  ]
+}

@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "id": "asset-register",
+  "title": "Asset Register",
+  "presentation": "workspace",
+  "entities": [
+    {
+      "id": "sites", "label": "Operating locations",
+      "fields": [
+        { "id": "name", "label": "Location name", "type": "text", "required": true },
+        { "id": "area", "label": "Region", "type": "text", "required": true }
+      ]
+    },
+    {
+      "id": "assets", "label": "Equipment register",
+      "fields": [
+        { "id": "name", "label": "Equipment name", "type": "text", "required": true },
+        { "id": "tag", "label": "Asset tag", "type": "text", "required": true },
+        { "id": "site", "label": "Operating location", "type": "reference", "target": "sites", "required": true },
+        { "id": "owner", "label": "Responsible team", "type": "text", "required": true },
+        { "id": "available", "label": "Ready for use", "type": "boolean", "default": true },
+        { "id": "notes", "label": "Condition notes", "type": "text" }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "id": "home", "title": "Browse equipment",
+      "selections": [{ "id": "asset", "entity": "assets" }],
+      "blocks": [
+        { "type": "content-page", "heading": "Know what is ready before you dispatch.", "body": "Find equipment by tag or team, verify where it is assigned, and review its recorded condition before planning work." },
+        {
+          "type": "browse-detail", "id": "equipment", "entity": "assets", "selection": "asset",
+          "list": { "heading": "Equipment register", "columns": ["name", "tag", "site", "available"], "search": ["name", "tag", "owner"], "filters": ["available"], "sort": ["name", "tag"], "pageSize": 8 },
+          "detail": { "heading": "Equipment detail", "fields": ["name", "tag", "site", "owner", "available", "notes"] }
+        }
+      ]
+    },
+    {
+      "id": "register", "title": "Add equipment",
+      "blocks": [{
+        "type": "form", "id": "register-asset", "heading": "Register equipment", "entity": "assets",
+        "intro": "Choose a valid location. The runtime checks the relationship before saving the record."
+      }]
+    },
+    {
+      "id": "locations", "title": "Locations",
+      "blocks": [
+        { "type": "form", "id": "add-site", "heading": "Add an operating location", "entity": "sites", "intro": "Create the location first, then assign equipment to it from the register." }
+      ]
+    }
+  ]
+}

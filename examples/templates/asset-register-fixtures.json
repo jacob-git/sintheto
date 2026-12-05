@@ -1,0 +1,11 @@
+[
+  { "scope": "entity", "collection": "sites", "rows": [
+    { "id": "30000000-0000-4000-8000-000000000001", "values": { "name": "North Distribution Hub", "area": "North" } },
+    { "id": "30000000-0000-4000-8000-000000000002", "values": { "name": "Riverside Service Center", "area": "Central" } }
+  ] },
+  { "scope": "entity", "collection": "assets", "rows": [
+    { "id": "31000000-0000-4000-8000-000000000001", "values": { "name": "RFID scanner kit", "tag": "KIT-086", "site": "30000000-0000-4000-8000-000000000001", "owner": "Receiving", "available": true, "notes": "Includes charging cradle and one spare battery." } },
+    { "id": "31000000-0000-4000-8000-000000000002", "values": { "name": "Portable inspection camera", "tag": "CAM-214", "site": "30000000-0000-4000-8000-000000000002", "owner": "Field Maintenance", "available": false, "notes": "Awaiting cable replacement. Use CAM-102 for the next inspection." } },
+    { "id": "31000000-0000-4000-8000-000000000003", "values": { "name": "Thermal label printer", "tag": "PRN-119", "site": "30000000-0000-4000-8000-000000000001", "owner": "Dispatch", "available": true, "notes": "Calibrated for standard shipping labels." } }
+  ] }
+]

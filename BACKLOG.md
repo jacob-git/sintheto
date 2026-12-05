@@ -54,6 +54,7 @@
 - [x] **SIN-008 Northline Spend Desk.** Feature a complete JSON-only procurement demo with synthetic data, a live overview, a meaningful approval path, a responsive register, and a guided walkthrough.
 - [ ] **SIN-009 Flagship browser quality gate.** Walk through Northline on desktop and phone and with keyboard only. Review visual hierarchy, density, empty and error states, focus, and responsive navigation. Capture real screenshots and fix issues before calling it launch-ready.
 - [ ] **SIN-010 Second flagship example.** Show a different class of app, such as asset readiness or service operations using typed relationships and search. Match the first flagship’s quality without per-app source code.
+- [x] **SIN-011 Studio starter gallery and reusable layouts.** Provide purchase approvals, service desk, asset register, and resource hub as validated app blueprints with isolated sample data. Let users switch between standard, operations, and editorial layouts without changing the blueprint’s behavior.
 
 ## Adaptive UI and design systems
 

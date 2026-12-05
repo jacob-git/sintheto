@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "id": "resource-hub",
+  "title": "Team Resource Hub",
+  "presentation": "editorial",
+  "pages": [
+    {
+      "id": "home", "title": "Start here",
+      "blocks": [{
+        "type": "content-page", "heading": "A field guide for getting work done.",
+        "body": "Keep the essentials in one place: how to get access, how the team works, and where to look when you’re blocked.",
+        "sections": [
+          { "heading": "01 / Find what you need", "body": "Open First week for setup and orientation. Open Working agreements for how the team makes decisions and communicates." },
+          { "heading": "02 / Make the guide yours", "body": "Replace these example policies and navigation labels with your own. Keep each page useful on its own so people can link to it directly." }
+        ]
+      }]
+    },
+    {
+      "id": "first-week", "title": "First week",
+      "blocks": [{
+        "type": "content-page", "heading": "From orientation to your first contribution.",
+        "body": "Use this sequence as a starting point and adapt it to your role and team.",
+        "sections": [
+          { "heading": "Day 1 · Set up", "body": "Verify your equipment, request only the access you need, and schedule an introduction with your lead or onboarding partner." },
+          { "heading": "Days 2–3 · Learn the work", "body": "Shadow a handoff, read a recent decision, and ask how the team knows when work is complete." },
+          { "heading": "Days 4–5 · Start small", "body": "Pick one bounded task, agree on the expected outcome, and share what you learned in the next check-in." }
+        ]
+      }]
+    },
+    {
+      "id": "agreements", "title": "Working agreements",
+      "blocks": [{
+        "type": "content-page", "heading": "Make work easy to follow.",
+        "body": "These examples model how to record decisions and keep a distributed team aligned without more meetings.",
+        "sections": [
+          { "heading": "Write down decisions", "body": "Record the owner, the choice, the reason, and what would make the team revisit it." },
+          { "heading": "Escalate with context", "body": "Say what is blocked, what you tried, who can unblock it, and when a decision is needed." }
+        ]
+      }]
+    }
+  ]
+}

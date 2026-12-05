@@ -108,13 +108,14 @@ export function createPreviewWorkspace() {
   let diff;
   return {
     registry,
-    replace(draft, base) {
+    replace(draft, base, fixtures = []) {
       const app = validatedCopy(draft, registry);
       const before = base === undefined ? undefined : validatedCopy(base, registry);
       if (before && before.id !== app.id) throw new Error('Compare drafts with the same app ID.');
       const comparison = compareBlueprints(before ?? {}, app);
       storage.reset();
       seedSampleRecords(app, registry, storage);
+      for (const fixture of fixtures) storage.save(fixture.scope, app.id, fixture.collection, fixture.rows);
       current = app;
       diff = comparison;
       definitions = { apps: new Map([[app.id, app]]), errors: [] };

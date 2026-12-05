@@ -64,7 +64,7 @@
       }
     },
     "presentation": {
-      "const": "workspace"
+      "enum": ["workspace", "editorial"]
     }
   },
   "required": [

@@ -1,3 +1,5 @@
+import { appPages } from './application.mjs';
+import { loadStarter, starterCards } from './starter-templates.mjs';
 import { authorBlueprint } from './authoring.mjs';
 import { createPreviewWorkspace } from './preview.mjs';
 import { esc } from './render.mjs';
@@ -24,22 +26,49 @@ const css = `
   button,.button{display:inline-block;padding:.55rem .9rem;border-radius:7px;border:1px solid #145f51;background:#145f51;color:white;font:inherit;font-weight:650;cursor:pointer;text-decoration:none}
   .secondary{color:#145f51;background:white}.actions{display:flex;flex-wrap:wrap;gap:.5rem;margin:.9rem 0 1.25rem}
   a{color:#145f51}:focus-visible{outline:3px solid #186a52;outline-offset:3px}
+  .starters{margin:0 0 1.3rem}.starter-heading{margin:0 0 .85rem}.starter-heading h2{margin-bottom:.35rem}
+  .starter-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.75rem}
+  .starter{display:flex;flex-direction:column;border:1px solid #c4d6cc;border-radius:14px;background:#fff;padding:1rem;min-width:0;height:100%}
+  .starter[data-kind="workflow"]{border-top:4px solid #37796c}.starter[data-kind="data"]{border-top:4px solid #345989}.starter[data-kind="content"]{border-top:4px solid #795c9e}
+  .starter .eyebrow{font-size:.65rem;margin:0 0 .45rem}.starter h3{margin:0;letter-spacing:-.025em;font-size:1.07rem}
+  .starter p:not(.eyebrow){font-size:.85rem;color:#405d51;margin:.35rem 0 .75rem}
+  .starter button{align-self:flex-start;margin-top:auto}
+  select{display:block;width:100%;padding:.6rem .75rem;margin:.35rem 0 .85rem;border:1px solid #6d847d;border-radius:7px;background:#f9fbfa;color:inherit;font:inherit}
   details{margin-top:1.1rem}summary{cursor:pointer}.error{background:#fff4e9;color:#5c260f;border:1px solid #ad6040;border-radius:8px;padding:.75rem;margin-bottom:1rem}
 `;
+const designs = [['', 'Standard'], ['workspace', 'Operations workspace'], ['editorial', 'Editorial site']];
+function editableBlocks(app) {
+  const pages = app ? appPages(app) : [];
+  const home = pages.find(page => page.id === 'home');
+  return {
+    content: home?.blocks.find(block => ['text', 'content-page', 'operations-overview'].includes(block.type)),
+    workflow: pages.flatMap(page => page.blocks).find(block => block.type === 'workflow')
+  };
+}
 function studioPage(draft, revision, error, goal = '') {
   const version = '<input type="hidden" name="revision" value="' + revision + '">';
-  const textBlock = draft?.blocks?.find(block => block.type === 'text');
-  const workflow = draft?.blocks?.find(block => block.type === 'workflow');
-  const editFields = (textBlock ? '<label for="copy">Page text</label><textarea id="copy" name="copy" required maxlength="4000">' +
-    esc(textBlock.body) + '</textarea>' : '') + (workflow ? '<label for="field-label">Request field label</label>' +
-    '<input id="field-label" name="fieldLabel" required maxlength="200" value="' + esc(workflow.fieldLabel) + '">' : '');
+  const { content, workflow } = editableBlocks(draft);
+  const editFields = (content ? '<label for="headline">Home headline</label><input id="headline" name="headline" required maxlength="200" value="' +
+    esc(content.heading) + '"><label for="copy">Page text</label><textarea id="copy" name="copy" required maxlength="' +
+    (content.type === 'operations-overview' ? '1000' : '4000') + '">' + esc(content.body) + '</textarea>' : '') +
+    (workflow ? '<label for="field-label">Request field label</label><input id="field-label" name="fieldLabel" required maxlength="200" value="' +
+      esc(workflow.fieldLabel) + '">' : '');
+  const options = designs.map(([key, label]) => '<option value="' + key + '"' +
+    ((draft?.presentation ?? '') === key ? ' selected' : '') + '>' + label + '</option>').join('');
+  const gallery = starterCards.map(card => '<form class="starter" data-kind="' + card.kind + '" method="post" action="' + route + '/template">' +
+    version + '<input type="hidden" name="template" value="' + card.id + '"><p class="eyebrow">' + esc(card.tag) +
+    '</p><h3>' + esc(card.name) + '</h3><p>' + esc(card.detail) + '</p><button class="secondary" type="submit" aria-label="Use ' +
+    esc(card.name) + ' template">Use template</button></form>').join('');
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<title>Sintheto Studio</title><style>' + css + '</style></head><body><header class="bar"><div>' +
     '<span class="brand">Sintheto Studio</span><span class="mode">Local workspace</span></div></header><main>' +
     '<header class="intro"><p class="eyebrow">Intent → Blueprint → Preview</p><h1>Build the app.<br>Keep the blueprint.</h1>' +
     '<p class="muted">Describe a page or approval workflow, try it with sample data, and take the definition with you. Nothing is published.</p></header>' +
     (error ? '<p role="alert" class="error">' + esc(error) + '</p>' : '') +
-    '<div class="grid"><section class="card"><h2>Start a draft</h2><form method="post" action="' + route + '/draft">' +
+    '<section class="starters" aria-labelledby="starter-title"><div class="starter-heading"><h2 id="starter-title">Start with a template</h2>' +
+    '<p class="hint">' + (draft ? 'Starting from a template replaces this draft. Export it first to keep a copy.' :
+      'Start with real pages, a working flow, and sample records where useful.') + '</p></div><div class="starter-grid">' + gallery +
+    '</div></section><div class="grid"><section class="card"><h2>Start a draft</h2><form method="post" action="' + route + '/draft">' +
     version + '<label for="goal">What do you want to build?</label><textarea id="goal" name="goal" required maxlength="2000" aria-describedby="examples">' +
     esc(goal) + '</textarea><p class="hint" id="examples">Try: Create an approval tracker called “Equipment Requests” for “Equipment needed”.</p>' +
     (draft ? '<p class="hint">A new draft replaces this one. Export first to keep a copy.</p>' : '') +
@@ -54,6 +83,7 @@ function studioPage(draft, revision, error, goal = '') {
       '<a class="button secondary" href="' + route + '/export">Export blueprint</a></div>' +
       '<form method="post" action="' + route + '/edit">' + version + '<label for="title">App title</label>' +
       '<input id="title" name="title" required maxlength="200" value="' + esc(draft.title) + '">' +
+      '<label for="design">App layout</label><select id="design" name="design">' + options + '</select>' +
       editFields + '<button class="secondary" type="submit">Save edits</button></form>' :
       '<h2>No draft yet</h2><p class="muted">Create or import a draft to edit it, preview it, or export it.</p>') +
     '</section></div></main></body></html>';
@@ -84,11 +114,21 @@ function editDraft(draft, form) {
     if (home.title === draft.title) home.title = title;
   }
   draft.title = title;
-  const content = draft.blocks?.find(block => block.type === 'text');
-  const workflow = draft.blocks?.find(block => block.type === 'workflow');
+  const { content, workflow } = editableBlocks(draft);
+  if (form.has('design')) {
+    const choice = form.get('design');
+    if (!designs.some(([key]) => key === choice)) throw new Error('Choose a supported app layout.');
+    if (choice) draft.presentation = choice;
+    else delete draft.presentation;
+  }
+  if (content && form.has('headline')) {
+    const value = form.get('headline')?.trim();
+    text(value, 'Home headline');
+    content.heading = value;
+  }
   if (content && form.has('copy')) {
     const value = form.get('copy')?.trim();
-    text(value, 'Page text', 4000);
+    text(value, 'Page text', content.type === 'operations-overview' ? 1000 : 4000);
     content.body = value;
   }
   if (workflow && form.has('fieldLabel')) {
@@ -102,6 +142,7 @@ function editDraft(draft, form) {
 export function createStudioServer() {
   const workspace = createPreviewWorkspace();
   let revision = 0;
+  let starterFixtures = [];
   return workspace.runtime(async (req, url) => {
     const screen = (status, error, goal) => ({ status, body: studioPage(workspace.current(), revision, error, goal) });
     const action = url.pathname.slice(route.length);
@@ -118,7 +159,7 @@ export function createStudioServer() {
       return screen(404, 'Studio page not found.');
     }
     if (req.headers.origin !== url.origin) return screen(403, 'Submit from the Studio page.');
-    if (!['/draft', '/edit', '/import'].includes(action)) return screen(404, 'Studio action not found.');
+    if (!['/draft', '/edit', '/import', '/template'].includes(action)) return screen(404, 'Studio action not found.');
     let goal;
     try {
       const form = await readStudioForm(req, action === '/import');
@@ -126,6 +167,7 @@ export function createStudioServer() {
       if (form.get('revision') !== version) return screen(409, 'This draft changed in another tab. Review the current draft before editing again.');
       const previous = workspace.current();
       let candidate;
+      let fixtures = [];
       if (action === '/draft') {
         goal = form.get('goal')?.replace(/[“”]/g, '"');
         const result = await authorBlueprint({ goal, registry: workspace.registry });
@@ -134,6 +176,11 @@ export function createStudioServer() {
       } else if (action === '/edit') {
         if (!previous) return screen(404, 'Create or import a draft first.');
         candidate = editDraft(structuredClone(previous), form);
+        fixtures = starterFixtures;
+      } else if (action === '/template') {
+        const starter = await loadStarter(form.get('template'));
+        if (!starter) return screen(422, 'Choose a template from the gallery.');
+        ({ definition: candidate, fixtures } = starter);
       } else {
         const upload = form.get('blueprint');
         if (!(upload instanceof File) || upload.size > 128 * 1024) throw new Error('Choose a blueprint JSON file up to 128 KiB.');
@@ -141,7 +188,8 @@ export function createStudioServer() {
         catch { throw new Error('The uploaded file is not valid JSON.'); }
       }
       if (String(revision) !== version) return screen(409, 'This draft changed in another tab. Review the current draft before editing again.');
-      workspace.replace(candidate, previous && candidate?.id === previous.id ? previous : undefined);
+      workspace.replace(candidate, previous && candidate?.id === previous.id ? previous : undefined, fixtures);
+      starterFixtures = fixtures;
       revision++;
       return { status: 303, body: 'Draft ready.', headers: { location: route } };
     } catch (error) { return screen(422, error.message, goal); }
