@@ -174,6 +174,11 @@ test('typed entity forms apply defaults and resolve references to existing recor
   assert.deepEqual(requests[0].values, { requester: 'Volunteer', item });
   page = await get(url, '/inventory/requests');
   assert.match(page.html, /Volunteer · Camera/);
+  const browse = await get(url, '/inventory/browse');
+  assert.match(browse.html, /class="browse-detail-pattern"/);
+  assert.match(browse.html, /aria-label="View record Camera"/);
+  const selected = await get(url, '/inventory/browse?selection%3Aequipment-item=' + item);
+  assert.match(selected.html.split('<div class="browse-detail-panel">')[1], /<dt>Equipment name<\/dt><dd>Camera<\/dd>/);
 });
 
 test('the JSON directory searches, filters, sorts, paginates, looks up, and updates typed records', async t => {
@@ -272,8 +277,17 @@ test('the directory grid and separate detail capability share typed page selecti
   const blair = (await get(url, linkFor(alex, 'Blair North'))).html;
   assert.match(blair, /<tr data-selected><td>Blair North/);
   assert.match(blair, /<dt>Name<\/dt><dd>Blair North<\/dd>/);
-  assert.doesNotMatch(blair, /<dt>Name<\/dt><dd>Alex North<\/dd>/);
-  const cleared = blair.match(/href="([^"]+)">Clear selection/)[1].replaceAll('&amp;', '&');
+  const detailPanel = blair.split('<div class="browse-detail-panel">')[1];
+  assert.doesNotMatch(detailPanel, /<dt>Name<\/dt><dd>Alex North<\/dd>/);
+  assert.match(blair, /class="browse-detail-pattern" data-selection-active="true"/);
+  assert.match(unselected, /class="browse-detail-pattern" data-selection-active="false"/);
+  const buttons = [...unselected.matchAll(/href="([^"]+)" aria-label="View record Alex North"/g)].map(match => match[1]);
+  assert.equal(buttons.length, 2, 'wide table and narrow cards each offer the same action');
+  assert.equal(buttons[0], buttons[1]);
+  assert.match(unselected, /@media\(max-width:650px\)/);
+  assert.match(unselected, /entity-adaptive-table/);
+  assert.match(unselected, /entity-mobile-cards/);
+  const cleared = blair.match(/href="([^"]+)">Back to results/)[1].replaceAll('&amp;', '&');
   assert.equal(cleared, route);
   assert.match((await get(url, cleared)).html, /Select a record to see its details/);
 });

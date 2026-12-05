@@ -1,4 +1,5 @@
 import { createCapabilityRegistry } from '../registry.mjs';
+import { browseDetailCapability, contentPageCapability, formPatternCapability } from './screen-patterns.mjs';
 import { textCapability } from './text.mjs';
 import { workflowCapability } from './workflow.mjs';
 
@@ -11,6 +12,9 @@ import { recordCapability, recordsCapability } from './records.mjs';
 export function createBuiltinRegistry() {
   return createCapabilityRegistry()
     .register('text', textCapability)
+    .register('content-page', contentPageCapability)
+    .register('form', formPatternCapability)
+    .register('browse-detail', browseDetailCapability)
     .register('workflow', workflowCapability)
     .register('entity-form', entityFormCapability)
     .register('entity-list', entityListCapability)

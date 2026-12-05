@@ -7,26 +7,109 @@
       "id": "equipment",
       "label": "Equipment",
       "fields": [
-        { "id": "name", "label": "Equipment name", "type": "text", "required": true },
-        { "id": "quantity", "label": "Quantity", "type": "number", "default": 1 },
-        { "id": "available", "label": "Available", "type": "boolean", "default": true }
+        {
+          "id": "name",
+          "label": "Equipment name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "id": "quantity",
+          "label": "Quantity",
+          "type": "number",
+          "default": 1
+        },
+        {
+          "id": "available",
+          "label": "Available",
+          "type": "boolean",
+          "default": true
+        }
       ]
     },
     {
       "id": "requests",
       "label": "Requests",
       "fields": [
-        { "id": "requester", "label": "Requested by", "type": "text", "required": true },
-        { "id": "item", "label": "Equipment to request", "type": "reference", "target": "equipment", "required": true }
+        {
+          "id": "requester",
+          "label": "Requested by",
+          "type": "text",
+          "required": true
+        },
+        {
+          "id": "item",
+          "label": "Equipment to request",
+          "type": "reference",
+          "target": "equipment",
+          "required": true
+        }
       ]
     }
   ],
   "pages": [
-    { "id": "home", "title": "Equipment catalog", "blocks": [
-      { "type": "entity-form", "id": "add-equipment", "heading": "Add equipment", "entity": "equipment" }
-    ] },
-    { "id": "requests", "title": "Equipment requests", "blocks": [
-      { "type": "entity-form", "id": "add-request", "heading": "Request equipment", "entity": "requests" }
-    ] }
+    {
+      "id": "home",
+      "title": "Equipment catalog",
+      "blocks": [
+        {
+          "type": "entity-form",
+          "id": "add-equipment",
+          "heading": "Add equipment",
+          "entity": "equipment"
+        }
+      ]
+    },
+    {
+      "id": "requests",
+      "title": "Equipment requests",
+      "blocks": [
+        {
+          "type": "entity-form",
+          "id": "add-request",
+          "heading": "Request equipment",
+          "entity": "requests"
+        }
+      ]
+    },
+    {
+      "id": "browse",
+      "title": "Browse equipment",
+      "selections": [
+        {
+          "id": "equipment-item",
+          "entity": "equipment"
+        }
+      ],
+      "blocks": [
+        {
+          "type": "browse-detail",
+          "id": "equipment-list",
+          "entity": "equipment",
+          "selection": "equipment-item",
+          "list": {
+            "heading": "Equipment list",
+            "columns": [
+              "name",
+              "quantity"
+            ],
+            "search": [
+              "name"
+            ],
+            "sort": [
+              "quantity"
+            ]
+          },
+          "detail": {
+            "heading": "Selected equipment",
+            "fields": [
+              "name",
+              "quantity",
+              "available"
+            ]
+          }
+        }
+      ]
+    }
   ]
 }

@@ -63,6 +63,14 @@ A separate `entity-detail` block takes `heading`, `selection`, and optional `fie
 
 See the **Directory focus** page in [the directory example](../apps/directory.json).
 
+## Reusable screen patterns and mobile web
+
+- `content-page`: `heading`, `body`, and optional `sections` of `{ heading, body }`. It supplies a shared article layout for plain text.
+- `form`: the same `id`, `heading`, and `entity` as `entity-form`, plus optional `intro`. It uses the existing server-validated create action.
+- `browse-detail`: `id`, `entity`, a declared page `selection`, a `list` (heading, columns, and optional search, filters, sort, and page size), and a `detail` (heading and optional fields). The pattern composes an entity list and independent detail block through the registered capabilities.
+
+A wide browser shows a table and side detail pane. At 650 CSS pixels or narrower, the same list renders as cards; choosing a record displays the detail as the only content pane, with **Back to results** preserving the filter and selection URL rules. Both renderings point to the same typed record ID. The app does not author device-specific layouts and does not need client-side JavaScript for this behavior. See [Directory focus](../apps/directory.json) and [Browse equipment](../apps/inventory.json).
+
 ## Action bindings and errors
 
 The runtime generates HTML forms from the workflow config:

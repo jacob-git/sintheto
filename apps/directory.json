@@ -77,10 +77,11 @@
       "title": "Add a directory entry",
       "blocks": [
         {
-          "type": "entity-form",
+          "type": "form",
           "id": "create-entry",
           "heading": "Add a member",
-          "entity": "members"
+          "entity": "members",
+          "intro": "Submit a name and area to register a new entry."
         }
       ]
     },
@@ -95,36 +96,30 @@
       ],
       "blocks": [
         {
-          "type": "layout",
-          "mode": "regions",
-          "blocks": [
-            {
-              "type": "entity-list",
-              "id": "focus-list",
-              "heading": "Choose a directory entry",
-              "entity": "members",
-              "columns": [
-                "name",
-                "area"
-              ],
-              "search": [
-                "name",
-                "area"
-              ],
-              "pageSize": 5,
-              "selection": "member"
-            },
-            {
-              "type": "entity-detail",
-              "heading": "Selected member",
-              "selection": "member",
-              "fields": [
-                "name",
-                "area",
-                "active"
-              ]
-            }
-          ]
+          "type": "browse-detail",
+          "id": "focus-list",
+          "entity": "members",
+          "selection": "member",
+          "list": {
+            "heading": "Choose a directory entry",
+            "columns": [
+              "name",
+              "area"
+            ],
+            "search": [
+              "name",
+              "area"
+            ],
+            "pageSize": 5
+          },
+          "detail": {
+            "heading": "Selected member",
+            "fields": [
+              "name",
+              "area",
+              "active"
+            ]
+          }
         }
       ]
     }

@@ -7,7 +7,7 @@
 - Start with the first unchecked item in **Next**, unless it is blocked. Move on when its acceptance check passes. Use the stable IDs in commits and discussions.
 - Update the checkbox and the **Current focus** line in the same change that completes the item. Keep wishlist items unchecked until verified. Split a task here if it gets too large.
 - Work on `main` unless the owner asks for a branch. Follow [AGENTS.md](AGENTS.md), especially approval before any third-party runtime dependency. Run `npm test` for runtime changes.
-- **Current focus: SIN-301, add reusable semantic screen patterns.** Keep the default runtime dependency-free.
+- **Current focus: SIN-303, add design-system themes and tokens.** Keep the default runtime dependency-free.
 
 ## Product guardrails
 
@@ -51,8 +51,8 @@
 
 ## Adaptive UI and design systems
 
-- [ ] **SIN-301 Reusable semantic patterns.** Add browse/detail, content, and form patterns above the basic blocks. **Done when:** two apps reuse one pattern without repeating layout instructions.
-- [ ] **SIN-302 Desktop and mobile web from the same definition.** Use available width to select a desktop table and side pane or a phone card list and full-screen detail. **Done when:** filters, record IDs, and action inputs behave consistently in both views.
+- [x] **SIN-301 Reusable semantic patterns.** Add browse/detail, content, and form patterns above the basic blocks. **Done when:** two apps reuse one pattern without repeating layout instructions.
+- [x] **SIN-302 Desktop and mobile web from the same definition.** Use available width to select a desktop table and side pane or a phone card list and full-screen detail. **Done when:** filters, record IDs, and action inputs behave consistently in both views.
 - [ ] **SIN-303 Bring your own design system.** Map registered components to an organization's styles or components and support design tokens. **Done when:** two distinct themes reuse the same app definition and behavior.
 - [ ] **SIN-304 Accessibility and internationalization.** Support keyboard use, focus, labels, contrast, locale-aware formats, and translatable text. **Done when:** the sample flows are usable with a keyboard and one sample supports a second locale without duplicating its workflow.
 - [ ] **SIN-305 Role- or preference-aware presentation.** Let the same definition choose appropriate views without treating hidden UI as security. **Done when:** two roles see different options and the backend independently enforces actual permissions.

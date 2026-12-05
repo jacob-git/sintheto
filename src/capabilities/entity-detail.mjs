@@ -4,9 +4,10 @@ import { entityDisplayValue } from './entity-form.mjs';
 
 export const entityDetailCapability = {
   validate(block, at) {
-    shape(block, ['type', 'heading', 'selection', 'fields'], at);
+    shape(block, ['type', 'heading', 'selection', 'fields', 'backLabel'], at);
     text(block.heading, at + '.heading');
     id(block.selection, at + '.selection');
+    if (Object.hasOwn(block, 'backLabel')) text(block.backLabel, at + '.backLabel');
     if (Object.hasOwn(block, 'fields')) {
       list(block.fields, at + '.fields');
       for (const field of block.fields) id(field, at + '.fields');
@@ -28,7 +29,7 @@ export const entityDetailCapability = {
     const byId = new Map(entity.fields.map(field => [field.id, field]));
     const fields = block.fields?.map(field => byId.get(field)) ?? entity.fields;
     return '<section class="entity-detail">' + heading + '<a href="' +
-      esc(context.pageState.href(block.selection, null)) + '">Clear selection</a><dl>' +
+      esc(context.pageState.href(block.selection, null)) + '">' + esc(block.backLabel ?? 'Clear selection') + '</a><dl>' +
       fields.map(field => '<dt>' + esc(field.label) + '</dt><dd>' + entityDisplayValue(field, binding.record.values[field.id], context) + '</dd>').join('') +
       '</dl></section>';
   }

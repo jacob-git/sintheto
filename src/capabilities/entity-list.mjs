@@ -16,7 +16,7 @@ const queryKey = (block, key) => block.id + '.' + key;
 
 export const entityListCapability = {
   validate(block, at) {
-    shape(block, ['type', 'id', 'heading', 'entity', 'columns', 'search', 'filters', 'sort', 'pageSize', 'editable', 'selection'], at);
+    shape(block, ['type', 'id', 'heading', 'entity', 'columns', 'search', 'filters', 'sort', 'pageSize', 'editable', 'selection', 'presentation'], at);
     text(block.heading, at + '.heading');
     id(block.entity, at + '.entity');
     keyList(block.columns, at + '.columns');
@@ -28,6 +28,8 @@ export const entityListCapability = {
       id(block.selection, at + '.selection');
       if (block.editable) fail(at + ': a selection-bound list delegates details and cannot edit');
     }
+    if (Object.hasOwn(block, 'presentation') && block.presentation !== 'adaptive') fail(at + ': unsupported list presentation');
+    if (block.presentation === 'adaptive' && !block.selection) fail(at + ': adaptive lists require a shared selection');
     if (block.editable !== undefined && typeof block.editable !== 'boolean') fail(at + ': editable must be true or false');
   },
   validateLinks(block, { entities, selections, at }) {
@@ -96,14 +98,21 @@ export const entityListCapability = {
     ].join('');
     const ts = columns.map(field => '<th scope="col">' + esc(field.label) + '</th>').join('');
     const selectedId = block.selection ? context.pageState.read(block.selection).id : null;
-    const body = results.rows.map(row => {
+    const presented = results.rows.map(row => {
       const active = row.id === selectedId;
       const href = block.selection ? esc(context.pageState.href(block.selection, row.id)) : link({ record: row.id });
-      return '<tr' + (active ? ' data-selected' : '') + '>' + columns.map(field => '<td>' +
-        entityDisplayValue(field, row.values[field.id], context) + '</td>').join('') +
-        '<td><a href="' + href + '"' + (active ? ' aria-current="true"' : '') + ' aria-label="View record ' +
-        esc(row.values[columns[0].id] ?? row.id) + '">' + (active ? 'Selected' : 'View') + '</a></td></tr>';
-    }).join('');
+      const values = columns.map(field => entityDisplayValue(field, row.values[field.id], context));
+      const control = '<a href="' + href + '"' + (active ? ' aria-current="true"' : '') + ' aria-label="View record ' +
+        esc(row.values[columns[0].id] ?? row.id) + '">' + (active ? 'Selected' : 'View') + '</a>';
+      return { active, values, control };
+    });
+    const body = presented.map(row => '<tr' + (row.active ? ' data-selected' : '') + '>' +
+      row.values.map(value => '<td>' + value + '</td>').join('') + '<td>' + row.control + '</td></tr>').join('');
+    const mobile = block.presentation === 'adaptive' && presented.length ?
+      '<ul class="entity-mobile-cards" aria-label="' + esc(block.heading) + '">' + presented.map(row =>
+        '<li' + (row.active ? ' data-selected' : '') + '><dl>' + columns.map((field, i) =>
+          '<dt>' + esc(field.label) + '</dt><dd>' + row.values[i] + '</dd>').join('') +
+        '</dl>' + row.control + '</li>').join('') + '</ul>' : '';
     const found = !block.selection && current('record') ? createEntityOperations(context).lookup(entity.id, limit('record', 60)) : null;
     const detail = found ? '<section class="entity-detail"><h3>Record details</h3><a href="' + link({ record: '' }) +
       '">Close details</a><dl>' + entity.fields.map(field => '<dt>' + esc(field.label) + '</dt><dd>' +
@@ -122,9 +131,10 @@ export const entityListCapability = {
       '<form class="entity-controls" method="get" action="' + esc(route) + '">' + retained + selectors +
       '<button type="submit">Apply</button></form>' : '') +
       '<p>' + results.total + ' matching ' + (results.total === 1 ? 'record' : 'records') + '</p>' +
-      (body ? '<div class="entity-table"><table><caption>' + esc(block.heading) + '</caption><thead><tr>' +
+      (body ? '<div class="entity-table' + (block.presentation === 'adaptive' ? ' entity-adaptive-table' : '') +
+        '"><table><caption>' + esc(block.heading) + '</caption><thead><tr>' +
         ts + '<th scope="col">Details</th></tr></thead><tbody>' + body + '</tbody></table></div>' : '<p>No records match.</p>') +
-      pager + detail + '</section>';
+      mobile + pager + detail + '</section>';
   },
   action(block, context) {
     if (!block.editable || context.segments.length !== 1) return { status: 404, message: 'Route not found.' };
