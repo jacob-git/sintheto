@@ -31,7 +31,7 @@ To try the CLI directly: `node src/cli.mjs serve ./apps --port 3000`. Use `--dat
 
 Run `node src/cli.mjs validate ./apps` to check definitions without starting the server. The command exits nonzero if a definition is invalid or the directory contains no JSON apps.
 
-For local installation, embedding in an existing Node host, or serving multiple apps from one managed release, follow the [self-hosting guide](docs/self-hosting.md). The package is marked private and the guide does not publish anything.
+For local installation, embedding in an existing Node host, or serving multiple apps from one managed release, follow the [self-hosting guide](docs/self-hosting.md). The package is marked private and the guide does not publish anything. See the [contributor guide](CONTRIBUTING.md) and [release readiness checklist](docs/release-readiness.md).
 
 ## Optional Pallattu table pilot
 

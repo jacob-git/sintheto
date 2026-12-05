@@ -7,7 +7,7 @@
 - Start with the first unchecked item in **Next**, unless it is blocked. Move on when its acceptance check passes. Use the stable IDs in commits and discussions.
 - Update the checkbox and the **Current focus** line in the same change that completes the item. Keep wishlist items unchecked until verified. Split a task here if it gets too large.
 - Work on `main` unless the owner asks for a branch. Follow [AGENTS.md](AGENTS.md), especially approval before any third-party runtime dependency. Run `npm test` for runtime changes.
-- **Current focus: SIN-009, flagship browser quality gate; SIN-509 private release preparation is the next independent task; SIN-406 awaits a configured provider for live verification.** Keep the default runtime dependency-free.
+- **Current focus: SIN-009, flagship browser quality gate; SIN-010 flagship development is the next independent task; SIN-406 awaits a configured provider for live verification.** Keep the default runtime dependency-free.
 
 ## Product guardrails
 
@@ -99,7 +99,8 @@
 - [x] **SIN-506 Self-hosted and embedded distribution.** Document one install hosting many apps; evaluate an SDK for embedding the runtime in an existing product. **Done when:** a new team can serve more than one app from one deployment and embedding requires no repo per app. [Verified from a private tarball install](docs/self-hosting.md).
 - [x] **SIN-507a Host session lifecycle.** Offer a cookie-backed adapter for upstream-verified identities, with expiry, rotation, revocation and tenant scope. Verify protected routes with synthetic identities.
 - [ ] **SIN-507b Production identity-provider integration.** Document and verify a real host sign-in/session integration and its lifecycle, separately from the fictional Studio actor switcher.
-- [ ] **SIN-509 Open-source readiness.** Check name and npm scope availability, choose a license with the owner, add contributor and security guidance, and review history for private material. **Done when:** the owner explicitly approves a public release and any npm publication. Until then, keep the repo private.
+- [x] **SIN-509a Private release prep.** Draft contributor and security guidance, check public package discoverability, and record verification and approval gates. [Checklist](docs/release-readiness.md).
+- [ ] **SIN-509b Public-release decisions and history review.** Verify npm account authorization and name at release time, choose a license with the owner, and review full history for private material. **Done when:** the owner explicitly approves a public release and any npm publication. Until then, keep the repo private.
 - [ ] **SIN-508 Hosted service, if justified.** Explore hosted Studio, app URLs, and managed hosting only after isolation and operations are proven and demand exists. **Done when:** a user can securely create and run an app without installing anything.
 
 ## Parked ideas
