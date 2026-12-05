@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { createBuiltinRegistry } from './capabilities/builtins.mjs';
 import { id } from './validation.mjs';
+import { appAction, appPages, pagePath } from './application.mjs';
 import { loadApps } from './definition.mjs';
 import { esc, index, page, render } from './render.mjs';
 
@@ -18,8 +19,8 @@ function respond(res, status, body) {
 function problem(res, status, message) {
   respond(res, status, page(String(status), '<h1>' + status + '</h1><p>' + esc(message) + '</p><a href="/">All apps</a>'));
 }
-function redirect(res, app) {
-  res.writeHead(303, { ...headers, location: '/' + app }); res.end();
+function redirect(res, location) {
+  res.writeHead(303, { ...headers, location }); res.end();
 }
 async function form(req) {
   const chunks = [];
@@ -71,13 +72,23 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
       const [appId, blockId, ...actionSegments] = segments;
       const app = definitions.apps.get(appId);
       if (!app) return problem(res, 404, 'App not found.');
-      if (req.method === 'GET' && segments.length === 1) {
-        return respond(res, 200, render(app, registry, collection => store.read(appId, collection)));
+      if (req.method === 'GET') {
+        const page = appPages(app).find(candidate => candidate.id === (blockId ?? 'home'));
+        if (!page) return problem(res, 404, 'Page not found.');
+        const readRecords = collection => store.read(appId, collection);
+        const [recordId] = actionSegments;
+        if (page.recordSource) {
+          if (actionSegments.length !== 1) return problem(res, 404, 'Record not found.');
+          const record = readRecords(page.recordSource).find(item => item.id === recordId);
+          if (!record) return problem(res, 404, 'Record not found.');
+          return respond(res, 200, render(app, page, registry, readRecords, record));
+        }
+        if (actionSegments.length !== 0) return problem(res, 404, 'Page not found.');
+        return respond(res, 200, render(app, page, registry, readRecords));
       }
-      if (req.method !== 'POST') return problem(res, 404, 'Route not found.');
-      const block = app.blocks.find(candidate => candidate.id === blockId && registry.get(candidate.type).action);
-      if (!block) return problem(res, 404, 'Route not found.');
-      const { action } = registry.get(block.type);
+      const match = appAction(app, registry, blockId);
+      if (!match) return problem(res, 404, 'Route not found.');
+      const { block, capability: { action }, page } = match;
       if (req.headers.origin !== 'http://' + host) return problem(res, 403, 'Submit from the app page.');
       if (req.headers['content-type']?.split(';')[0].trim() !== 'application/x-www-form-urlencoded') {
         return problem(res, 415, 'Only form submissions are supported.');
@@ -91,7 +102,7 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
         saveRecords: rows => store.save(appId, blockId, rows)
       });
       if (error) return problem(res, error.status, error.message);
-      return redirect(res, appId);
+      return redirect(res, pagePath(appId, page.id));
     } catch (error) {
       console.error('Sintheto:', error.message);
       if (!res.headersSent) problem(res, 500, 'Sintheto could not complete this request.');

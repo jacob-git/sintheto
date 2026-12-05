@@ -1,0 +1,27 @@
+// Treat an existing single-page app as a home page without changing its URL.
+export const appPages = app => app.pages ?? [{ id: 'home', title: app.title, blocks: app.blocks }];
+
+export function* walkBlocks(blocks, registry, parent = 'blocks', depth = 0) {
+  if (depth > 8) throw new Error(parent + ': layout nesting exceeds 8 levels');
+  for (const [i, block] of blocks.entries()) {
+    const at = parent + '[' + i + ']';
+    const capability = registry.get(block?.type);
+    if (!capability) throw new Error(at + ': unsupported block type');
+    yield { block, capability, at };
+    if (capability.children) yield* walkBlocks(capability.children(block), registry, at + '.blocks', depth + 1);
+  }
+}
+
+export function pagePath(appId, pageId, recordId) {
+  const base = '/' + appId + (pageId === 'home' ? '' : '/' + pageId);
+  return recordId === undefined ? base : base + '/' + encodeURIComponent(recordId);
+}
+
+export function appAction(app, registry, blockId) {
+  for (const page of appPages(app)) {
+    for (const entry of walkBlocks(page.blocks, registry)) {
+      if (entry.block.id === blockId && entry.capability.action) return { ...entry, page };
+    }
+  }
+  return undefined;
+}

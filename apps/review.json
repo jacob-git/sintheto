@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "id": "review",
+  "title": "Equipment Review",
+  "pages": [
+    {
+      "id": "home",
+      "title": "Review dashboard",
+      "blocks": [
+        {
+          "type": "layout",
+          "mode": "regions",
+          "heading": "Overview",
+          "blocks": [
+            { "type": "text", "heading": "Review equipment", "body": "Create and review requests from the queue." },
+            { "type": "records", "heading": "Requests", "source": "items", "detailPage": "record" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "queue",
+      "title": "Manage queue",
+      "blocks": [
+        {
+          "type": "layout",
+          "mode": "stack",
+          "blocks": [
+            {
+              "type": "workflow",
+              "id": "items",
+              "heading": "Equipment review",
+              "fieldLabel": "Equipment request",
+              "initial": "received",
+              "states": [
+                { "id": "received", "label": "Received", "next": ["reviewed"] },
+                { "id": "reviewed", "label": "Reviewed" }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "record",
+      "title": "Request details",
+      "recordSource": "items",
+      "blocks": [
+        { "type": "layout", "mode": "section", "blocks": [{ "type": "record", "heading": "Request" }] }
+      ]
+    }
+  ]
+}

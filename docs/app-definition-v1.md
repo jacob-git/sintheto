@@ -9,7 +9,8 @@ Sintheto reads UTF-8 JSON files from the apps directory on each request. Keep de
 | `version` | The integer `1`. |
 | `id` | Stable slug: a lowercase ASCII letter followed by up to 47 lowercase letters, digits, or hyphens. Unique across app files. |
 | `title` | Nonblank display text, at most 200 characters. |
-| `blocks` | Ordered list of 1–100 blocks. Each block's `type` selects a capability already registered by the host. |
+| `blocks` | For a single-page app, an ordered list of 1–100 blocks. |
+| `pages` | For a multi-page app, an ordered list of 1–100 pages. Use exactly one of `blocks` and `pages`. |
 
 The app is available at `/<app-id>`. Unknown fields and unregistered block types are rejected, and if multiple files claim the same ID, none of those files is loaded. Other valid apps keep working and the local index gives an error for each skipped definition.
 
@@ -21,14 +22,24 @@ The app is available at `/<app-id>`. Unknown fields and unregistered block types
 
 See [equipment requests](../apps/requests.json) for a complete example.
 
+**Layout:** `type: "layout"`, `mode` of `stack`, `regions`, or `section`, optional `heading`, and nested `blocks`. Regions use responsive columns when space permits. Nested blocks use the same registry as top-level blocks.
+
+**Records list:** `type: "records"`, `heading`, `source` (a workflow ID in the same app), and `detailPage` (the ID of a record page for that workflow).
+
+**Record detail:** `type: "record"` and `heading`. Use only on a record page. It renders the row resolved for that URL, not a duplicate copy in the definition.
+
+## Pages and navigation
+
+Every page has a unique slug `id`, `title`, and `blocks`. In a multi-page app, `home` is required and maps to `/<app-id>`; other regular pages are linked at `/<app-id>/<page-id>`. A detail page has a `recordSource` pointing to a workflow. It maps to `/<app-id>/<page-id>/<record-id>` and is reached from a list rather than the top navigation. Detail pages are read-only. Missing pages or records return 404. See [Equipment Review](../apps/review.json) for a list, queue, and separate detail route.
+
 ## Action bindings and errors
 
 The runtime generates HTML forms from the workflow config:
 
-- `POST /<app-id>/<workflow-id>` takes form-encoded `text` (1–200 characters, trimmed), creates a record in the initial state, and redirects to the app with HTTP 303.
+- `POST /<app-id>/<workflow-id>` takes form-encoded `text` (1–200 characters, trimmed), creates a record in the initial state, and redirects to the page that owns the workflow with HTTP 303.
 - `POST /<app-id>/<workflow-id>/<record-id>` takes `current` and `next`. The server compares `current` with the saved state and checks that `next` is allowed from there. Success is HTTP 303; a stale or disallowed transition is 409.
 - Unknown apps, routes, or records return 404. Invalid form values return 422; non-form submissions return 415. Browser submissions must be same-origin. This is a loopback demo with no user accounts or role-based permissions.
 
 ## Extension point
 
-The host, not the definition, registers a capability with `registry.register(type, { validate, render, action? })`. `validate(block, location)` checks capability-specific config. `render(block, { appId, readRecords })` returns HTML; escape user-supplied text. An optional `action(block, { segments, data, readRecords, saveRecords })` handles app-scoped form submissions. Return no value to redirect to the app, or a `{ status, message }` problem. The built-in storage writes synchronously in one local process; do not assume read-modify-write is safe across awaits or separate processes. Action-capable blocks require a unique `id` in the app. App JSON must never load code or grant permissions. A custom capability can extend the machine-readable vocabulary without changing the core loader. See the [registry test](../test/registry.test.mjs).
+The host, not the definition, registers a capability with `registry.register(type, { validate, render, action?, children?, validateLinks? })`. `validate(block, location)` checks capability-specific config. `render(block, { appId, readRecords })` returns HTML; escape user-supplied text. An optional `action(block, { segments, data, readRecords, saveRecords })` handles app-scoped form submissions. Return no value to redirect to the app, or a `{ status, message }` problem. The built-in storage writes synchronously in one local process; do not assume read-modify-write is safe across awaits or separate processes. Action-capable blocks require a unique `id` in the app. `children(block)` optionally exposes nested blocks to validation and routing; `validateLinks(block, context)` can check cross-block and cross-page references after indexing. App JSON must never load code or grant permissions. A custom capability can extend the machine-readable vocabulary without changing the core loader. See the [registry test](../test/registry.test.mjs).

@@ -16,11 +16,18 @@ Open **http://127.0.0.1:3000/**. The index lists the built-in examples:
 
 - **Sintheto Field Guide** (/website): a content site defined entirely in JSON.
 - **Equipment Requests** (/requests): submit a request, then approve or decline it.
+- **Equipment Review** (/review): navigate from a review list to an individual record.
 - **Volunteer Signups** (/volunteers): join the waitlist, confirm a signup, and check the volunteer in.
 
-Both workflows keep separate records in `./.sintheto` across restarts.
+Workflows keep separate records in `./.sintheto` across restarts.
 
 To try the CLI directly: `node src/cli.mjs serve ./apps --port 3000`. Use `--data-dir` to put local records elsewhere. The npm package is not published; `npm start` is the supported local entry point.
+
+## Validate and try the packed CLI
+
+Run `node src/cli.mjs validate ./apps` to check definitions without starting the server. The command exits nonzero if a definition is invalid or the directory contains no JSON apps.
+
+For a local package trial, run `npm pack` from the repository and install the resulting tarball in a separate directory with `npm install --no-audit --no-fund /absolute/path/to/pallattu-sintheto-0.0.1.tgz`. From that directory run `npx --no-install sintheto serve ./node_modules/@pallattu/sintheto/apps`. This uses a local tarball and does not publish anything. The package is marked private.
 
 ## Add another app without touching the runtime
 

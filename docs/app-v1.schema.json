@@ -22,22 +22,22 @@
       "minItems": 1,
       "maxItems": 100,
       "items": {
-        "oneOf": [
-          {
-            "$ref": "#/$defs/textBlock"
-          },
-          {
-            "$ref": "#/$defs/workflowBlock"
-          }
-        ]
+        "$ref": "#/$defs/block"
+      }
+    },
+    "pages": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "items": {
+        "$ref": "#/$defs/page"
       }
     }
   },
   "required": [
     "version",
     "id",
-    "title",
-    "blocks"
+    "title"
   ],
   "$defs": {
     "id": {
@@ -138,6 +138,149 @@
         "id",
         "label"
       ]
+    },
+    "block": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/textBlock"
+        },
+        {
+          "$ref": "#/$defs/workflowBlock"
+        },
+        {
+          "$ref": "#/$defs/layoutBlock"
+        },
+        {
+          "$ref": "#/$defs/recordsBlock"
+        },
+        {
+          "$ref": "#/$defs/recordBlock"
+        }
+      ]
+    },
+    "page": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "\\S"
+        },
+        "blocks": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/block"
+          }
+        },
+        "recordSource": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "blocks"
+      ]
+    },
+    "layoutBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "layout"
+        },
+        "mode": {
+          "enum": [
+            "stack",
+            "regions",
+            "section"
+          ]
+        },
+        "heading": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "\\S"
+        },
+        "blocks": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/block"
+          }
+        }
+      },
+      "required": [
+        "type",
+        "mode",
+        "blocks"
+      ]
+    },
+    "recordsBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "records"
+        },
+        "heading": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "\\S"
+        },
+        "source": {
+          "$ref": "#/$defs/id"
+        },
+        "detailPage": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "required": [
+        "type",
+        "heading",
+        "source",
+        "detailPage"
+      ]
+    },
+    "recordBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "record"
+        },
+        "heading": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "type",
+        "heading"
+      ]
     }
-  }
+  },
+  "oneOf": [
+    {
+      "required": [
+        "blocks"
+      ]
+    },
+    {
+      "required": [
+        "pages"
+      ]
+    }
+  ]
 }

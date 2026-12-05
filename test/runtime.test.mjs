@@ -55,6 +55,7 @@ test('one live CLI hosts two samples, then loads a third with no restart or code
   t.after(async () => { await running?.stop(); await rm(root, { recursive: true, force: true }); });
   await cp('apps', apps, { recursive: true });
   await rm(join(apps, 'volunteers.json'));
+  await rm(join(apps, 'review.json'));
   running = await start(apps, data);
 
   let approvedPath;
@@ -110,4 +111,34 @@ test('one live CLI hosts two samples, then loads a third with no restart or code
     running = await start(apps, data);
     assert.match((await get(running.url, '/requests')).html, /Projector &lt;portable&gt;<\/strong> <span>· Approved/);
   });
+});
+
+test('a definition composes nested layouts and navigates from a list to a live detail route', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'sintheto-pages-'));
+  let running;
+  t.after(async () => { await running?.stop(); await rm(root, { recursive: true, force: true }); });
+  const apps = join(root, 'apps');
+  await cp('apps', apps, { recursive: true });
+  running = await start(apps, join(root, 'data'));
+  const { url } = running;
+  const index = await get(url, '/review');
+  assert.match(index.html, /layout-regions/);
+  assert.match(index.html, /href="\/review\/queue"/);
+  assert.doesNotMatch(index.html, /href="\/review\/record"/);
+  assert.deepEqual(await post(url, '/review/items', { text: 'Portable screen' }),
+    { status: 303, location: '/review/queue' });
+  const queue = await get(url, '/review/queue');
+  assert.match(queue.html, /layout-stack/);
+  const id = requestId(queue.html, 'review', 'items');
+  const path = '/review/record/' + id;
+  assert.match((await get(url, '/review')).html, new RegExp('href="' + path + '">Portable screen'));
+  const detail = await get(url, path);
+  assert.equal(detail.status, 200);
+  assert.match(detail.html, /layout-section/);
+  assert.match(detail.html, /Portable screen/);
+  assert.match(detail.html, /Status: received/);
+  await post(url, '/review/items/' + id, { current: 'received', next: 'reviewed' });
+  assert.match((await get(url, path)).html, /Status: reviewed/);
+  assert.equal((await get(url, '/review/record/not-there')).status, 404);
+  assert.equal((await get(url, '/review/missing')).status, 404);
 });

@@ -13,5 +13,11 @@
   "scripts": {
     "start": "node src/cli.mjs serve ./apps",
     "test": "node --test"
-  }
+  },
+  "files": [
+    "src/",
+    "apps/",
+    "docs/",
+    "README.md"
+  ]
 }

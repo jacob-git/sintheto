@@ -3,22 +3,49 @@ import { join } from 'node:path';
 
 import { fail, id, list, shape, text } from './validation.mjs';
 
+import { appPages, walkBlocks } from './application.mjs';
+
 export function validate(app, registry) {
-  shape(app, ['version', 'id', 'title', 'blocks'], 'app');
+  shape(app, ['version', 'id', 'title', 'blocks', 'pages'], 'app');
   if (app.version !== 1) fail('version must be 1');
-  id(app.id, 'app.id'); text(app.title, 'app.title'); list(app.blocks, 'app.blocks');
+  id(app.id, 'app.id'); text(app.title, 'app.title');
+  const hasPages = Object.hasOwn(app, 'pages');
+  if (Object.hasOwn(app, 'blocks') === hasPages) fail('app must have either blocks or pages');
+  if (hasPages) list(app.pages, 'app.pages');
   const actionIds = new Set();
-  for (const [i, block] of app.blocks.entries()) {
-    const at = 'blocks[' + i + ']';
-    const capability = registry.get(block?.type);
-    if (!capability) fail(at + ': unsupported block type');
-    capability.validate(block, at);
-    if (capability.action) {
-      id(block.id, at + '.id');
-      if (actionIds.has(block.id)) fail(at + ': duplicate action block id');
-      actionIds.add(block.id);
+  const workflows = new Map();
+  const pages = new Map();
+  const links = [];
+  let blockCount = 0;
+  for (const [i, page] of appPages(app).entries()) {
+    const at = hasPages ? 'pages[' + i + ']' : 'app';
+    shape(page, ['id', 'title', 'blocks', 'recordSource'], at);
+    id(page.id, at + '.id'); text(page.title, at + '.title');
+    if (pages.has(page.id)) fail(at + ': duplicate page id');
+    pages.set(page.id, page);
+    if (Object.hasOwn(page, 'recordSource')) {
+      id(page.recordSource, at + '.recordSource');
+      if (page.id === 'home') fail(at + ': home cannot be a record page');
+    }
+    list(page.blocks, at + '.blocks');
+    for (const { block, capability, at: blockAt } of walkBlocks(page.blocks, registry, hasPages ? at + '.blocks' : 'blocks')) {
+      if (++blockCount > 500) fail('app exceeds 500 blocks');
+      capability.validate(block, blockAt);
+      if (capability.action) {
+        if (page.recordSource) fail(blockAt + ': action blocks must be on regular pages');
+        id(block.id, blockAt + '.id');
+        if (actionIds.has(block.id)) fail(blockAt + ': duplicate action block id');
+        actionIds.add(block.id);
+      }
+      if (block.type === 'workflow') workflows.set(block.id, block);
+      if (capability.validateLinks) links.push({ block, capability, page, at: blockAt });
     }
   }
+  if (!pages.has('home')) fail('app.pages requires a home page');
+  for (const page of pages.values()) {
+    if (page.recordSource && !workflows.has(page.recordSource)) fail('unknown recordSource on page ' + page.id);
+  }
+  for (const { block, capability, page, at } of links) capability.validateLinks(block, { page, pages, workflows, at });
   return app;
 }
 

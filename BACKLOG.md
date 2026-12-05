@@ -7,7 +7,7 @@
 - Start with the first unchecked item in **Next**, unless it is blocked. Move on when its acceptance check passes. Use the stable IDs in commits and discussions.
 - Update the checkbox and the **Current focus** line in the same change that completes the item. Keep wishlist items unchecked until verified. Split a task here if it gets too large.
 - Work on `main` unless the owner asks for a branch. Follow [AGENTS.md](AGENTS.md), especially approval before any third-party runtime dependency. Run `npm test` for runtime changes.
-- **Current focus: SIN-104, add routes and reusable layout composition.** Then package the CLI and pilot the Pallattu table adapter.
+- **Current focus: SIN-106, pilot the optional Pallattu table adapter.** Keep the default runtime dependency-free.
 
 ## Product guardrails
 
@@ -31,8 +31,8 @@
 - [x] **SIN-101 Extract a capability registry.** Register the current `text` and `workflow` blocks outside the core routing and loading logic. Each capability owns its configuration validation and rendering; only capabilities with actions expose a server handler. **Done when:** both current apps and tests still work, and adding a test capability requires registration but no edits to the loader, router, or dispatch loop.
 - [x] **SIN-102 Publish the version 1 definition contract.** Document IDs, blocks, configuration, action bindings, and error behavior; provide a machine-readable schema or catalog without introducing a runtime dependency. **Done when:** an author can see accepted fields and extension points, and tests distinguish invalid JSON, unknown capabilities, invalid transition targets, and duplicate IDs.
 - [x] **SIN-103 Ship a third, meaningfully different demo.** Add a volunteer signup or review queue that combines existing content and workflow capabilities with its own states and labels. **Done when:** the sample is only JSON, runs next to the other two without restarting, and stores its records separately.
-- [ ] **SIN-104 Add routes and reusable layout composition.** Add navigable pages and reusable stacks, regions, and sections, without requiring custom HTML per app. **Done when:** a two-page app with a list and detail route runs from a definition.
-- [ ] **SIN-105 Package the local CLI.** Verify the package contents and commands for a clean install, run, and config validation. **Done when:** the packed CLI can serve the sample directory outside this repository. Publishing is a later decision.
+- [x] **SIN-104 Add routes and reusable layout composition.** Add navigable pages and reusable stacks, regions, and sections, without requiring custom HTML per app. **Done when:** a two-page app with a list and detail route runs from a definition.
+- [x] **SIN-105 Package the local CLI.** Verify the package contents and commands for a clean install, run, and config validation. **Done when:** the packed CLI can serve the sample directory outside this repository. Publishing is a later decision.
 - [ ] **SIN-106 Pilot the Pallattu UI pack.** Keep `@pallattu/table`, `@pallattu/charts`, and `@pallattu/deck` out of the default runtime. After SIN-101 and SIN-102, add a thin `table` adapter first, then a `chart` adapter; expose Deck in view mode as a `dashboard` capability when a page needs a whole interactive dashboard. App JSON names registered capabilities and binds data; the host decides which pinned packages to install and serves assets locally. The runtime, not the library, owns app state, actions, and permissions. **Done when:** a JSON-only sample binds approved rows and columns to the optional table, the default install still runs without it, the installed graph has no unapproved third-party runtime dependencies, and later chart/dashboard adapters can reuse the same contract without editing the core.
 
 ## Grow the app model: data, state, and actions

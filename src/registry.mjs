@@ -10,13 +10,17 @@ export function createCapabilityRegistry() {
       if (typeof capability?.validate !== 'function' || typeof capability.render !== 'function') {
         throw new TypeError('A capability requires validate and render functions: ' + type);
       }
-      if (capability.action !== undefined && typeof capability.action !== 'function') {
-        throw new TypeError('A capability action must be a function: ' + type);
+      for (const method of ['action', 'children', 'validateLinks']) {
+        if (capability[method] !== undefined && typeof capability[method] !== 'function') {
+          throw new TypeError('A capability ' + method + ' must be a function: ' + type);
+        }
       }
       entries.set(type, Object.freeze({
         validate: capability.validate,
         render: capability.render,
-        action: capability.action
+        action: capability.action,
+        children: capability.children,
+        validateLinks: capability.validateLinks
       }));
       return registry;
     },
