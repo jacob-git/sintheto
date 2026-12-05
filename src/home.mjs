@@ -61,7 +61,7 @@ function northlinePreview(featured, escape) {
     </figure>`;
 }
 
-export function homeContent({ apps, errors, blueprints = new Map() }, escape) {
+export function homeContent({ apps, errors, blueprints = new Map(), studioHref }, escape) {
   const count = apps.size;
   const featured = apps.get('northline');
   const facilities = apps.get('hospital-facilities');
@@ -85,7 +85,7 @@ export function homeContent({ apps, errors, blueprints = new Map() }, escape) {
     <header class="home-header">
       <div class="header-inner">
         <a class="brand" href="/" aria-label="Sintheto home">${sinthetoMark}<span>Sintheto</span></a>
-        <nav aria-label="Workspace"><a href="#apps">Apps</a><a href="#how-it-works">How it works</a></nav>
+        <nav aria-label="Workspace"><a href="#apps">Apps</a>${studioHref ? '<a href="' + escape(studioHref) + '">Studio</a>' : ''}<a href="#how-it-works">How it works</a></nav>
         <span class="runtime-label"><span></span>Local workspace</span>
       </div>
     </header>
@@ -95,8 +95,9 @@ export function homeContent({ apps, errors, blueprints = new Map() }, escape) {
           <h1 id="home-title">The blueprint <em>is the app.</em></h1>
           <p class="hero-summary">Build internal tools, workflows, and sites from a single JSON definition.</p>
           <div class="hero-actions">
-            <a class="primary-action" href="${demoHref}">${demoLabel} ${arrow}</a>
-            <a class="secondary-action" href="#how-it-works">See how it works</a>
+            ${studioHref ? '<a class="primary-action" href="' + escape(studioHref) + '">Open Studio ' + arrow + '</a>' : ''}
+            <a class="${studioHref ? 'secondary-action' : 'primary-action'}" href="${demoHref}">${demoLabel} ${arrow}</a>
+            ${studioHref ? '' : '<a class="secondary-action" href="#how-it-works">See how it works</a>'}
           </div>
         </div>
         ${featured ? northlinePreview(featured, escape) : ''}
@@ -241,5 +242,8 @@ export const homeCss = `
     .preview-metrics{margin:.8rem 0 .95rem}
     .app-preview figcaption{font-size:.76rem;margin-top:.68rem}
     .home .how-section{grid-template-columns:minmax(0,1fr)}
+  }
+  @media(max-width:380px){
+    .header-inner,.home-header nav{gap:.6rem}
   }
 `;

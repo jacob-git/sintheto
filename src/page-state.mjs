@@ -21,7 +21,7 @@ export function validateSelections(page, entities, at) {
 
 // A URL is the source of truth for this local app's per-page selection state.
 // Capabilities share the declared binding, not another capability's module.
-export function createPageState({ appId, page, query, readEntity }) {
+export function createPageState({ appId, appPrefix, page, query, readEntity }) {
   const definitions = new Map((page.selections ?? []).map(selection => [selection.id, selection]));
   const cache = new Map();
   const ensure = key => {
@@ -29,7 +29,7 @@ export function createPageState({ appId, page, query, readEntity }) {
     if (!definition) throw new Error('Unregistered page selection: ' + key);
     return definition;
   };
-  const route = pagePath(appId, page.id);
+  const route = pagePath(appId, page.id, undefined, appPrefix);
   return {
     read(key) {
       const { entity } = ensure(key);

@@ -49,7 +49,7 @@ export const operationsOverview = {
       if (metric.sum && !source.numberFields?.some(field => field.id === metric.sum)) fail(at + ': sum requires a workflow number field');
     }
   },
-  render(block, { appId, readRecords, readEntity, locale }) {
+  render(block, { appId, appPrefix, readRecords, readEntity, locale }) {
     const { lang, t, number } = locale;
     const rows = block.source ? readRecords(block.source) : readEntity(block.entitySource);
     const metrics = block.metrics.map(metric => {
@@ -60,7 +60,7 @@ export const operationsOverview = {
       const value = metric.currency ? new Intl.NumberFormat(lang, { style: 'currency', currency: metric.currency }).format(sum) : number(sum);
       return '<div><dt>' + esc(t(metric.label)) + '</dt><dd>' + esc(value) + '</dd></div>';
     }).join('');
-    const links = block.links.map(link => '<a href="' + esc(pagePath(appId, link.page)) + '">' + esc(t(link.label)) + '</a>').join('');
+    const links = block.links.map(link => '<a href="' + esc(pagePath(appId, link.page, undefined, appPrefix)) + '">' + esc(t(link.label)) + '</a>').join('');
     return '<div class="ops-overview"><header class="ops-hero"><p class="ops-eyebrow">' + esc(t(block.eyebrow)) + '</p><h2>' +
       esc(t(block.heading)) + '</h2><p>' + esc(t(block.body)) + '</p><div class="ops-actions">' + links +
       '</div></header><dl class="ops-metrics">' + metrics + '</dl></div>';

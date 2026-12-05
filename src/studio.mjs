@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { createStudioDraftStore, StaleStudioSaveError } from './studio-drafts.mjs';
 import { createDemoIdentity, demoActors } from './demo-identity.mjs';
-import { appPages } from './application.mjs';
+import { appPages, previewPath, studioPath as route, studioPreviewPath } from './application.mjs';
 import { loadStarter, loadStarterBlueprint, loadStarterCards } from './starter-templates.mjs';
 import { blueprintDownload, blueprintPage, matchBlueprintRoute } from './blueprints.mjs';
 import { validate } from './definition.mjs';
@@ -12,7 +12,6 @@ import { createPreviewWorkspace } from './preview.mjs';
 import { esc } from './render.mjs';
 import { text } from './validation.mjs';
 
-const route = '/__sintheto/studio';
 const blueprints = route + '/blueprints';
 const css = `
   :root{color-scheme:light;${tokenCss(lightPalette)};--studio-gutter:clamp(1rem,4vw,3rem)}
@@ -24,6 +23,7 @@ const css = `
   .brand{display:inline-flex;align-items:center;gap:.6rem;font-size:1.2rem;font-weight:740;letter-spacing:-.045em;color:var(--sin-text);text-decoration:none}
   .brand svg{width:2rem;height:2rem;flex:none}
   .mode{font-size:.8rem;color:var(--sin-muted)}
+  .showcase-link{font-size:.9rem;font-weight:650;text-underline-offset:.2em}
   main{padding-block:clamp(1.7rem,4.7vw,4rem) 4rem}
   .intro{padding:clamp(1.35rem,4vw,3rem);border:1px solid var(--sin-border);border-radius:1.2rem;background:radial-gradient(ellipse at 96% 0%,var(--sin-accent-surface),var(--sin-surface) 76%);margin-bottom:clamp(1.5rem,4vw,3rem)}
   h1,h2,h3{line-height:1.1;overflow-wrap:anywhere;text-wrap:balance}
@@ -70,7 +70,7 @@ function editableBlocks(app) {
     workflow: pages.flatMap(page => page.blocks).find(block => block.type === 'workflow')
   };
 }
-function studioPage(starterCards, draft, revision, error, goal = '', actor = null, provider = false, local = null) {
+function studioPage(starterCards, draft, revision, error, goal = '', actor = null, provider = false, local = null, showcase = false) {
   const version = '<input type="hidden" name="revision" value="' + revision + '">';
   const { content, workflow } = editableBlocks(draft);
   const editFields = (content ? '<label for="headline">Home headline</label><input id="headline" name="headline" required maxlength="200" value="' +
@@ -98,7 +98,8 @@ function studioPage(starterCards, draft, revision, error, goal = '', actor = nul
     '<p class="hint">These are fictional accounts for the local preview, not real sign-in credentials.</p>' +
     '<button class="secondary" type="submit">Switch demo identity</button></form>' : '';
   const canPreview = !draft?.access || (draft.id === 'admin-operations' && actor);
-  const openPreview = canPreview ? '<a class="button" href="/__sintheto/preview">Open preview</a>' : '';
+  const openPreview = canPreview ?
+    '<a class="button" href="' + (showcase ? studioPreviewPath : previewPath) + '">Open preview</a>' : '';
   const storageNotice = local ? 'Save the open draft locally before replacing it.' : 'Export it first to keep a copy.';
   const savePanel = local && draft ? '<section class="card"><h2>Keep this draft</h2>' +
     '<p role="status">' + (local.active ? 'Saved as <strong>' + esc(local.active.name) + '</strong> · revision ' + local.active.revision +
@@ -144,7 +145,9 @@ function studioPage(starterCards, draft, revision, error, goal = '', actor = nul
     '</section></div>';
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<title>Sintheto Studio</title><style>' + css + '</style></head><body><header class="bar"><div>' +
-    '<a class="brand" href="' + route + '">' + sinthetoMark + '<span>Sintheto Studio</span></a><span class="mode">Local workspace</span></div></header><main>' +
+    '<a class="brand" href="' + route + '">' + sinthetoMark + '<span>Sintheto Studio</span></a>' +
+    (showcase ? '<a class="showcase-link" href="/">Back to showcase</a>' : '<span class="mode">Local workspace</span>') +
+    '</div></header><main>' +
     '<header class="intro"><h1>Build the app. <em>Keep the blueprint.</em></h1>' +
     '<p class="muted">Start with a working template, or describe what you need. Try it with sample data and export the blueprint when it’s ready.</p></header>' +
     (error ? '<p role="alert" class="error">' + esc(error) + '</p>' : '') +
@@ -224,7 +227,15 @@ function modelAdapter(provider, timeoutMs) {
   };
 }
 
-export function createStudioServer({ propose, modelTimeoutMs = 30_000, draftDirectory } = {}) {
+export function createStudioServer(options) {
+  return studioRuntime(options);
+}
+
+export function mountShowcaseStudio(server, draftDirectory) {
+  return studioRuntime({ draftDirectory }, server);
+}
+
+function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory } = {}, server) {
   if (propose !== undefined && typeof propose !== 'function') throw new TypeError('Studio propose must be a function');
   if (!Number.isInteger(modelTimeoutMs) || modelTimeoutMs < 1 || modelTimeoutMs > 120_000) {
     throw new RangeError('Studio model timeout must be between 1 and 120000 milliseconds');
@@ -234,7 +245,7 @@ export function createStudioServer({ propose, modelTimeoutMs = 30_000, draftDire
   const workspace = createPreviewWorkspace();
   const savedDrafts = draftDirectory === undefined ? null : createStudioDraftStore(draftDirectory, workspace.registry);
   const boot = savedDrafts ? randomUUID() + ':' : '';
-  const demos = createDemoIdentity();
+  const demos = server ? createDemoIdentity({ cookieName: 'sin_showcase_demo', path: route }) : createDemoIdentity();
   let revision = 0;
   let starterFixtures = [];
   let active = null;
@@ -249,7 +260,8 @@ export function createStudioServer({ propose, modelTimeoutMs = 30_000, draftDire
   return workspace.runtime(async (req, url) => {
     const screen = async (status, error, goal) => {
       const cards = await (gallery ??= loadStarterCards());
-      return { status, body: studioPage(cards, workspace.current(), editorVersion(), error, goal, demos.actor(req), Boolean(model), localState()) };
+      return { status, body: studioPage(cards, workspace.current(), editorVersion(), error, goal,
+        demos.actor(req), Boolean(model), localState(), Boolean(server)) };
     };
     const action = url.pathname.slice(route.length);
     if (req.method === 'GET') {
@@ -346,5 +358,5 @@ export function createStudioServer({ propose, modelTimeoutMs = 30_000, draftDire
     } catch (error) {
       return screen(error instanceof StaleStudioSaveError ? 409 : 422, error.message, goal);
     }
-  }, request => workspace.currentId() === 'admin-operations' ? demos.actor(request) : null);
+  }, request => workspace.currentId() === 'admin-operations' ? demos.actor(request) : null, server);
 }

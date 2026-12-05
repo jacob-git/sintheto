@@ -48,6 +48,8 @@ test('one showcase serves the Northline and Facilities flagship workflows with i
   };
   const post = async (route, values) => (await submit(route, values)).status;
   const home = await get('/');
+  const studio = '/__sintheto/studio';
+  assert.match(home, /class="primary-action" href="\/__sintheto\/studio">Open Studio/);
   assert.match(home, /Explore flagship demos/);
   assert.match(home, /href="\/hospital-facilities">Open Facilities Desk/);
   assert.match(home, /href="\/northline">Open Northline/);
@@ -157,6 +159,27 @@ test('one showcase serves the Northline and Facilities flagship workflows with i
   assert.match(await get(hospital), /Awaiting release review<\/dt><dd>0<\/dd>/);
   assert.match(await get(hospital + '/history'), /LC-042: Worn caster/);
   assert.match(await get('/northline'), /Approved spend<\/dt><dd>\$22,005\.00<\/dd>/);
+
+  assert.match(await get(studio), /href="\/">Back to showcase/);
+  assert.match(await get(studio + '/blueprints/purchase-approvals'), /If Estimated cost is at least \$5,000/);
+  assert.equal(await post(studio + '/template', { template: 'purchase-approvals', revision: '0' }), 303);
+  assert.match(await get(studio), /href="\/__sintheto\/studio\/preview">Open preview/);
+  const draft = studio + '/apps/northline';
+  assert.match(await get(studio + '/preview?device=phone'), /class="phone"[^>]+src="\/__sintheto\/studio\/apps\/northline"/);
+  assert.match(await get(draft), /href="\/__sintheto\/studio\/apps\/northline\/requests"/);
+  assert.match(await get(draft + '/intake'), /action="\/__sintheto\/studio\/apps\/northline\/spend"/);
+  const draftRequest = await submit(draft + '/spend', { text: 'Draft-only monitor', team: 'Technology', supplier, amount: '6000' });
+  assert.equal(draftRequest.status, 303);
+  assert.match(draftRequest.location, /^\/__sintheto\/studio\/apps\/northline\/purchase\/[0-9a-f-]{36}#main-content$/);
+  const draftRegister = await get(draft + '/register');
+  const detail = draftRegister.match(/href="(\/__sintheto\/studio\/apps\/northline\/purchase\/[0-9a-f-]{36})">Draft-only monitor/)[1];
+  assert.equal(draftRequest.location, detail + '#main-content');
+  assert.match(await get(detail), /Status: Escalated review/);
+  const liveRegister = await get('/northline/register');
+  assert.match(liveRegister, /Inventory scanners/);
+  assert.doesNotMatch(liveRegister, /Draft-only monitor/);
+  assert.doesNotMatch(draftRegister, /Inventory scanners/);
+
   await close();
   const fresh = await startShowcase(t, root);
   const resetOverview = await (await fetch(fresh.origin + '/northline')).text();
@@ -166,7 +189,6 @@ test('one showcase serves the Northline and Facilities flagship workflows with i
   const resetRegister = await (await fetch(fresh.origin + '/northline/register')).text();
   assert.doesNotMatch(resetRegister, /Inventory scanners|Storage crates/);
   await fresh.close();
-
 });
 
 test('Northline fixtures reconcile work states and action timelines with the JSON definition', async () => {

@@ -1,6 +1,7 @@
 # Northline Spend Desk
 
 Run **`npm run showcase`** and open the printed local address. Choose
+**Open Studio** to build an app, or **Explore flagship demos** and choose
 **Northline Spend Desk**. The same showcase also runs the
 [Hospital Facilities Desk](hospital-facilities.md). The app directory includes
 smaller examples for individual capabilities.
@@ -8,8 +9,10 @@ smaller examples for individual capabilities.
 Northline is a fictional procurement workspace with 24 fictional purchases,
 four live indicators, a request queue, a purchase register, and individual
 records. The sample data and all changes are in memory. Restart to reset.
-Open a purchase in the register to see the reason and timestamp. The demo records decisions; it has no authentication, does not send a
-message, and cannot make a purchase.
+Studio drafts and their records are separate from the running demos.
+Open a purchase in the register to see the decision reason and timestamp.
+The demo runs without authentication. It records decisions locally and
+cannot send messages or make purchases.
 
 ## Walk through a meaningful task
 

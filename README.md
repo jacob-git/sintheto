@@ -129,13 +129,15 @@ comparison, and a simulated workflow separate from live records.
 
 ### Browser-based Studio
 
-Run `node src/cli.mjs studio` once and open the printed local link. Create,
-edit, preview, import, and export apps in the browser without editing JSON.
+Run `npm run showcase`, open the printed local link, and select **Open Studio**.
+Create, edit, preview, import, and export apps in the browser. To start just
+Studio, run `node src/cli.mjs studio`.
 See [Studio](docs/studio.md) for the supported prompt shapes and limits.
 
 ### Flagship examples
 
-Run `npm run showcase` for two complete workspaces with resettable sample data.
+Select **Explore flagship demos** on the showcase homepage to find two
+complete workspaces with resettable sample data.
 
 - [Northline Spend Desk](docs/showcase.md): route a purchase by amount and track the decision in the register.
 - [Hospital Facilities Desk](docs/hospital-facilities.md): report an equipment fault and watch the same work order update the availability board.

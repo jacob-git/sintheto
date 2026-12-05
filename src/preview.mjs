@@ -1,10 +1,10 @@
 import { canReadApp } from './access.mjs';
 import { randomUUID } from 'node:crypto';
-import { appPages, pagePath, walkBlocks } from './application.mjs';
+import { appPages, pagePath, previewPath, studioAppPrefix, studioPath, studioPreviewPath, walkBlocks } from './application.mjs';
 import { createBuiltinRegistry } from './capabilities/builtins.mjs';
 import { validate } from './definition.mjs';
 import { esc } from './render.mjs';
-import { createAppServer } from './server.mjs';
+import { attachAppRuntime, createAppServer } from './server.mjs';
 import { enterDurableState } from './workflow-durable.mjs';
 import { lightPalette, sinthetoMark, uiFont } from './ui-design.mjs';
 import { tokenCss } from './theme.mjs';
@@ -106,7 +106,7 @@ summary{font-weight:690;cursor:pointer}.diff{padding:0;list-style:none}
 .values{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.75rem}
 .values pre{margin:.25rem 0;padding:.6rem;border-radius:.4rem;background:var(--sin-canvas);white-space:pre-wrap;overflow-wrap:anywhere}
 `;
-function review(app, diff, mode, studio) {
+function review(app, diff, mode, studio, appPrefix) {
   const phone = mode === 'phone';
   const link = (value, title, current) =>
     '<a href="?device=' + value + '"' + (current ? ' aria-current="true"' : '') + '>' + title + '</a>';
@@ -115,11 +115,11 @@ function review(app, diff, mode, studio) {
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<title>Draft review | ' + esc(app.title) + '</title><style>' + css + '</style></head><body>' +
     '<header class="review-bar"><div><span class="review-brand">' + sinthetoMark + 'Draft preview</span>' +
-    (studio ? '<a href="/__sintheto/studio">Back to Studio</a>' : '') + '</div></header><main>' +
+    (studio ? '<a href="' + studioPath + '">Back to Studio</a>' : '') + '</div></header><main>' +
     '<div class="review-heading"><div><h1>' + esc(app.title) + '</h1><p>Try the app with sample data. Changes are discarded when the preview server stops.</p></div>' +
     '<nav aria-label="Preview width">' + link('desktop', 'Desktop', !phone) + link('phone', 'Phone', phone) + '</nav></div>' +
     '<div class="preview-stage"><iframe class="' + (phone ? 'phone' : 'desktop') + '" title="' + (phone ? 'Phone' : 'Desktop') +
-    ' app preview" sandbox="allow-forms allow-same-origin" src="' + esc(pagePath(app.id, 'home')) + '"></iframe></div>' +
+    ' app preview" sandbox="allow-forms allow-same-origin" src="' + esc(pagePath(app.id, 'home', undefined, appPrefix)) + '"></iframe></div>' +
     (studio ? '<details>' : '<details open>') + '<summary>Blueprint changes</summary>' +
     (diff.entries.length ? '<ul class="diff">' + diff.entries.map(change =>
       '<li><strong>' + esc(change.kind) + ': ' + esc(change.path) + '</strong><div class="values">' +
@@ -151,10 +151,16 @@ export function createPreviewWorkspace() {
     },
     currentId: () => current?.id,
     current: () => current && structuredClone(current),
-    runtime: (studioRoutes, authenticate) => createAppServer({
-      registry, storage, getDefinitions: () => definitions, studioRoutes, authenticate,
-      previewReview: (mode, actor) => current && canReadApp(current, actor) ? review(current, diff, mode, Boolean(studioRoutes)) : null
-    })
+    runtime(studioRoutes, authenticate, server) {
+      const appPrefix = server ? studioAppPrefix : '';
+      const options = {
+        registry, storage, getDefinitions: () => definitions, studioRoutes, authenticate, appPrefix,
+        reviewPath: server ? studioPreviewPath : previewPath,
+        previewReview: (mode, actor) => current && canReadApp(current, actor) ?
+          review(current, diff, mode, Boolean(studioRoutes), appPrefix) : null
+      };
+      return server ? attachAppRuntime(server, options) : createAppServer(options);
+    }
   };
 }
 

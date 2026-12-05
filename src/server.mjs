@@ -5,7 +5,7 @@ import { workflowReturnQuery } from './capabilities/workflow.mjs';
 import { entityListReturnQuery } from './capabilities/entity-list.mjs';
 import { createBuiltinRegistry } from './capabilities/builtins.mjs';
 import { CollectionLimitError, createFileStorage } from './storage.mjs';
-import { appAction, appPages, pagePath, walkBlocks } from './application.mjs';
+import { appAction, appPages, pagePath, previewPath, studioPath, walkBlocks } from './application.mjs';
 import { entityCollection } from './entities.mjs';
 import { exportCatalog } from './catalog.mjs';
 import { DefinitionLimitError, loadApps } from './definition.mjs';
@@ -41,9 +41,16 @@ async function form(req) {
   }
   return new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
 }
-export function createAppServer({ directory, dataDirectory, registry = createBuiltinRegistry(), assets = new Map(), workflow = {}, theme, renderers, storage = createFileStorage(dataDirectory),
+export function createAppServer(options) {
+  const server = createServer();
+  server.on('request', attachAppRuntime(server, options));
+  return server;
+}
+
+export function attachAppRuntime(server, { directory, dataDirectory, registry = createBuiltinRegistry(), assets = new Map(), workflow = {}, theme, renderers, storage = createFileStorage(dataDirectory),
   registryForApp = () => registry, getDefinitions = () => loadApps(directory, registry, { registryForApp }),
-  previewReview, studioRoutes, sharedBlueprints = [], authenticate, requireIdentity = false, maxRequests = Infinity, writeAudit, onDiagnostic }) {
+  previewReview, reviewPath = previewPath, appPrefix = '', studioRoutes, mountStudio, sharedBlueprints = [],
+  authenticate, requireIdentity = false, maxRequests = Infinity, writeAudit, onDiagnostic }) {
   if (onDiagnostic !== undefined && typeof onDiagnostic !== 'function') throw new TypeError('onDiagnostic must be a function');
   const report = event => {
     try { Promise.resolve(onDiagnostic(Object.freeze(event))).catch(() => {}); }
@@ -73,8 +80,9 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
   const sharedDefinitions = new Map(sharedBlueprints.map(app => [app.id, fingerprint(app)]));
   const shared = app => sharedDefinitions.has(app.id) && sharedDefinitions.get(app.id) === fingerprint(app);
   const blueprintHeaders = { 'content-security-policy': headers['content-security-policy'] + "; script-src 'self'" };
+  const showcaseStudio = mountStudio?.(server);
   let pending = 0;
-  const server = createServer(async (req, res) => {
+  const handleRequest = async (req, res) => {
     let observedApp, observedAction;
     if (onDiagnostic) {
       const started = performance.now();
@@ -105,29 +113,34 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
         const type = url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript';
         return respond(res, 200, assets.get(url.pathname), { 'content-type': type + '; charset=utf-8' });
       }
-      if (req.method === 'GET' && url.pathname === blueprintScriptPath && (studioRoutes || sharedDefinitions.size)) {
+      if (req.method === 'GET' && url.pathname === blueprintScriptPath && (studioRoutes || showcaseStudio || sharedDefinitions.size)) {
         return respond(res, 200, blueprintScript, { 'content-type': 'text/javascript; charset=utf-8' });
       }
-      if (studioRoutes && (url.pathname === '/__sintheto/studio' || url.pathname.startsWith('/__sintheto/studio/'))) {
-        const result = await studioRoutes(req, url);
-        return respond(res, result.status, result.body, result.blueprint ? blueprintHeaders : result.headers);
-      }
-      if (req.method === 'GET' && previewReview && url.pathname === '/__sintheto/preview') {
+      if (req.method === 'GET' && previewReview && url.pathname === reviewPath) {
         const preview = previewReview(url.searchParams.get('device'), actor);
         if (!preview) return problem(res, 404, 'Create or import a draft first.');
         return respond(res, 200, preview, {
           'content-security-policy': headers['content-security-policy'] + "; frame-src 'self'"
         });
       }
+      const draftRoute = appPrefix && url.pathname.startsWith(appPrefix + '/');
+      if (!draftRoute && (url.pathname === studioPath || url.pathname.startsWith(studioPath + '/'))) {
+        if (showcaseStudio) return await showcaseStudio(req, res);
+        if (studioRoutes) {
+          const result = await studioRoutes(req, url);
+          return respond(res, result.status, result.body, result.blueprint ? blueprintHeaders : result.headers);
+        }
+      }
       if (req.method === 'GET' && url.pathname === '/__sintheto/catalog') {
         return respond(res, 200, JSON.stringify(exportCatalog(registry)), { 'content-type': 'application/json; charset=utf-8' });
       }
-      const segments = url.pathname.split('/').filter(Boolean);
+      if (appPrefix && !draftRoute) return problem(res, 404, 'Page not found.');
+      const segments = url.pathname.slice(appPrefix.length).split('/').filter(Boolean);
       const definitions = await definitionsFor('request');
       if (req.method === 'GET' && !segments.length) {
         const visible = new Map([...definitions.apps].filter(([, app]) => canReadApp(app, actor)));
         const blueprints = new Map([...visible.values()].filter(shared).map(app => [app.id, blueprintsPath + '/' + app.id]));
-        return respond(res, 200, index({ ...definitions, apps: visible, blueprints }));
+        return respond(res, 200, index({ ...definitions, apps: visible, blueprints, studioHref: showcaseStudio ? studioPath : undefined }));
       }
       if (url.pathname.startsWith(blueprintsPath + '/')) {
         const match = req.method === 'GET' && matchBlueprintRoute(url.pathname, blueprintsPath);
@@ -152,7 +165,7 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
       };
       const entityCache = new Map();
       const entityAccess = {
-        entities, actor, preview: Boolean(previewReview),
+        entities, actor, preview: Boolean(previewReview), appPrefix,
         readEntity: entityId => {
           assertEntity(entityId);
           if (!entityCache.has(entityId)) entityCache.set(entityId, storage.read('entity', appId, entityId));
@@ -231,7 +244,8 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
         : block.type === 'workflow' ? workflowReturnQuery(block, url.searchParams, actionSegments.length > 0) : '';
       const anchor = result?.focus ? '#' + encodeURIComponent(result.focus) : '';
       const location = intakePage && result?.createdRecord ?
-        pagePath(appId, block.detailPage, result.createdRecord) + '#main-content' : pagePath(appId, page.id) + search + anchor;
+        pagePath(appId, block.detailPage, result.createdRecord, appPrefix) + '#main-content' :
+        pagePath(appId, page.id, undefined, appPrefix) + search + anchor;
       return redirect(res, location, previewReview ? appHeaders : {});
     } catch (error) {
       if ((error instanceof CollectionLimitError || error instanceof DefinitionLimitError) && !res.headersSent) return problem(res, 507, error.message);
@@ -239,7 +253,7 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
       if (!res.headersSent) problem(res, 500, 'Sintheto could not complete this request.');
       else res.end();
     } finally { pending--; }
-  });
+  };
   let interval;
   let scanning = false;
   let stopped = false;
@@ -288,5 +302,5 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
     stopped = true;
     clearInterval(interval);
   });
-  return server;
+  return handleRequest;
 }

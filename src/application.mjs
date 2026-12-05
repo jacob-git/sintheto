@@ -12,8 +12,13 @@ export function* walkBlocks(blocks, registry, parent = 'blocks', depth = 0) {
   }
 }
 
-export function pagePath(appId, pageId, recordId) {
-  const base = '/' + appId + (pageId === 'home' ? '' : '/' + pageId);
+export const studioPath = '/__sintheto/studio';
+export const previewPath = '/__sintheto/preview';
+export const studioPreviewPath = studioPath + '/preview';
+export const studioAppPrefix = studioPath + '/apps';
+
+export function pagePath(appId, pageId, recordId, appPrefix = '') {
+  const base = appPrefix + '/' + appId + (pageId === 'home' ? '' : '/' + pageId);
   return recordId === undefined ? base : base + '/' + encodeURIComponent(recordId);
 }
 

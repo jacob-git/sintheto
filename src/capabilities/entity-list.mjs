@@ -88,7 +88,7 @@ export const entityListCapability = {
     }
   },
   render(block, context) {
-    const { appId, pageId, query = new URLSearchParams(), entities } = context;
+    const { appId, appPrefix = '', pageId, query = new URLSearchParams(), entities } = context;
     const entity = entities.get(block.entity);
     const fields = new Map(entity.fields.map(field => [field.id, field]));
     const columns = block.columns.map(key => fields.get(key));
@@ -121,7 +121,7 @@ export const entityListCapability = {
     const results = listEntityRecords(rows, {
       search: { term, fields: block.search ?? [] }, filters, sort, descending, page, pageSize: block.pageSize ?? 20
     });
-    const route = pagePath(appId, pageId);
+    const route = pagePath(appId, pageId, undefined, appPrefix);
     const hrefFor = overrides => {
       const params = new URLSearchParams(query);
       for (const [key, value] of Object.entries(overrides)) {
@@ -183,7 +183,7 @@ export const entityListCapability = {
       '">Close details</a><dl>' + entity.fields.map(field => '<dt>' + esc(field.label) + '</dt><dd>' +
       entityDisplayValue(field, found.values[field.id], context) + '</dd>').join('') +
       (status ? '<dt>' + esc(status.label) + '</dt><dd>' + esc(status[state(found)]) + '</dd>' : '') + '</dl>' +
-      (block.editable ? '<form method="post" action="/' + appId + '/' + block.id + '/' + esc(found.id) + esc(entityListReturnQuery(block, query)) + '">' +
+      (block.editable ? '<form method="post" action="' + appPrefix + '/' + appId + '/' + block.id + '/' + esc(found.id) + esc(entityListReturnQuery(block, query)) + '">' +
         renderEntityFields(entity, context, found.values) + '<button type="submit">Save record</button></form>' : '') + '</section>' :
       !block.selection && current('record') ? '<p>That record was not found.</p>' : '';
     const pager = '<nav class="entity-pager" aria-label="' + esc(block.heading) + ' pagination">' +

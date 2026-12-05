@@ -92,11 +92,11 @@ function visibleQueue(block, ordered, query) {
   return { last, active, rows };
 }
 
-function pageRecords(block, authorizedRecords, { appId, pageId, query, locale }) {
+function pageRecords(block, authorizedRecords, { appId, appPrefix, pageId, query, locale }) {
   const filters = queueFilters(block, query);
   const ordered = orderedQueue(block, authorizedRecords, filters);
   const { last, active, rows } = visibleQueue(block, ordered, query);
-  const path = pagePath(appId, pageId);
+  const path = pagePath(appId, pageId, undefined, appPrefix);
   const form = filterForm(block, path, query, filters, ordered.length, locale);
   const empty = filters.term || filters.state || filters.all ? 'No requests match these filters.' :
     block.queuePriority ? 'No requests in the priority queue.' : 'No records yet.';
@@ -200,9 +200,9 @@ export const workflowCapability = {
     }
   },
   render(block, context) {
-    const { appId, readRecords, locale, actor, formIssue } = context;
+    const { appId, appPrefix = '', readRecords, locale, actor, formIssue } = context;
     const { t } = locale;
-    const route = '/' + appId + '/' + block.id;
+    const route = appPrefix + '/' + appId + '/' + block.id;
     const issue = formIssue?.blockId === block.id ? formIssue : undefined;
     const intakeIssue = issue && !issue.recordId ? issue : undefined;
     const result = pageRecords(block, readRecords(block.id), context);
@@ -251,7 +251,7 @@ export const workflowCapability = {
       const values = workflowFields(block).filter(field => record.values?.[field.id] !== undefined)
         .map(field => '<div><dt>' + esc(t(field.label)) + '</dt><dd>' + esc(workflowValue(field, record.values[field.id], context)) + '</dd></div>').join('');
       const title = block.detailPage ?
-        '<a href="' + esc(pagePath(appId, block.detailPage, record.id)) + '">' + esc(record.text) + '</a>' : esc(record.text);
+        '<a href="' + esc(pagePath(appId, block.detailPage, record.id, appPrefix)) + '">' + esc(record.text) + '</a>' : esc(record.text);
       return '<li id="' + esc(anchor) + '" tabindex="-1"><div class="workflow-record-heading"><strong>' + title + '</strong><span class="record-state">' +
         esc(current ? t(current.label) : record.state) + '</span></div>' +
         (values ? '<dl class="workflow-values">' + values + '</dl>' : '') + describeRun(block, record, locale) +
@@ -359,11 +359,11 @@ export const workflowIntakeCapability = {
     if (workflows.get(block.source)?.intakePage !== page.id) fail(at + ': source must point back to this intake page');
   },
   render(block, context) {
-    const { appId, workflowDefinition, actor, formIssue, locale: { t } } = context;
+    const { appId, appPrefix = '', workflowDefinition, actor, formIssue, locale: { t } } = context;
     const workflow = workflowDefinition(block.source);
     const issue = formIssue?.blockId === workflow.id && !formIssue.recordId ? formIssue : undefined;
     const notice = issue && !issue.error.field ? formMessage(t(issue.error.message)) : '';
-    const intake = canSubmit(workflow, actor) ? renderIntake(workflow, '/' + appId + '/' + workflow.id, context, issue) :
+    const intake = canSubmit(workflow, actor) ? renderIntake(workflow, appPrefix + '/' + appId + '/' + workflow.id, context, issue) :
       '<p>' + esc(t('This account cannot submit requests.')) + '</p>';
     return '<section><h2>' + esc(t(block.heading)) + '</h2>' + notice + intake + '</section>';
   }

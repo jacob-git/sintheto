@@ -10,8 +10,8 @@ import { createStudioDraftStore, StaleStudioSaveError } from '../src/studio-draf
 
 const cli = new URL('../src/cli.mjs', import.meta.url).pathname;
 const route = '/__sintheto/studio';
-async function start(root, directory) {
-  const child = spawn(process.execPath, [cli, 'studio', '--port', '0', '--draft-dir', directory],
+async function start(root, directory, command = 'studio') {
+  const child = spawn(process.execPath, [cli, command, '--port', '0', '--draft-dir', directory],
     { cwd: root, stdio: ['ignore', 'pipe', 'inherit'] });
   const close = async () => {
     if (child.exitCode === null && child.signalCode === null) {
@@ -87,14 +87,17 @@ test('local Studio saves, copies, switches and restores definitions after restar
   if (process.platform !== 'win32') assert.equal((await stat(path)).mode & 0o777, 0o600);
 
   await studio.close();
-  studio = await start(root, 'drafts');
+  studio = await start(root, 'drafts', 'showcase');
   assert.match(await studio.screen(), /No draft yet/);
   assert.match(await studio.screen(), /Open saved draft Experiment/);
   assert.equal((await studio.post('/open-draft', { draftId: original.id }, beforeRestart)).status, 409);
   assert.equal((await studio.post('/open-draft', { draftId: '../other-file' })).status, 404);
   assert.equal((await studio.post('/open-draft', { draftId: original.id })).status, 303);
   assert.equal((await studio.current()).title, 'Gear Desk Revised');
-  const runtime = await (await fetch(studio.base + '/gear-desk')).text();
+  assert.match(await studio.screen(), /href="\/__sintheto\/studio\/preview">Open preview/);
+  const response = await fetch(studio.base + route + '/apps/gear-desk');
+  assert.equal(response.status, 200);
+  const runtime = await response.text();
   assert.doesNotMatch(runtime, /Disposable sample row/);
   assert.equal((await studio.post('/open-draft', { draftId: copy.id })).status, 303);
   assert.equal((await studio.current()).title, 'Gear Desk Revised');

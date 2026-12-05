@@ -53,13 +53,13 @@ export const entityFormCapability = {
     if (!entities.has(block.entity)) fail(at + ': entity must be declared in this app');
   },
   render(block, context) {
-    const { appId, entities, readEntity } = context;
+    const { appId, appPrefix = '', entities, readEntity } = context;
     const entity = entities.get(block.entity);
     const input = renderEntityFields(entity, context);
     const rows = readEntity(entity.id).map(row => '<li>' +
       entity.fields.map(field => entityDisplayValue(field, row.values[field.id], context)).filter(Boolean).join(' · ') +
       '</li>').join('');
-    return '<section><h2>' + esc(block.heading) + '</h2><form class="entity-entry" method="post" action="/' + appId + '/' +
+    return '<section><h2>' + esc(block.heading) + '</h2><form class="entity-entry" method="post" action="' + appPrefix + '/' + appId + '/' +
       block.id + '">' + input + '<button type="submit">Create record</button></form>' +
       (rows ? '<ul class="entity-saved">' + rows + '</ul>' : '<p class="empty-state">No records yet.</p>') + '</section>';
   },

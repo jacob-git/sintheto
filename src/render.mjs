@@ -28,7 +28,7 @@ export function index(definitions) {
 }
 export function render(app, current, registry, readRecords, record, entityAccess, theme = defaultTheme, locale = localize(app), presentation = defaultPresentation) {
   const { t } = locale;
-  const { formIssue, ...dataAccess } = entityAccess ?? {};
+  const { formIssue, appPrefix = '', ...dataAccess } = entityAccess ?? {};
   const workflows = new Map();
   for (const appPage of appPages(app)) {
     for (const { block } of walkBlocks(appPage.blocks, registry)) {
@@ -40,8 +40,8 @@ export function render(app, current, registry, readRecords, record, entityAccess
     workflowStates: id => workflows.get(id)?.states ?? [],
     workflowDefinition: id => workflows.get(id),
     recordSource: current.recordSource,
-    appId: app.id, pageId: current.id, readRecords, record, registry, ...dataAccess,
-    pageState: createPageState({ appId: app.id, page: current, query: entityAccess?.query ?? new URLSearchParams(), readEntity: entityAccess?.readEntity }),
+    appId: app.id, appPrefix, pageId: current.id, readRecords, record, registry, ...dataAccess,
+    pageState: createPageState({ appId: app.id, appPrefix, page: current, query: entityAccess?.query ?? new URLSearchParams(), readEntity: entityAccess?.readEntity }),
     renderBlocks: blocks => blocks.map(block => {
       const target = formIssue && (block.type === 'workflow' && block.id === formIssue.blockId ||
         block.type === 'workflow-intake' && block.source === formIssue.blockId);
@@ -51,13 +51,14 @@ export function render(app, current, registry, readRecords, record, entityAccess
     }).join('')
   };
   const localLinks = appPages(app).filter(p => !p.recordSource).map(p =>
-    '<a href="' + esc(pagePath(app.id, p.id)) + '"' +
+    '<a href="' + esc(pagePath(app.id, p.id, undefined, appPrefix)) + '"' +
     (p.id === current.id ? ' aria-current="page"' : '') + '>' + esc(t(p.title)) + '</a>'
   );
-  const identity = '<a class="app-identity" href="' + esc(pagePath(app.id, 'home')) + '">' +
+  const identity = '<a class="app-identity" href="' + esc(pagePath(app.id, 'home', undefined, appPrefix)) + '">' +
     sinthetoMark + '<span>' + esc(t(app.title)) + '</span></a>';
-  const nav = '<nav class="app-nav" aria-label="' + esc(t('Application')) + '">' +
-    (app.pages ? localLinks.join('') : '') + '<a class="back-to-apps" href="/">' + esc(t('All apps')) + '</a></nav>';
+  const appLinks = (app.pages ? localLinks.join('') : '') +
+    (appPrefix ? '' : '<a class="back-to-apps" href="/">' + esc(t('All apps')) + '</a>');
+  const nav = appLinks ? '<nav class="app-nav" aria-label="' + esc(t('Application')) + '">' + appLinks + '</nav>' : '';
   const navigation = app.presentation === 'workspace' ? '<aside class="workspace-rail">' + identity + nav + '</aside>' :
     '<header class="app-masthead"><div class="app-masthead-inner">' + identity + nav + '</div></header>';
   const scripts = new Set();

@@ -1,6 +1,9 @@
 # Sintheto Studio
 
-Start the local Studio once:
+Run `npm run showcase` and select **Open Studio** on the homepage. Studio and
+the demos share a local address. Each has its own sample data.
+
+To run Studio on its own:
 
 ```sh
 node src/cli.mjs studio
@@ -34,7 +37,13 @@ Run the [prompt-to-preview benchmark](studio-benchmark.md) to measure the offlin
 
 ## Keep drafts locally
 
-Start Studio with a draft directory to opt in to persistent storage:
+Start the showcase with a draft directory to opt in to persistent storage:
+
+```sh
+npm run showcase -- --draft-dir ./drafts
+```
+
+The same option works when starting Studio on its own:
 
 ```sh
 node src/cli.mjs studio --draft-dir ./drafts

@@ -31,14 +31,14 @@ export const recordsCapability = {
     }
   },
   render(block, context) {
-    const { appId, readRecords, workflowDefinition, locale } = context;
+    const { appId, appPrefix, readRecords, workflowDefinition, locale } = context;
     const saved = readRecords(block.source);
     if (block.columns && saved.length) {
       const workflow = workflowDefinition(block.source);
       const fields = selectFields(block, workflow);
       const sorted = saved.slice().reverse();
       const stateLabel = record => locale.t(workflow.states.find(state => state.id === record.state)?.label ?? record.state);
-      const href = record => esc(pagePath(appId, block.detailPage, record.id));
+      const href = record => esc(pagePath(appId, block.detailPage, record.id, appPrefix));
       const body = sorted.map(record =>
         '<tr><td><a href="' + href(record) + '">' + esc(record.text) + '</a></td><td><span class="record-state">' +
         esc(stateLabel(record)) + '</span></td>' +
@@ -53,7 +53,7 @@ export const recordsCapability = {
         '</tr></thead><tbody>' + body + '</tbody></table></div><ul class="workflow-register-cards">' + cards + '</ul></section>';
     }
     const rows = saved.map(record =>
-      '<li><a href="' + esc(pagePath(appId, block.detailPage, record.id)) + '">' + esc(record.text) + '</a></li>'
+      '<li><a href="' + esc(pagePath(appId, block.detailPage, record.id, appPrefix)) + '">' + esc(record.text) + '</a></li>'
     );
     return '<section><h2>' + esc(block.heading) + '</h2>' +
       (rows.length ? '<ul class="records-list">' + rows.join('') + '</ul>' : '<p class="empty-state">No records yet.</p>') + '</section>';

@@ -21,6 +21,7 @@ test('homepage describes the runtime and renders usable, escaped workspace state
   assert.match(home, /&lt;bad input&gt;/);
   assert.doesNotMatch(home, /<script\b|https?:\/\//);
   assert.doesNotMatch(home, /Sample purchase approval workspace/);
+  assert.doesNotMatch(home, /Open Studio/);
   const blueprint = home.match(/<pre><code>([\s\S]*?)<\/code><\/pre>/)[1].replace(/<[^>]*>/g, '');
   assert.deepEqual(JSON.parse(blueprint).blocks[0], { type: 'text', heading: 'Hello.', body: 'Made with Sintheto.' });
 
