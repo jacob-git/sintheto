@@ -7,7 +7,7 @@
 - Start with the first unchecked item in **Next**, unless it is blocked. Move on when its acceptance check passes. Use the stable IDs in commits and discussions.
 - Update the checkbox and the **Current focus** line in the same change that completes the item. Keep wishlist items unchecked until verified. Split a task here if it gets too large.
 - Work on `main` unless the owner asks for a branch. Follow [AGENTS.md](AGENTS.md), especially approval before any third-party runtime dependency. Run `npm test` for runtime changes.
-- **Current focus: SIN-009, flagship browser quality gate; SIN-501 is the next independent task; SIN-406 awaits a configured provider for live verification.** Keep the default runtime dependency-free.
+- **Current focus: SIN-009, flagship browser quality gate; SIN-503 is the next independent task; SIN-406 awaits a configured provider for live verification.** Keep the default runtime dependency-free.
 
 ## Product guardrails
 
@@ -86,7 +86,7 @@
 
 ## Self-hosting, safety, and release
 
-- [ ] **SIN-501 Versioned draft, publish, and rollback.** Separate automatically refreshed local previews from published versions. Pin definition and capability versions. **Done when:** an operator can publish an exact version, restore the previous one, and preserve existing records.
+- [x] **SIN-501 Versioned draft, publish, and rollback.** Separate automatically refreshed local previews from published versions. Pin definition and capability versions. **Done when:** an operator can publish an exact version, restore the previous one, and preserve existing records. Local managed releases verify matching capability pins and reject data-contract changes; see [operator guide](docs/releases.md).
 - [x] **SIN-502 Identity and server-side authorization.** Add authenticated actors and app, record, and action permissions. **Done when:** a submitter cannot approve via the UI or a direct request and a reviewer can.
   - Verified with an embedded host identity adapter and fictional Studio sessions. Production identity-provider configuration is separate.
 - [ ] **SIN-503 App and tenant isolation.** Scope data, credentials, execution, and cached definitions by tenant and app. Add quotas and execution limits. **Done when:** isolation tests pass and one tenant's defining or running an app does not expose another tenant's data.

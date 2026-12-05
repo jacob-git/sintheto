@@ -10,22 +10,34 @@ import { createStudioServer } from './studio.mjs';
 import { createDraftPreviewServer, createMemoryStorage } from './preview.mjs';
 import { exportCatalog } from './catalog.mjs';
 import { loadApps } from './definition.mjs';
+import { publishRelease, releaseDefinitions, releaseStatus, rollbackRelease } from './releases.mjs';
 import { createBuiltinRegistry } from './capabilities/builtins.mjs';
 import { mockCatalogPack } from './packs/mock-catalog.mjs';
 import { registerPallattuDeck } from './capabilities/pallattu-deck.mjs';
 import { registerPallattuChart } from './capabilities/pallattu-chart.mjs';
 import { registerPallattuTable } from './capabilities/pallattu-table.mjs';
 
-const usage = 'Usage: sintheto serve [apps-directory] [--port 3000] [--data-dir ./.sintheto] [--theme midnight | --theme-file theme.json]\n       sintheto validate [apps-directory]\n       sintheto catalog [pack flags]\n       sintheto preview <draft.json> [--base existing.json] [--port 3001]\n       sintheto studio [--port 3002]\n       sintheto showcase [--port 3000]\n       sintheto draft <goal> [--base existing.json]\n       sintheto author-request <goal> [--base existing.json]\n       sintheto author-apply <response.json> [--base existing.json]\n       Add --pallattu-table to enable the optional Pallattu table pack.\n       Add --mock-catalog to enable the local mock connector.\n       Add --pallattu-charts to enable the optional chart pack.\n       Add --pallattu-deck to enable the optional view-only dashboard pack.\n       sintheto backup <snapshot.json> [--data-dir ./.sintheto]\n       sintheto restore <snapshot.json> --data-dir <new-directory>\n       sintheto migrate <snapshot.json> --plan <plan.json> --output <new-snapshot.json>';
+const usage = 'Usage: sintheto serve [apps-directory] [--port 3000] [--data-dir ./.sintheto] [--theme midnight | --theme-file theme.json]\n       sintheto serve --release-dir <directory> [--data-dir ./.sintheto]\n       sintheto publish <draft-directory> --release-dir <directory>\n       sintheto releases --release-dir <directory>\n       sintheto rollback <release-id> --release-dir <directory>\n       sintheto validate [apps-directory]\n       sintheto catalog [pack flags]\n       sintheto preview <draft.json> [--base existing.json] [--port 3001]\n       sintheto studio [--port 3002]\n       sintheto showcase [--port 3000]\n       sintheto draft <goal> [--base existing.json]\n       sintheto author-request <goal> [--base existing.json]\n       sintheto author-apply <response.json> [--base existing.json]\n       Add --pallattu-table to enable the optional Pallattu table pack.\n       Add --mock-catalog to enable the local mock connector.\n       Add --pallattu-charts to enable the optional chart pack.\n       Add --pallattu-deck to enable the optional view-only dashboard pack.\n       sintheto backup <snapshot.json> [--data-dir ./.sintheto]\n       sintheto restore <snapshot.json> --data-dir <new-directory>\n       sintheto migrate <snapshot.json> --plan <plan.json> --output <new-snapshot.json>';
 async function run() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { base: { type: 'string' }, theme: { type: 'string' }, 'theme-file': { type: 'string' }, plan: { type: 'string' }, output: { type: 'string' }, port: { type: 'string' }, 'data-dir': { type: 'string' }, help: { type: 'boolean', short: 'h' }, 'pallattu-table': { type: 'boolean' }, 'pallattu-charts': { type: 'boolean' }, 'pallattu-deck': { type: 'boolean' }, 'mock-catalog': { type: 'boolean' } }
+    options: { base: { type: 'string' }, theme: { type: 'string' }, 'theme-file': { type: 'string' }, plan: { type: 'string' }, output: { type: 'string' }, port: { type: 'string' }, 'data-dir': { type: 'string' }, 'release-dir': { type: 'string' }, help: { type: 'boolean', short: 'h' }, 'pallattu-table': { type: 'boolean' }, 'pallattu-charts': { type: 'boolean' }, 'pallattu-deck': { type: 'boolean' }, 'mock-catalog': { type: 'boolean' } }
   });
   if (values.help) { console.log(usage); return; }
   const [command, input] = positionals;
   const authoring = ['draft', 'author-request', 'author-apply'].includes(command);
   const preview = command === 'preview';
+  const releaseCommand = ['publish', 'releases', 'rollback'].includes(command);
+  const releaseDir = values['release-dir'] === undefined ? undefined : resolve(values['release-dir']);
+  if (releaseCommand) {
+    const allowed = ['release-dir', ...(command === 'releases' ? [] : ['mock-catalog', 'pallattu-table', 'pallattu-charts', 'pallattu-deck'])];
+    if (!releaseDir || positionals.length !== (command === 'releases' ? 1 : 2) ||
+      Object.keys(values).some(key => !allowed.includes(key))) throw new Error(usage);
+    if (command === 'releases') {
+      console.log(JSON.stringify(await releaseStatus(releaseDir), null, 2));
+      return;
+    }
+  } else if (releaseDir && (command !== 'serve' || input !== undefined)) throw new Error(usage);
   if ((!authoring && !preview && values.base !== undefined) ||
     (authoring && (!input || values.port !== undefined || values['data-dir'] !== undefined))) throw new Error(usage);
   const [preset, themeFile] = [values.theme, values['theme-file']];
@@ -91,10 +103,10 @@ async function run() {
     console.log((command === 'backup' ? 'Backed up ' : 'Restored ') + count + ' storage file(s).');
     return;
   }
-  if ((!authoring && !['serve', 'validate', 'catalog'].includes(command)) || positionals.length > 2 || values.plan || values.output) throw new Error(usage);
+  if ((!authoring && !releaseCommand && !['serve', 'validate', 'catalog'].includes(command)) || positionals.length > 2 || values.plan || values.output) throw new Error(usage);
   const directory = resolve(input ?? './apps');
   if (command === 'catalog' && (input !== undefined || values.port !== undefined || values['data-dir'] !== undefined)) throw new Error(usage);
-  if (!authoring && command !== 'catalog' && !(await stat(directory).catch(() => null))?.isDirectory()) throw new Error('Apps directory not found: ' + directory);
+  if (!authoring && !releaseDir && command !== 'catalog' && !(await stat(directory).catch(() => null))?.isDirectory()) throw new Error('Apps directory not found: ' + directory);
   const registry = createBuiltinRegistry();
   if (values['mock-catalog']) registry.installPack(mockCatalogPack, ['fixtures:read']);
   const assets = new Map([
@@ -102,6 +114,13 @@ async function run() {
     ...(values['pallattu-charts'] ? registerPallattuChart(registry) : []),
     ...(values['pallattu-deck'] ? registerPallattuDeck(registry) : [])
   ]);
+  if (releaseCommand) {
+    const settings = { directory: releaseDir, registry };
+    const active = command === 'publish' ? await publishRelease({ ...settings, drafts: directory })
+      : await rollbackRelease({ ...settings, id: input });
+    console.log('Active release: ' + active);
+    return;
+  }
   if (authoring) {
     const existing = values.base === undefined ? undefined : JSON.parse(await readInput(values.base));
     if (command === 'author-request') {
@@ -130,7 +149,9 @@ async function run() {
   }
   const dataDirectory = resolve(values['data-dir'] ?? './.sintheto');
   const theme = themeFile === undefined ? preset : JSON.parse(await readFile(resolve(themeFile), 'utf8'));
-  const server = createAppServer({ directory, dataDirectory, registry, assets, theme });
+  const getDefinitions = releaseDir ? releaseDefinitions({ directory: releaseDir, registry }) : undefined;
+  if (getDefinitions) await getDefinitions();
+  const server = createAppServer({ directory, dataDirectory, registry, assets, theme, getDefinitions });
   server.once('error', error => { console.error('Sintheto:', error.message); process.exitCode = 1; });
   server.listen(parsePort('3000'), '127.0.0.1', () => {
     console.log('Sintheto is running at http://127.0.0.1:' + server.address().port);

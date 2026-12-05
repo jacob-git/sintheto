@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+
+const run = (...args) => spawnSync(process.execPath, ['src/cli.mjs', ...args], { encoding: 'utf8' });
+const cli = (...args) => {
+  const result = run(...args);
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout.trim();
+};
+const blueprint = {
+  version: 1, id: 'release-desk', title: 'Original Release Desk',
+  blocks: [
+    { type: 'text', heading: 'Original release welcome', body: 'Submit an equipment request.' },
+    { type: 'workflow', id: 'requests', heading: 'Requests', fieldLabel: 'Request', initial: 'submitted',
+      states: [{ id: 'submitted', label: 'Submitted', next: ['approved'] }, { id: 'approved', label: 'Approved' }] }
+  ]
+};
+async function workspace(t) {
+  const root = await mkdtemp(join(tmpdir(), 'sintheto-release-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const drafts = join(root, 'drafts');
+  await mkdir(drafts);
+  const directory = join(root, 'releases');
+  const data = join(root, 'records');
+  const flags = ['--release-dir', directory];
+  const path = join(drafts, 'desk.json');
+  const writeDraft = app => writeFile(path, JSON.stringify(app));
+  await writeDraft(blueprint);
+  return { drafts, directory, data, flags, path, writeDraft, publish: () => cli('publish', drafts, ...flags).split(' ').at(-1) };
+}
+
+test('managed CLI serves only published blueprints and preserves live records across rollback', async t => {
+  const w = await workspace(t);
+  const first = w.publish();
+  assert.match(first, /^[a-f0-9]{64}$/);
+  assert.equal(w.publish(), first, 'publishing identical content is idempotent');
+  const child = spawn(process.execPath, ['src/cli.mjs', 'serve', ...w.flags, '--data-dir', w.data, '--port', '0'],
+    { stdio: ['ignore', 'pipe', 'inherit'] });
+  t.after(async () => {
+    if (child.exitCode === null && child.signalCode === null) {
+      const closed = once(child, 'exit'); child.kill(); await closed;
+    }
+  });
+  const base = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Managed server did not start')), 5000);
+    let output = '';
+    child.stdout.on('data', chunk => {
+      output += chunk;
+      const found = /http:\/\/127\.0\.0\.1:\d+/.exec(output);
+      if (found) { clearTimeout(timer); resolve(found[0]); }
+    });
+    child.once('error', error => { clearTimeout(timer); reject(error); });
+    child.once('exit', code => { clearTimeout(timer); reject(new Error('Managed server exited: ' + code)); });
+  });
+  const page = async () => {
+    const response = await fetch(base + '/release-desk');
+    assert.equal(response.status, 200);
+    return response.text();
+  };
+  const submit = async text => {
+    const response = await fetch(base + '/release-desk/requests', {
+      method: 'POST', redirect: 'manual', body: new URLSearchParams({ text }), headers: { origin: base }
+    });
+    assert.equal(response.status, 303);
+  };
+  await submit('Tripod before release');
+  const draft = structuredClone(blueprint);
+  draft.title = 'Revised Release Desk';
+  draft.blocks[0].heading = 'Revised release welcome';
+  await w.writeDraft(draft);
+  assert.match(await page(), /Original release welcome/);
+  const second = w.publish();
+  assert.notEqual(first, second);
+  assert.match(await page(), /Revised release welcome/);
+  assert.match(await page(), /Tripod before release/);
+  await submit('Projector after release');
+  await rm(w.path);
+  assert.match(await page(), /Revised release welcome/);
+  assert.equal(cli('rollback', first, ...w.flags), 'Active release: ' + first);
+  const rolledBack = await page();
+  assert.match(rolledBack, /Original release welcome/);
+  assert.match(rolledBack, /Tripod before release/);
+  assert.match(rolledBack, /Projector after release/);
+  const status = JSON.parse(cli('releases', ...w.flags));
+  assert.equal(status.active, first);
+  assert.deepEqual(status.releases.map(row => row.id), [first, second]);
+  assert.ok(status.releases[0].pin.capabilities.some(row => row.type === 'workflow' && row.version));
+});
+
+test('invalid, incompatible, or mismatched releases leave the active snapshot intact', async t => {
+  const w = await workspace(t);
+  const first = w.publish();
+  const changed = structuredClone(blueprint);
+  changed.blocks[1].states[1].id = 'closed';
+  changed.blocks[1].states[0].next = ['closed'];
+  await w.writeDraft(changed);
+  assert.match(run('publish', w.drafts, ...w.flags).stderr, /compatible data contract/);
+  await w.writeDraft({ ...blueprint, blocks: [{ type: 'missing' }] });
+  assert.match(run('publish', w.drafts, ...w.flags).stderr, /Release validation failed/);
+  assert.match(run('rollback', 'f'.repeat(64), ...w.flags).stderr, /not found/);
+  assert.match(run('rollback', first, ...w.flags, '--mock-catalog').stderr, /capability pin does not match/);
+  assert.match(run('serve', ...w.flags, '--mock-catalog').stderr, /capability pin does not match/);
+  const file = join(w.directory, 'releases.json');
+  assert.equal(JSON.parse(await readFile(file, 'utf8')).active, first);
+  await writeFile(join(w.directory, '.release-lock'), '');
+  assert.match(run('rollback', first, ...w.flags).stderr, /Another release operation/);
+  const ledger = JSON.parse(await readFile(file, 'utf8'));
+  ledger.releases[0].definitions[0].title = 'Unverified edit';
+  await writeFile(file, JSON.stringify(ledger));
+  assert.match(run('serve', ...w.flags).stderr, /fingerprint check/);
+});
