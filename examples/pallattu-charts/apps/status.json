@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "id": "status-chart",
+  "title": "Request Status Chart",
+  "blocks": [
+    { "type": "workflow", "id": "requests", "heading": "Track a request", "fieldLabel": "Request",
+      "initial": "waiting", "states": [
+        { "id": "waiting", "label": "Waiting", "next": ["complete"] },
+        { "id": "complete", "label": "Complete" }
+      ]
+    },
+    { "type": "chart", "heading": "Requests by status", "data": "requests", "kind": "bar" }
+  ]
+}

@@ -35,7 +35,7 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
   const now = workflow.now ?? Date.now;
   const deliverReceipt = workflow.deliverReceipt ?? ((_receipt, persist) => persist());
   const appHeaders = assets.size ? {
-    'content-security-policy': headers['content-security-policy'] + "; script-src 'self'"
+    'content-security-policy': headers['content-security-policy'].replace("style-src 'unsafe-inline'", "style-src 'self' 'unsafe-inline'") + "; script-src 'self'"
   } : {};
   const server = createServer(async (req, res) => {
     try {
@@ -51,7 +51,8 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
       const url = new URL(req.url, 'http://' + host);
       if (url.origin !== 'http://' + host) return problem(res, 400, 'Invalid request URL.');
       if (req.method === 'GET' && assets.has(url.pathname)) {
-        return respond(res, 200, assets.get(url.pathname), { 'content-type': 'text/javascript; charset=utf-8' });
+        const type = url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript';
+        return respond(res, 200, assets.get(url.pathname), { 'content-type': type + '; charset=utf-8' });
       }
       const segments = url.pathname.split('/').filter(Boolean);
       const definitions = await loadApps(directory, registry);

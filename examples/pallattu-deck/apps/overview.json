@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "id": "operations-overview",
+  "title": "Operations Overview",
+  "blocks": [
+    { "type": "workflow", "id": "requests", "heading": "Log a request", "fieldLabel": "Request",
+      "initial": "waiting", "states": [
+        { "id": "waiting", "label": "Waiting", "next": ["complete"] },
+        { "id": "complete", "label": "Complete" }
+      ]
+    },
+    { "type": "dashboard", "id": "status-dashboard", "heading": "Work overview",
+      "datasets": [{ "id": "request-counts", "workflow": "requests" }],
+      "widgets": [
+        { "id": "chart", "type": "chart", "title": "Requests by status", "dataset": "request-counts", "kind": "bar" },
+        { "id": "table", "type": "table", "title": "Status counts", "dataset": "request-counts" }
+      ]
+    }
+  ]
+}

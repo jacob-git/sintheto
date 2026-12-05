@@ -45,6 +45,19 @@ node src/cli.mjs serve ./examples/pallattu-table/apps --pallattu-table
 
 Open `/requests-table` and submit a request. The `table` block binds the workflow's saved records, enhances a server-rendered fallback with Pallattu Table, and loads its modules locally. It is disabled unless the host sets the flag. See [the example definition](examples/pallattu-table/apps/requests.json) and [the table contract](docs/app-definition-v1.md#optional-pallattu-table).
 
+## Optional Pallattu charts and dashboards
+
+Install only the first-party package needed for the example, without changing Sintheto's default manifest:
+
+```sh
+npm install --no-save --no-audit --no-fund @pallattu/charts@0.4.0 @pallattu/deck@0.4.0
+node src/cli.mjs serve ./examples/pallattu-charts/apps --pallattu-charts
+# Stop that server to try the dashboard on the same port:
+node src/cli.mjs serve ./examples/pallattu-deck/apps --pallattu-deck
+```
+
+The [chart example](examples/pallattu-charts/apps/status.json) and [dashboard example](examples/pallattu-deck/apps/overview.json) use only per-status workflow counts. Add a record and the counts update on the next page load. Browser modules and styles are served locally. The dashboard is view-only. Both keep server-rendered data tables visible as a fallback. See the [adapter contract](docs/app-definition-v1.md#optional-pallattu-chart-and-dashboard) for allowed fields and package versions.
+
 ## Optional mock connector pack
 
 Run `node src/cli.mjs serve ./examples/mock-catalog/apps --mock-catalog` to try two catalogs built from one versioned, permissioned connector. The examples use local fixture data and no external service.
