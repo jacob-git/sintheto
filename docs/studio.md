@@ -30,6 +30,8 @@ does not include sample records or publish the app.
 See [authoring](authoring.md) for the optional model handoff outside Studio
 and [preview](preview.md) for the simulation boundaries.
 
+Run the [prompt-to-preview benchmark](studio-benchmark.md) to measure the offline Studio path and reproduce the browser timing protocol.
+
 ## Starter gallery and app layouts
 
 Choose **Start with a template** to load a validated blueprint:
