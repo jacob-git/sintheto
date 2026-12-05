@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { backupStorage, migrateStorage, restoreStorage } from './storage-snapshot.mjs';
 import { createAppServer } from './server.mjs';
+import { createLocalAudit } from './audit.mjs';
 import { acceptAuthoringResponse, authorBlueprint, createAuthoringRequest } from './authoring.mjs';
 import { createStudioServer } from './studio.mjs';
 import { createDraftPreviewServer, createMemoryStorage } from './preview.mjs';
@@ -151,7 +152,8 @@ async function run() {
   const theme = themeFile === undefined ? preset : JSON.parse(await readFile(resolve(themeFile), 'utf8'));
   const getDefinitions = releaseDir ? releaseDefinitions({ directory: releaseDir, registry }) : undefined;
   if (getDefinitions) await getDefinitions();
-  const server = createAppServer({ directory, dataDirectory, registry, assets, theme, getDefinitions });
+  const server = createAppServer({ directory, dataDirectory, registry, assets, theme, getDefinitions,
+    writeAudit: releaseDir ? createLocalAudit(dataDirectory) : undefined });
   server.once('error', error => { console.error('Sintheto:', error.message); process.exitCode = 1; });
   server.listen(parsePort('3000'), '127.0.0.1', () => {
     console.log('Sintheto is running at http://127.0.0.1:' + server.address().port);

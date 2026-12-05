@@ -11,6 +11,7 @@ import { createPresentation } from './presentation.mjs';
 import { localize } from './localization.mjs';
 import { createTheme } from './theme.mjs';
 import { esc, index, page, render } from './render.mjs';
+import { fingerprint } from './fingerprint.mjs';
 
 const headers = {
   'content-type': 'text/html; charset=utf-8',
@@ -39,7 +40,7 @@ async function form(req) {
 }
 export function createAppServer({ directory, dataDirectory, registry = createBuiltinRegistry(), assets = new Map(), workflow = {}, theme, renderers, storage = createFileStorage(dataDirectory),
   registryForApp = () => registry, getDefinitions = () => loadApps(directory, registry, { registryForApp }),
-  previewReview, studioRoutes, authenticate, requireIdentity = false, maxRequests = Infinity }) {
+  previewReview, studioRoutes, authenticate, requireIdentity = false, maxRequests = Infinity, writeAudit }) {
   const activeTheme = createTheme(theme, registry);
   const presentation = createPresentation(renderers);
   const now = workflow.now ?? Date.now;
@@ -157,6 +158,14 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
         saveRecords: rows => storage.save('workflow', appId, blockId, rows)
       });
       if (error) return problem(res, error.status, error.message);
+      if (writeAudit) {
+        try {
+          await writeAudit({
+            type: 'action.completed', at: new Date(now()).toISOString(), actor: actor?.id ?? null,
+            app: app.id, action: block.id, release: definitions.releaseId ?? null, definition: fingerprint(app)
+          });
+        } catch { console.error('Sintheto: could not write action audit event.'); }
+      }
       const search = block.type === 'entity-list' ? entityListReturnQuery(block, url.searchParams) : '';
       return redirect(res, pagePath(appId, page.id) + search, previewReview ? appHeaders : {});
     } catch (error) {

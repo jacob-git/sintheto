@@ -41,3 +41,30 @@ and 32 MiB. If a process crash leaves `.release-lock`, verify that no
 operator process is still using it before removing it. Back up the release
 directory and record storage separately. This is a local operator
 workflow, not a multi-tenant control plane or a public deployment.
+
+## Trace a local release
+
+The `releases` command shows publish and rollback events, their previous
+and new release IDs, UTC timestamps, and the operating-system account
+that ran the command. It also shows each blueprint's fingerprint, access
+policy, entity names, workflow states, and known connector references.
+A connector reference describes what the blueprint asks to use, not
+credential access. Historical releases first created before auditing was
+added have no retrospective activation events.
+
+The managed server writes completed form actions to
+`actions.audit.jsonl` inside its record directory. Each event carries
+the action and app IDs, release ID, and the exact blueprint fingerprint
+used by the request, even if a new release activates during that request.
+Embedded hosts can pass a `writeAudit` callback to `createAppServer`.
+Verified user IDs are included when a host identity resolver is
+configured. Anonymous actions have a null actor. Form bodies, cookies,
+credentials, and record contents are not logged.
+
+This is local operational history, not a compliance-grade audit trail.
+Workflow timer and background effects, authoring and approval identities,
+tamper-evident retention, and atomicity between storage and action audit
+writes are not covered. The server logs an audit write failure without
+retrying a mutation that already completed. Restrict access to both
+release and record storage, and rotate the local action log as needed.
+Release operation history is capped at 1,000 entries.

@@ -90,6 +90,16 @@ test('managed CLI serves only published blueprints and preserves live records ac
   assert.equal(status.active, first);
   assert.deepEqual(status.releases.map(row => row.id), [first, second]);
   assert.ok(status.releases[0].pin.capabilities.some(row => row.type === 'workflow' && row.version));
+  assert.deepEqual(status.operations.map(({ type, release, previous }) => [type, release, previous]), [
+    ['publish', first, null], ['publish', second, first], ['rollback', first, second]
+  ]);
+  assert.ok(status.operations.every(event => event.operator && !Number.isNaN(Date.parse(event.at))));
+  const log = await readFile(join(w.data, 'actions.audit.jsonl'), 'utf8');
+  assert.doesNotMatch(log, /Tripod|Projector|synthetic/);
+  const actions = log.trim().split('\n').map(line => JSON.parse(line));
+  assert.deepEqual(actions.map(({ type, actor, app, action, release, definition }) => [type, actor, app, action, release, definition]),
+    status.releases.map(({ id, summary }) => ['action.completed', null, 'release-desk', 'requests', id, summary[0].definition]));
+  assert.deepEqual(status.releases[0].summary[0].workflows, [{ id: 'requests', access: null, states: ['submitted', 'approved'] }]);
 });
 
 test('invalid, incompatible, or mismatched releases leave the active snapshot intact', async t => {

@@ -1,21 +1,17 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { mkdir, open, rename, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
+import { userInfo } from 'node:os';
 import { appPages, walkBlocks } from './application.mjs';
 import { exportCatalog } from './catalog.mjs';
 import { loadApps, validate } from './definition.mjs';
+import { fingerprint } from './fingerprint.mjs';
 
 const maxBytes = 32 * 1024 * 1024;
 const maxReleases = 50;
+const maxOperations = 1000;
 const digestPattern = /^[0-9a-f]{64}$/;
-const canonical = value => {
-  if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
-  if (value !== null && typeof value === 'object') {
-    return '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + canonical(value[key])).join(',') + '}';
-  }
-  return JSON.stringify(value);
-};
-const fingerprint = value => createHash('sha256').update(canonical(value)).digest('hex');
+
 
 function runtimePin(registry) {
   const catalog = exportCatalog(registry);
@@ -27,6 +23,28 @@ function runtimePin(registry) {
     catalog: fingerprint(catalog),
     capabilities: catalog.capabilities.map(({ type, provider, version }) => ({ type, provider, version }))
   };
+}
+
+function recordOperation(ledger, type, release) {
+  const entries = ledger.operations ??= [];
+  if (entries.length >= maxOperations) throw new Error('Release audit reached its 1000-operation limit.');
+  entries.push({ type, release, previous: ledger.active, operator: userInfo().username, at: new Date().toISOString() });
+}
+
+function describeRelease(definition) {
+  const summary = { app: definition.id, definition: fingerprint(definition), access: definition.access ?? null,
+    entities: (definition.entities ?? []).map(entity => entity.id), workflows: [], connectorReferences: [] };
+  const scan = blocks => {
+    for (const block of blocks) {
+      if (block.type === 'workflow') {
+        summary.workflows.push({ id: block.id, access: block.access ?? null, states: block.states.map(state => state.id) });
+      }
+      if (block.type === 'connector-table') summary.connectorReferences.push(block.connector + '.' + block.operation);
+      if (block.type === 'layout') scan(block.blocks);
+    }
+  };
+  for (const page of appPages(definition)) scan(page.blocks);
+  return summary;
 }
 
 async function openLedger(directory, allowMissing = false) {
@@ -44,6 +62,9 @@ async function openLedger(directory, allowMissing = false) {
       !digestPattern.test(ledger.active) || !ledger.releases.some(entry => entry?.id === ledger.active) ||
       new Set(ledger.releases.map(entry => entry?.id)).size !== ledger.releases.length) {
       throw new Error('Invalid release history.');
+    }
+    if (ledger.operations !== undefined && (!Array.isArray(ledger.operations) || ledger.operations.length > maxOperations)) {
+      throw new Error('Invalid release operation history.');
     }
     for (const entry of ledger.releases) {
       if (!digestPattern.test(entry?.id) || !Array.isArray(entry.definitions) ||
@@ -128,6 +149,7 @@ export async function publishRelease({ drafts, directory, registry }) {
       if (ledger.releases.length === maxReleases) throw new Error('Release history reached its 50-version limit.');
       ledger.releases.push({ id, pin, definitions });
     }
+    recordOperation(ledger, 'publish', id);
     ledger.active = id;
     return true;
   });
@@ -141,6 +163,7 @@ export async function rollbackRelease({ id, directory, registry }) {
     if (!target) throw new Error('Release ID was not found.');
     assertCompatible(checkedApps(activeRelease(ledger), pin, registry), checkedApps(target, pin, registry), registry);
     if (ledger.active === id) return false;
+    recordOperation(ledger, 'rollback', id);
     ledger.active = id;
     return true;
   });
@@ -150,11 +173,17 @@ export async function releaseStatus(directory) {
   const ledger = await openLedger(directory);
   return {
     active: ledger.active,
-    releases: ledger.releases.map(({ id, pin, definitions }) => ({ id, pin, apps: definitions.map(app => app.id) }))
+    operations: ledger.operations ?? [],
+    releases: ledger.releases.map(({ id, pin, definitions }) => ({
+      id, pin, apps: definitions.map(app => app.id), summary: definitions.map(describeRelease)
+    }))
   };
 }
 
 export function releaseDefinitions({ directory, registry }) {
   const pin = runtimePin(registry);
-  return async () => ({ apps: checkedApps(activeRelease(await openLedger(directory)), pin, registry), errors: [] });
+  return async () => {
+    const release = activeRelease(await openLedger(directory));
+    return { apps: checkedApps(release, pin, registry), errors: [], releaseId: release.id };
+  };
 }
