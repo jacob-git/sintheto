@@ -1,9 +1,91 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import { createStudioServer } from '../src/studio.mjs';
+import { createBuiltinRegistry } from '../src/capabilities/builtins.mjs';
+import { validate } from '../src/definition.mjs';
 
 const studio = '/__sintheto/studio';
+
+test('Studio changes a flagship blueprint visually, validates references, and undoes a structural edit', async t => {
+  const draftDirectory = await mkdtemp(join(tmpdir(), 'sintheto-structure-'));
+  t.after(() => rm(draftDirectory, { recursive: true, force: true }));
+  const server = createStudioServer({ draftDirectory });
+  const ready = once(server, 'listening');
+  server.listen(0, '127.0.0.1');
+  await ready;
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const structure = studio + '/structure';
+  const get = async path => {
+    const response = await fetch(origin + path);
+    assert.equal(response.status, 200);
+    return response.text();
+  };
+  const version = async path => (await get(path)).match(/name="revision" value="([^"]+)"/)[1];
+  const post = (path, fields) => fetch(origin + path, { method: 'POST', headers: { origin },
+    body: new URLSearchParams(fields), redirect: 'manual' });
+  const edit = async (section, fields, expected = 303, revision) => {
+    const path = structure + '?section=' + section;
+    const response = await post(path, [['revision', revision ?? await version(path)], ...fields]);
+    assert.equal(response.status, expected);
+    return response.text();
+  };
+  const exported = async () => validate(JSON.parse(await get(studio + '/export')), createBuiltinRegistry());
+  const choose = async template => assert.equal((await post(studio + '/template', {
+    revision: await version(studio), template
+  })).status, 303);
+
+  await choose('purchase-approvals');
+  assert.equal((await post(studio + '/save-copy', { name: 'Northline edits', revision: await version(studio) })).status, 303);
+  assert.match(await get(studio), /href="\/__sintheto\/studio\/structure">Edit structure/);
+  assert.match(await get(structure + '?section=workflow'), /Estimated cost \(USD\) is at least 5,000/);
+  const original = await exported();
+  const before = await version(structure + '?section=workflow');
+  const changeRule = [['command', 'edit-rule'], ['block', 'requests.1'], ['rule', 'created.2'], ['operator', 'gte'], ['threshold', '10000']];
+  await edit('workflow', changeRule);
+  assert.match(await get('/__sintheto/preview'), /5000[\s\S]*10000/);
+  assert.match(await edit('workflow', changeRule, 409, before), /changed in another tab/);
+  const workflow = (await exported()).pages.find(page => page.id === 'requests').blocks[1];
+  assert.equal(workflow.events.created[2].when.value, 10000);
+  const saved = JSON.parse(await readFile(join(draftDirectory, 'studio-drafts.json'), 'utf8')).drafts[0];
+  assert.equal(saved.revision, 2);
+  assert.equal(saved.definition.pages[2].blocks[1].events.created[2].when.value, 10000);
+  const purchase = title => post('/northline/spend', { text: title, team: 'Technology', supplier: 'Example', amount: '5000' });
+  const statusOf = async response => {
+    assert.equal(response.status, 303);
+    return get(response.headers.get('location').split('#')[0]);
+  };
+  assert.match(await statusOf(await purchase('Changed rule sample')), /Status: Standard review/);
+  await edit('workflow', [['command', 'undo']]);
+  assert.deepEqual(await exported(), original);
+  assert.match(await statusOf(await purchase('Original rule sample')), /Status: Escalated review/);
+
+  await edit('pages', [['command', 'add-page'], ['title', 'Purchase policy'], ['body', 'Keep a record of the department.']]);
+  await edit('pages', [['command', 'edit-link'], ['block', 'home.0'], ['link', '0'], ['destination', 'purchase-policy'], ['label', 'Read purchase policy']]);
+  assert.match(await get('/northline'), /href="\/northline\/purchase-policy">Read purchase policy/);
+  assert.match(await get('/northline/purchase-policy'), /Keep a record of the department/);
+  const invalid = await edit('workflow', [['command', 'edit-state'], ['block', 'requests.1'], ['state', 'standard-review'],
+    ['label', 'Standard review'], ['next', 'approved']], 422);
+  assert.match(invalid, /each action must name a declared transition/);
+  assert.deepEqual((await exported()).pages[2].blocks[1].states, workflow.states);
+  await edit('workflow', [['command', 'edit-action'], ['block', 'requests.1'], ['actionId', 'approve-standard'],
+    ['label', 'Approve standard spend'], ['reason', 'Add your reason']]);
+  assert.match(await get('/northline/requests'), /Approve standard spend/);
+  await edit('forms', [['command', 'add-field'], ['block', 'requests.1'], ['type', 'text'], ['label', 'Cost center']]);
+  assert.match(await get('/northline/intake'), /Cost center/);
+  await edit('data', [['command', 'edit-view'], ['block', 'register.1'], ['heading', 'Costs and approvals'], ['column', 'team'], ['column', 'cost-center']]);
+  assert.match(await get('/northline/register'), /<th scope="col">Cost center<\/th>/);
+
+  await choose('hospital-facilities');
+  await edit('data', [['command', 'add-field'], ['entity', 'equipment'], ['type', 'reference'], ['label', 'Replacement unit'], ['target', 'equipment']]);
+  const relationship = (await exported()).entities[0].fields.at(-1);
+  assert.deepEqual(relationship, { id: 'replacement-unit', label: 'Replacement unit', type: 'reference', target: 'equipment' });
+  assert.match(await get('/hospital-facilities/inventory'), /Replacement unit/);
+});
 
 test('Studio starter apps are selectable, interactive, editable, and export only the blueprint', async t => {
   const server = createStudioServer();

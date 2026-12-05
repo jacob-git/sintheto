@@ -35,6 +35,26 @@ and [preview](preview.md) for the simulation boundaries.
 
 Run the [prompt-to-preview benchmark](studio-benchmark.md) to measure the offline Studio path and reproduce the browser timing protocol.
 
+## Edit a draft’s structure
+
+Open a template or import a blueprint, then select **Edit structure**.
+
+- **Pages and navigation** adds text pages, sets the navigation order, edits
+  page titles and content, and changes overview shortcuts.
+- **Forms and fields** changes labels and adds text, number, and relationship
+  fields to existing workflows.
+- **Data and views** edits record fields and relationships and chooses the
+  columns on supported lists, registers, and workflow record details.
+- **Workflow** adds statuses, edits transitions and decision actions, and
+  changes comparisons in existing numeric rules.
+
+For example, open **Purchase approvals**, choose **Workflow**, and change the
+escalation comparison from **5,000** to **10,000**. In **Open preview**, submit
+a synthetic purchase for $5,000 and check that it enters standard review.
+**Undo last change** restores the previous definition while the same draft
+is open. Named drafts save structural changes as revisions. Use **Export
+blueprint** to download the validated JSON.
+
 ## Keep drafts locally
 
 Start the showcase with a draft directory to opt in to persistent storage:

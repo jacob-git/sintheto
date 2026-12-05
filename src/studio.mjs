@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { isDeepStrictEqual } from 'node:util';
+import { canReadApp } from './access.mjs';
 import { createStudioDraftStore, StaleStudioSaveError } from './studio-drafts.mjs';
+import { editStructure, structurePage, structurePath, structureSection } from './studio-structure.mjs';
 import { createDemoIdentity, demoActors } from './demo-identity.mjs';
 import { appPages, previewPath, studioPath as route, studioPreviewPath } from './application.mjs';
 import { loadStarter, loadStarterBlueprint, loadStarterCards } from './starter-templates.mjs';
@@ -153,6 +156,7 @@ function studioPage(starterCards, draft, revision, error, goal = '', actor = nul
     '<button class="secondary" type="submit">Import draft</button></form></details></section>' +
     '<section class="card"><p class="card-title">Current draft</p>' +
     (draft ? '<h2' + (local?.active ? ' id="studio-draft-title"' : '') + '>' + esc(draft.title) + '</h2><div class="actions">' + openPreview +
+      '<a class="button secondary" href="' + structurePath + '">Edit structure</a>' +
       '<a class="button secondary" href="' + route + '/export">Export blueprint</a></div>' + roles +
       '<form method="post" action="' + route + '/edit"' + (local?.active ?
         ' id="studio-editor" data-draft="' + esc(local.active.id) + '"' : '') + '>' + version + '<label for="title">App title</label>' +
@@ -276,13 +280,15 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory } = {}
   let modelPending = false;
   const workspace = createPreviewWorkspace();
   const savedDrafts = draftDirectory === undefined ? null : createStudioDraftStore(draftDirectory, workspace.registry);
-  const boot = savedDrafts ? randomUUID() + ':' : '';
+  const boot = randomUUID() + ':';
   const demos = server ? createDemoIdentity({ cookieName: 'sin_showcase_demo', path: route }) : createDemoIdentity();
   let revision = 0;
   let starterFixtures = [];
   let active = null;
+  let structureChange = null;
   let gallery;
-  const editorVersion = () => boot + revision;
+  const editorVersion = () => (savedDrafts ? boot : '') + revision;
+  const structureVersion = () => boot + revision;
   const localState = () => {
     if (!savedDrafts) return null;
     try { return { active, ...savedDrafts.list(active) }; }
@@ -295,8 +301,19 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory } = {}
         demos.actor(req), Boolean(model), localState(), Boolean(server), recovery), autosave: Boolean(active) };
     };
     const action = url.pathname.slice(route.length);
+    const section = structureSection(url.searchParams.get('section'));
+    const showStructure = (status, error) => {
+      const draft = workspace.current();
+      if (!draft) return screen(404, 'Create or import a draft first.');
+      const preview = canReadApp(draft, demos.actor(req)) ? (server ? studioPreviewPath : previewPath) : null;
+      return { status, body: structurePage(draft, { section, revision: structureVersion(), preview, error,
+        notice: structureChange?.description, canUndo: Boolean(structureChange?.previous) }) };
+    };
+    const showError = (status, error, recovery) => action === '/structure' ?
+      showStructure(status, error) : screen(status, error, goal, recovery);
     if (req.method === 'GET') {
       if (action === '') return screen(200);
+      if (action === '/structure') return showStructure(200);
       if (action === '/editor.js' && savedDrafts) return { status: 200, body: editorScript,
         headers: { 'content-type': 'text/javascript; charset=utf-8' } };
       if (action === '/export') {
@@ -316,12 +333,12 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory } = {}
       }
       return screen(404, 'Studio page not found.');
     }
-    if (req.headers.origin !== url.origin) return screen(403, 'Submit from the Studio page.');
+    let goal;
+    if (req.headers.origin !== url.origin) return showError(403, 'Submit from the Studio page.');
     const storageActions = ['/save', '/save-copy', '/open-draft', '/restore-revision'];
-    if (!['/draft', '/model-draft', '/edit', '/import', '/template', '/actor',
+    if (!['/draft', '/model-draft', '/edit', '/structure', '/import', '/template', '/actor',
       ...(savedDrafts ? storageActions : [])].includes(action)) return screen(404, 'Studio action not found.');
     if (action === '/model-draft' && !model) return screen(404, 'No model provider is configured.');
-    let goal;
     const autosave = action === '/edit' && req.headers['x-sintheto-autosave'] === '1';
     let recovery = [];
     try {
@@ -331,9 +348,9 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory } = {}
           ['Request field label', 'fieldLabel', 200], ['App layout', 'design', 50]]
           .filter(([, field]) => form.has(field)).map(([label, field, limit]) => [label, form.get(field).slice(0, limit)]);
       }
-      const version = editorVersion();
-      if (form.get('revision') !== version) return screen(409,
-        'This draft changed in another tab. Review the current draft before editing again.', undefined, recovery);
+      const version = action === '/structure' ? structureVersion() : editorVersion();
+      if (form.get('revision') !== version) return showError(409,
+        'This draft changed in another tab. Review the current draft before editing again.', recovery);
       const previous = workspace.current();
       if (action === '/actor') {
         if (previous?.id !== 'admin-operations') return screen(404, 'Open the Admin Operations starter to choose a fictional account.');
@@ -363,8 +380,24 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory } = {}
           if (action === '/save' && !active) return screen(409, 'Save this as a new draft first.');
           active = savedDrafts.save(previous, action === '/save' ? { active } : { name: form.get('name') });
         }
+        structureChange = null;
         revision++;
         return { status: 303, body: 'Saved draft ready.', headers: { location: route } };
+      }
+      if (action === '/structure') {
+        if (!previous) return showStructure(404, 'Create or import a draft first.');
+        const undo = form.get('command') === 'undo';
+        if (undo && !structureChange?.previous) return showStructure(409, 'There is no structural change to undo.');
+        const candidate = undo ? structureChange.previous : structuredClone(previous);
+        const description = undo ? 'Last structural change undone.' : editStructure(candidate, form);
+        if (!isDeepStrictEqual(candidate, previous)) {
+          const nextHead = active ? savedDrafts.save(candidate, { active }) : null;
+          workspace.replace(candidate, previous, starterFixtures);
+          active = nextHead;
+          structureChange = { description, previous: undo ? null : previous };
+          revision++;
+        }
+        return { status: 303, body: 'Draft ready.', headers: { location: structurePath + '?section=' + section } };
       }
       let candidate;
       let fixtures = [];
@@ -406,10 +439,11 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory } = {}
       workspace.replace(candidate, previous && candidate?.id === previous.id ? previous : undefined, fixtures);
       starterFixtures = fixtures;
       active = nextHead;
+      structureChange = null;
       revision++;
       return autosave ? screen(200) : ready;
     } catch (error) {
-      return screen(error instanceof StaleStudioSaveError ? 409 : 422, error.message, goal, recovery);
+      return showError(error instanceof StaleStudioSaveError ? 409 : 422, error.message, recovery);
     }
   }, request => workspace.currentId() === 'admin-operations' ? demos.actor(request) : null, server);
 }
