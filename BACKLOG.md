@@ -7,7 +7,7 @@
 - Start with the first unchecked item in **Next**, unless it is blocked. Move on when its acceptance check passes. Use the stable IDs in commits and discussions.
 - Update the checkbox and the **Current focus** line in the same change that completes the item. Keep wishlist items unchecked until verified. Split a task here if it gets too large.
 - Work on `main` unless the owner asks for a branch. Follow [AGENTS.md](AGENTS.md), especially approval before any third-party runtime dependency. Run `npm test` for runtime changes.
-- **Current focus: SIN-009, flagship browser quality gate; SIN-010 flagship development is the next independent task; SIN-406 awaits a configured provider for live verification.** Keep the default runtime dependency-free.
+- **Current focus: SIN-009, flagship browser quality gate; SIN-505b diagnostics and pagination are next independent runtime work; SIN-406 awaits a configured provider for live verification.** Keep the default runtime dependency-free.
 
 ## Product guardrails
 
@@ -52,8 +52,8 @@
 ## Flagship examples
 
 - [x] **SIN-008 Northline Spend Desk.** Feature a complete JSON-only procurement demo with synthetic data, a live overview, a meaningful approval path, a responsive register, and a guided walkthrough.
-- [ ] **SIN-009 Flagship browser quality gate.** Walk through Northline on desktop and phone and with keyboard only. Review visual hierarchy, density, empty and error states, focus, and responsive navigation. Capture real screenshots and fix issues before calling it launch-ready.
-- [ ] **SIN-010 Second flagship example.** Show a different class of app, such as asset readiness or service operations using typed relationships and search. Match the first flagship’s quality without per-app source code.
+- [ ] **SIN-009 Flagship browser quality gate.** Walk through Northline and Hospital Facilities on desktop and phone and with keyboard only. Review visual hierarchy, density, empty and error states, focus, and responsive navigation. Capture real screenshots and fix issues before calling it launch-ready.
+- [x] **SIN-010 Second flagship workflow and showcase entry.** Show a different class of app, such as asset readiness or service operations using typed relationships and search. Hospital Facilities Desk shares its JSON with Studio and ships with a verified equipment readiness journey. Both flagships still need SIN-009 browser acceptance.
 - [x] **SIN-011 Studio starter gallery and reusable layouts.** Provide purchase approvals, service desk, asset register, and resource hub as validated app blueprints with isolated sample data. Let users switch between standard, operations, and editorial layouts without changing the blueprint’s behavior.
 - [x] **SIN-012 Church Ministry Hub starter.** Schedule services, fill roster slots, prevent duplicate assignments per service, and preview the same assignment from a separate read-only phone view. Use synthetic records only.
 - [x] **SIN-013 Hospital facilities starter.** Track equipment availability and repairs using synthetic operational data only; no patient records or clinical workflows.

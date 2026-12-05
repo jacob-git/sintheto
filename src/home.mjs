@@ -28,10 +28,25 @@ const code = [
   '<span class="syn-punctuation">}</span>'
 ].join('\n');
 
+const spotlights = [
+  { id: 'northline', kind: 'spend', category: 'Procurement', cta: 'Open Northline',
+    summary: 'Route a purchase by amount, make a decision, and watch approved spend update.',
+    steps: ['Intake', 'Review', 'Register'] },
+  { id: 'hospital-facilities', kind: 'facilities', category: 'Equipment operations', cta: 'Open Facilities Desk',
+    summary: 'Report a fault and see the equipment board update from the same work order, without syncing a second status field.',
+    steps: ['Find asset', 'Report fault', 'Record return'] }
+];
+
 export function homeContent({ apps, errors }, escape) {
   const count = apps.size;
-  const featured = apps.get('northline');
-  const cards = [...apps.values()].filter(app => !featured || app.id !== featured.id).map(app => {
+  const featured = spotlights.filter(({ id }) => apps.has(id));
+  const featureCards = featured.map(({ id, kind, category, cta, summary, steps }) =>
+    '<article class="featured-app featured-' + kind + '"><div class="featured-copy"><p class="eyebrow">FLAGSHIP · ' +
+    category + '</p><h3>' + escape(apps.get(id).title) + '</h3><p>' + summary + '</p></div>' +
+    '<ol class="featured-proof" aria-label="Workflow steps">' + steps.map((step, i) =>
+      '<li><span aria-hidden="true">0' + (i + 1) + '</span>' + step + '</li>').join('') +
+    '</ol><a href="/' + id + '">' + cta + ' ' + arrow + '</a></article>').join('');
+  const cards = [...apps.values()].filter(app => !featured.some(({ id }) => id === app.id)).map(app => {
     const { label, kind } = categorize(app);
     return '<li><a class="app-card" href="/' + escape(app.id) + '"><span class="card-top"><span class="card-icon card-' + kind + '">' +
       iconsvg(kind) + '</span><span class="card-type">' + label + '</span></span><span class="card-title">' +
@@ -55,7 +70,7 @@ export function homeContent({ apps, errors }, escape) {
           <p class="eyebrow"><span></span> THE DECLARATIVE APP RUNTIME</p>
           <h1 id="home-title">The blueprint<br>is the <em>app.</em></h1>
           <p class="hero-summary">Describe an app in JSON. Compose pages, data, and workflows from reusable capabilities. Run it as-is, without a codebase for every app.</p>
-          <div class="hero-actions"><a class="primary-action" href="${featured ? '/northline' : '#apps'}">${featured ? 'Open the flagship demo' : 'Explore your apps'} ${arrow}</a><a class="secondary-action" href="#how-it-works">See how it works</a></div>
+          <div class="hero-actions"><a class="primary-action" href="${featured.length === 1 ? '/' + featured[0].id : '#apps'}">${featured.length > 1 ? 'Explore flagship demos' : featured.length ? 'Open the flagship demo' : 'Explore your apps'} ${arrow}</a><a class="secondary-action" href="#how-it-works">See how it works</a></div>
         </div>
         <figure class="blueprint">
           <figcaption><span class="code-file"><span>{ }</span> welcome.json</span><span>APP DEFINITION</span></figcaption>
@@ -66,10 +81,7 @@ export function homeContent({ apps, errors }, escape) {
       <section id="apps" class="home-section" aria-labelledby="apps-title">
         <div class="section-heading"><div><p class="eyebrow section-kicker">01 / WORKSPACE</p><h2 id="apps-title">Your apps</h2><p>Open an app served by this Sintheto instance.</p></div><span class="count-pill">${count} ${count === 1 ? 'app' : 'apps'}</span></div>
         ${warnings}
-        ${featured ? '<article class="featured-app"><div><p class="eyebrow">FLAGSHIP DEMO · PROCUREMENT</p><h3>' +
-          escape(featured.title) + '</h3><p>Follow a purchase from intake to approval. The live overview, request queue, and purchase register all run from one JSON definition.</p>' +
-          '<a href="/northline">Open Northline ' + arrow + '</a></div><div class="featured-proof"><span>01 · Intake</span>' +
-          '<span>02 · Review</span><span>03 · Register</span></div></article>' +
+        ${featureCards ? '<div class="featured-grid">' + featureCards + '</div>' +
           (cards ? '<details class="reference-apps"><summary>Browse the smaller reference apps</summary><ul class="app-grid">' +
             cards + '</ul></details>' : '') : cards ? '<ul class="app-grid">' + cards + '</ul>' :
           '<div class="home-empty"><span class="card-icon card-content">' + iconsvg('content') + '</span><div><h3>No apps yet</h3><p>Add a <code>.json</code> definition to your apps directory and refresh. No restart needed.</p></div></div>'}
@@ -131,13 +143,18 @@ export const homeCss = `
   .section-heading h2{margin:0;font-size:clamp(34px,4vw,49px);letter-spacing:-.065em}
   .section-heading p:last-child{margin:8px 0 0;color:var(--muted)}
   .count-pill{padding:5px 11px;background:#edf1e7;border:1px solid var(--line);border-radius:20px;color:#3d5949;font:650 12px/1.3 system-ui,sans-serif;white-space:nowrap}
-  .featured-app{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:1.25rem;padding:clamp(1.2rem,4vw,2.4rem);background:#142941;color:#f6f8fb;border:1px solid #34506a;border-radius:20px}
-  .featured-app .eyebrow{color:#f3c78b;margin:0 0 .5rem}.featured-app h3{font-size:clamp(1.7rem,4vw,2.7rem);letter-spacing:-.05em;margin:.25rem 0 .6rem}
-  .featured-app p{color:#d9e3ee;max-width:48ch}.featured-app a{display:inline-flex;align-items:center;gap:.45rem;padding:.55rem .85rem;border-radius:9px;background:#f3c78b;color:#16253a;font-weight:750}
-  .featured-proof{align-self:center;display:grid;gap:.45rem}.featured-proof span{display:block;border:1px solid #50657d;padding:.5rem .75rem;border-radius:8px;color:#e7edf7;font-size:.9rem}
+  .featured-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,25rem),1fr));gap:14px}
+  .featured-app{--accent:#f3c78b;--back:#142941;--edge:#50657d;display:grid;grid-template-rows:1fr auto auto;justify-items:start;gap:1rem;padding:clamp(1.2rem,3vw,2.2rem);background:var(--back);color:#f6f8fb;border:1px solid var(--edge);border-radius:20px;min-width:0}
+  .featured-facilities{--accent:#abebd1;--back:#18332f;--edge:#52756c}
+  .featured-app .eyebrow{color:var(--accent);margin:0 0 .6rem;text-transform:uppercase}
+  .featured-app h3{font-size:clamp(1.7rem,4vw,2.55rem);letter-spacing:-.05em;line-height:1.12;margin:.25rem 0 .6rem}
+  .featured-app p{color:#e0e9ee;max-width:44ch;margin:.5rem 0 0}
+  .featured-app a{display:inline-flex;align-items:center;gap:.45rem;padding:.55rem .85rem;border-radius:9px;background:var(--accent);color:#16253a;font-weight:750}
+  .featured-proof{list-style:none;display:flex;flex-wrap:wrap;gap:.4rem;padding:0;margin:0}
+  .featured-proof li{display:flex;align-items:center;gap:.45rem;border:1px solid var(--edge);padding:.35rem .55rem;border-radius:7px;color:#edf5f7;font-size:.8rem}
+  .featured-proof span{color:var(--accent);font-weight:750}
   .reference-apps{margin-top:1rem;padding:.8rem 1rem;background:#fff;border:1px solid var(--line);border-radius:12px}
   .reference-apps summary{font-weight:700;cursor:pointer}.reference-apps .app-grid{margin-top:.85rem}
-  @media(max-width:660px){.featured-app{grid-template-columns:1fr}}
   .app-grid,.how-grid{padding:0;margin:0;list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
   .app-grid li,.how-grid li{margin:0;min-width:0}
   .app-card{display:flex;flex-direction:column;gap:12px;min-height:148px;height:100%;padding:16px 18px;border:1px solid var(--line);border-radius:15px;background:#fff;transition:border-color .16s ease,background .16s ease,transform .16s ease}
@@ -186,13 +203,6 @@ export const homeCss = `
     .hero-copy .eyebrow{margin-bottom:17px;font-size:9px}
     .home h1{font-size:clamp(36px,11.1vw,55px)}
     .hero-actions{gap:12px 14px}.primary-action,.home .secondary-action{font-size:13px}
-    .featured-app{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:1.25rem;padding:clamp(1.2rem,4vw,2.4rem);background:#142941;color:#f6f8fb;border:1px solid #34506a;border-radius:20px}
-  .featured-app .eyebrow{color:#f3c78b;margin:0 0 .5rem}.featured-app h3{font-size:clamp(1.7rem,4vw,2.7rem);letter-spacing:-.05em;margin:.25rem 0 .6rem}
-  .featured-app p{color:#d9e3ee;max-width:48ch}.featured-app a{display:inline-flex;align-items:center;gap:.45rem;padding:.55rem .85rem;border-radius:9px;background:#f3c78b;color:#16253a;font-weight:750}
-  .featured-proof{align-self:center;display:grid;gap:.45rem}.featured-proof span{display:block;border:1px solid #50657d;padding:.5rem .75rem;border-radius:8px;color:#e7edf7;font-size:.9rem}
-  .reference-apps{margin-top:1rem;padding:.8rem 1rem;background:#fff;border:1px solid var(--line);border-radius:12px}
-  .reference-apps summary{font-weight:700;cursor:pointer}.reference-apps .app-grid{margin-top:.85rem}
-  @media(max-width:660px){.featured-app{grid-template-columns:1fr}}
   .app-grid,.how-grid{grid-template-columns:minmax(0,1fr)}
     .app-card{min-height:130px}
     .section-heading{align-items:start}

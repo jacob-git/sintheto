@@ -1,8 +1,10 @@
 # Hospital Facilities Desk
 
-Run `node src/cli.mjs studio`, choose **Hospital Facilities Desk**, and open
-**Preview**. The starter uses five pieces of fictional equipment and three
-synthetic work orders. It serves equipment operations only, not patient care
+Run `npm run showcase`, open the printed local address, and select
+**Hospital Facilities Desk**. The showcase seeds five pieces of fictional
+equipment and three work orders, then resets when restarted. To edit the
+same [JSON blueprint](../apps/hospital-facilities.json), choose the starter
+in Studio instead. A normal `serve` does not seed sample records. It serves equipment operations only, not patient care
 or equipment certification. Do not enter patient data.
 
 ## Try an equipment fault

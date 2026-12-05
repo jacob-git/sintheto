@@ -21,16 +21,18 @@
       "blocks": [
         {
           "type": "operations-overview", "eyebrow": "HOSPITAL OPERATIONS · EQUIPMENT",
-          "heading": "Keep unavailable equipment out of circulation.",
-          "body": "Report a fault against an asset. The equipment board reflects the open work order immediately and stays on hold until a return to service is recorded.",
+          "heading": "Know what’s ready and what’s on hold.",
+          "body": "Check readiness before the next shift. A fault report puts the asset on hold until Facilities records its return to service.",
           "source": "repairs",
           "links": [
             { "page": "equipment", "label": "Check equipment availability" },
-            { "page": "queue", "label": "Report or review a fault" }
+            { "page": "queue", "label": "Report or review a fault" },
+            { "page": "history", "label": "Open work order register" }
           ],
           "metrics": [
             { "label": "Open repair orders", "states": ["reported", "triaged", "in-repair", "release-review"] },
             { "label": "Awaiting release review", "states": ["release-review"] },
+            { "label": "In repair", "states": ["in-repair"] },
             { "label": "Returns recorded", "states": ["released"] }
           ]
         },

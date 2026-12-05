@@ -1,7 +1,8 @@
 # Northline Spend Desk
 
-Run **`npm run showcase`** and open the printed local address. Choose the
-flagship demo. The small examples are still available under the reference
+Run **`npm run showcase`** and open the printed local address. Choose
+**Northline Spend Desk**. The same showcase also runs the
+[Hospital Facilities Desk](hospital-facilities.md). The small examples are still available under the reference
 apps disclosure; they are primarily isolated teaching and test examples.
 
 Northline is a fictional procurement workspace with six sample purchases,

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 const cliPath = new URL('../src/cli.mjs', import.meta.url).pathname;
-test('Northline showcases seeded procurement, input validation, both review queues, and live reporting', async t => {
+test('one showcase serves the Northline and Facilities flagship workflows with independent fixtures', async t => {
   const root = await mkdtemp(join(tmpdir(), 'sintheto-showcase-'));
   const child = spawn(process.execPath, [cliPath, 'showcase', '--port', '0'], { cwd: root, stdio: ['ignore', 'pipe', 'inherit'] });
   t.after(async () => {
@@ -40,7 +40,9 @@ test('Northline showcases seeded procurement, input validation, both review queu
     return response.status;
   };
   const home = await get('/');
-  assert.match(home, /Open the flagship demo/);
+  assert.match(home, /Explore flagship demos/);
+  assert.match(home, /href="\/hospital-facilities">Open Facilities Desk/);
+  assert.match(home, /href="\/northline">Open Northline/);
   assert.match(home, /<details class="reference-apps"><summary>Browse the smaller reference apps/);
   const overview = await get('/northline');
   assert.match(overview, /class="app-body workspace-app"/);
@@ -65,5 +67,20 @@ test('Northline showcases seeded procurement, input validation, both review queu
   assert.equal(await post('/northline/spend/' + id, { current: 'escalated-review', next: 'approved' }), 422);
   assert.equal(await post('/northline/spend/' + id, { current: 'escalated-review', next: 'approved', approved: 'yes' }), 303);
   assert.match(await get(link), /Status: Approved/);
+  assert.match(await get('/northline'), /Approved spend<\/dt><dd>\$8,615\.00<\/dd>/);
+
+  const hospital = '/hospital-facilities';
+  const board = hospital + '/equipment?availability-board.search=LC-042';
+  assert.match(await get(hospital), /Awaiting release review<\/dt><dd>1<\/dd>/);
+  const onHold = await get(board);
+  assert.match(onHold, /Linen cart · LC-042/);
+  assert.match(onHold, /<td>On hold<\/td>/);
+  assert.match(onHold, /entity-mobile-cards/);
+  const workOrder = hospital + '/repairs/51000000-0000-4000-8000-000000000002';
+  assert.equal(await post(workOrder, { current: 'release-review', next: 'released' }), 422);
+  assert.equal(await post(workOrder, { current: 'release-review', next: 'released', approved: 'yes' }), 303);
+  assert.match(await get(board), /<td>Available<\/td>/);
+  assert.match(await get(hospital), /Awaiting release review<\/dt><dd>0<\/dd>/);
+  assert.match(await get(hospital + '/history'), /LC-042: Worn caster/);
   assert.match(await get('/northline'), /Approved spend<\/dt><dd>\$8,615\.00<\/dd>/);
 });

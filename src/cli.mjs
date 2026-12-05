@@ -8,6 +8,7 @@ import { createAppServer } from './server.mjs';
 import { createLocalAudit } from './audit.mjs';
 import { acceptAuthoringResponse, authorBlueprint, createAuthoringRequest } from './authoring.mjs';
 import { createStudioServer } from './studio.mjs';
+import { loadStarter } from './starter-templates.mjs';
 import { createDraftPreviewServer, createMemoryStorage } from './preview.mjs';
 import { exportCatalog } from './catalog.mjs';
 import { loadApps } from './definition.mjs';
@@ -58,9 +59,11 @@ async function run() {
   if (command === 'showcase') {
     if (input !== undefined || positionals.length !== 1 || Object.keys(values).some(key => key !== 'port')) throw new Error(usage);
     const directory = new URL('../apps/', import.meta.url);
-    const fixtures = JSON.parse(await readFile(new URL('../examples/northline-fixtures.json', import.meta.url), 'utf8'));
     const storage = createMemoryStorage();
-    storage.save('workflow', 'northline', 'spend', fixtures);
+    for (const key of ['purchase-approvals', 'hospital-facilities']) {
+      const { definition, fixtures } = await loadStarter(key);
+      for (const { scope, collection, rows } of fixtures) storage.save(scope, definition.id, collection, rows);
+    }
     const server = createAppServer({ directory: fileURLToPath(directory), storage });
     server.once('error', error => { console.error('Sintheto:', error.message); process.exitCode = 1; });
     server.listen(parsePort('3000'), '127.0.0.1', () => {

@@ -133,12 +133,14 @@ Run `node src/cli.mjs studio` once and open the printed local link. Create,
 edit, preview, import, and export apps in the browser without editing JSON.
 See [Studio](docs/studio.md) for the supported prompt shapes and limits.
 
-### Flagship example: Northline Spend Desk
+### Flagship examples
 
-Run `npm run showcase` for a populated procurement workspace with a live overview,
-standard and escalated review queues, and a purchase register. Everything is
-described by [one JSON blueprint](apps/northline.json). Follow the
-[showcase walkthrough](docs/showcase.md) to try a request from intake to decision.
+Run `npm run showcase` for two complete workspaces with resettable sample data.
+
+- [Northline Spend Desk](docs/showcase.md): route a purchase by amount and track the decision in the register.
+- [Hospital Facilities Desk](docs/hospital-facilities.md): report an equipment fault and watch the same work order update the availability board.
+
+Each app runs from a single JSON blueprint, shared components, and the same runtime.
 
 Studio includes working starters for purchase approvals, service desk,
 asset register, team resources, church ministry scheduling, hospital facilities, and admin operations. Change the layout independently of the

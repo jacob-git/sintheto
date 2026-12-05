@@ -15,7 +15,7 @@ const entries = [
     file: '../examples/templates/church-ministry.json', fixtures: '../examples/templates/church-ministry-fixtures.json' },
   { id: 'hospital-facilities', name: 'Hospital Facilities Desk', tag: 'Equipment operations', kind: 'workflow',
     detail: 'Keep the equipment board in sync with fault reports, repairs, and releases.',
-    file: '../examples/templates/hospital-facilities.json', fixtures: '../examples/templates/hospital-facilities-fixtures.json' },
+    file: '../apps/hospital-facilities.json', fixtures: '../examples/templates/hospital-facilities-fixtures.json' },
   { id: 'admin-operations', name: 'Admin Operations Desk', tag: 'Role-based workflow', kind: 'workflow',
     detail: 'Submit a request, switch demo roles, and verify that even a reviewer cannot approve their own request.',
     file: '../examples/templates/admin-operations.json', fixtures: '../examples/templates/admin-operations-fixtures.json' },
