@@ -20,12 +20,23 @@
     "translations": {
       "type": "object",
       "maxProperties": 12,
-      "propertyNames": { "pattern": "^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,3}$" },
+      "propertyNames": {
+        "pattern": "^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,3}$"
+      },
       "additionalProperties": {
         "type": "object",
         "maxProperties": 300,
-        "propertyNames": { "minLength": 1, "maxLength": 4000, "pattern": "\\S" },
-        "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 4000, "pattern": "\\S" }
+        "propertyNames": {
+          "minLength": 1,
+          "maxLength": 4000,
+          "pattern": "\\S"
+        },
+        "additionalProperties": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "pattern": "\\S"
+        }
       }
     },
     "blocks": {
@@ -51,6 +62,9 @@
       "items": {
         "$ref": "#/$defs/entity"
       }
+    },
+    "presentation": {
+      "const": "workspace"
     }
   },
   "required": [
@@ -155,6 +169,15 @@
         },
         "durable": {
           "$ref": "#/$defs/durableWorkflow"
+        },
+        "textFields": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/workflowTextField"
+          },
+          "uniqueItems": true
         }
       },
       "required": [
@@ -226,6 +249,9 @@
         },
         {
           "$ref": "#/$defs/browseDetailBlock"
+        },
+        {
+          "$ref": "#/$defs/operationsOverviewBlock"
         }
       ]
     },
@@ -321,6 +347,15 @@
         },
         "detailPage": {
           "$ref": "#/$defs/id"
+        },
+        "columns": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "uniqueItems": true
         }
       },
       "required": [
@@ -342,6 +377,15 @@
           "minLength": 1,
           "maxLength": 200,
           "pattern": "\\S"
+        },
+        "columns": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "uniqueItems": true
         }
       },
       "required": [
@@ -1082,6 +1126,144 @@
         "selection",
         "list",
         "detail"
+      ]
+    },
+    "workflowTextField": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "\\S"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "choices": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "\\S"
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "id",
+        "label"
+      ]
+    },
+    "operationsOverviewBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "operations-overview"
+        },
+        "eyebrow": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "\\S"
+        },
+        "heading": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "\\S"
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "pattern": "\\S"
+        },
+        "source": {
+          "$ref": "#/$defs/id"
+        },
+        "links": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "page": {
+                "$ref": "#/$defs/id"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "pattern": "\\S"
+              }
+            },
+            "required": [
+              "page",
+              "label"
+            ]
+          },
+          "uniqueItems": true
+        },
+        "metrics": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 6,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "pattern": "\\S"
+              },
+              "states": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 100,
+                "items": {
+                  "$ref": "#/$defs/id"
+                },
+                "uniqueItems": true
+              },
+              "sum": {
+                "$ref": "#/$defs/id"
+              },
+              "currency": {
+                "enum": [
+                  "USD",
+                  "EUR",
+                  "GBP"
+                ]
+              }
+            },
+            "required": [
+              "label"
+            ]
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "type",
+        "eyebrow",
+        "heading",
+        "body",
+        "source",
+        "links",
+        "metrics"
       ]
     }
   },

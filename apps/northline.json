@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "id": "northline",
+  "title": "Northline Spend Desk",
+  "presentation": "workspace",
+  "pages": [
+    {
+      "id": "home",
+      "title": "Spend overview",
+      "blocks": [
+        {
+          "type": "operations-overview",
+          "eyebrow": "PROCUREMENT OPERATIONS",
+          "heading": "Make every purchase traceable.",
+          "body": "Track requests from intake to decision. See what needs a review, which purchases crossed the escalation threshold, and how much spend is approved.",
+          "source": "spend",
+          "links": [
+            { "page": "requests", "label": "Start or review a request" },
+            { "page": "register", "label": "Browse the register" }
+          ],
+          "metrics": [
+            { "label": "Requests in register" },
+            { "label": "Awaiting a decision", "states": ["standard-review", "escalated-review"] },
+            { "label": "Escalated review", "states": ["escalated-review"] },
+            { "label": "Approved spend", "states": ["approved"], "sum": "amount", "currency": "USD" }
+          ]
+        },
+        {
+          "type": "content-page",
+          "heading": "A queue with a clear next action",
+          "body": "Submit a purchase to see it on the dashboard. Use the register for a read-only view or open the request queue to record a decision.",
+          "sections": [
+            { "heading": "01 · Intake", "body": "Capture a purchase title, department, supplier, and estimated cost." },
+            { "heading": "02 · Route", "body": "Requests of $5,000 or more enter escalated review. Both queues require a person to confirm the decision." },
+            { "heading": "03 · Trace", "body": "Follow the request in the register and see exactly which decision was recorded. This demo does not purchase anything." }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "requests",
+      "title": "Request queue",
+      "blocks": [
+        { "type": "text", "heading": "Intake and decisions", "body": "Add a purchase request, then confirm and record a decision in its review queue. Demo mode: no funds move and no real supplier is contacted." },
+        {
+          "type": "workflow",
+          "id": "spend",
+          "heading": "Purchase requests",
+          "fieldLabel": "Purchase title",
+          "initial": "intake",
+          "textFields": [
+            { "id": "team", "label": "Department", "required": true, "choices": ["Field Operations", "Facilities", "Technology", "Customer Support"] },
+            { "id": "supplier", "label": "Supplier", "required": true }
+          ],
+          "numberFields": [{ "id": "amount", "label": "Estimated cost (USD)", "required": true }],
+          "states": [
+            { "id": "intake", "label": "New request" },
+            { "id": "standard-review", "label": "Standard review", "next": ["approved", "declined"] },
+            { "id": "escalated-review", "label": "Escalated review", "next": ["approved", "declined"] },
+            { "id": "approved", "label": "Approved" },
+            { "id": "declined", "label": "Declined" }
+          ],
+          "events": {
+            "created": [
+              { "type": "require", "when": { "op": "gt", "field": "amount", "value": 0 }, "message": "Estimated cost must be greater than $0." },
+              { "type": "require", "when": { "op": "lte", "field": "amount", "value": 1000000 }, "message": "Use an estimated cost of at most $1,000,000 in this demo." },
+              { "type": "if", "when": { "op": "gte", "field": "amount", "value": 5000 }, "then": [
+                { "type": "set-state", "state": "escalated-review" }
+              ], "else": [
+                { "type": "set-state", "state": "standard-review" }
+              ] }
+            ]
+          },
+          "durable": { "approvalStates": ["standard-review", "escalated-review"] }
+        }
+      ]
+    },
+    {
+      "id": "register",
+      "title": "Purchase register",
+      "blocks": [
+        { "type": "text", "heading": "All requests, one register", "body": "Open a row for its status and purchase details. For approval or decline actions, return to the request queue." },
+        { "type": "records", "heading": "Purchase history", "source": "spend", "detailPage": "purchase", "columns": ["team", "supplier", "amount"] }
+      ]
+    },
+    {
+      "id": "purchase",
+      "title": "Purchase details",
+      "recordSource": "spend",
+      "blocks": [{ "type": "record", "heading": "Purchase summary", "columns": ["team", "supplier", "amount"] }]
+    }
+  ]
+}

@@ -60,6 +60,7 @@ test('one live CLI hosts two samples, then loads a third with no restart or code
   await rm(join(apps, 'directory.json'));
   await rm(join(apps, 'expenses.json'));
   await rm(join(apps, 'onboarding.json'));
+  await rm(join(apps, 'northline.json'));
   running = await start(apps, data);
 
   let approvedPath;

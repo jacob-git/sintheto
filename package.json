@@ -12,7 +12,8 @@
   },
   "scripts": {
     "start": "node src/cli.mjs serve ./apps",
-    "test": "node --test"
+    "test": "node --test",
+    "showcase": "node src/cli.mjs showcase"
   },
   "files": [
     "src/",

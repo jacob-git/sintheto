@@ -1,0 +1,8 @@
+[
+  { "id": "10000000-0000-4000-8000-000000000001", "text": "Vehicle safety inspection kits", "state": "approved", "values": { "team": "Field Operations", "supplier": "Example Fleet Supply", "amount": 1125 } },
+  { "id": "10000000-0000-4000-8000-000000000002", "text": "Replace two warehouse lift batteries", "state": "escalated-review", "values": { "team": "Facilities", "supplier": "Example Material Handling", "amount": 6800 } },
+  { "id": "10000000-0000-4000-8000-000000000003", "text": "Mobile dispatch headsets", "state": "approved", "values": { "team": "Customer Support", "supplier": "Example Workplace Audio", "amount": 2490 } },
+  { "id": "10000000-0000-4000-8000-000000000004", "text": "Spare barcode scanners for inbound", "state": "standard-review", "values": { "team": "Technology", "supplier": "Example Device Partners", "amount": 1840 } },
+  { "id": "10000000-0000-4000-8000-000000000005", "text": "Duplicate dock maintenance visit", "state": "declined", "values": { "team": "Facilities", "supplier": "Example Industrial Service", "amount": 640 } },
+  { "id": "10000000-0000-4000-8000-000000000006", "text": "Expand asset labeling at the Dallas hub", "state": "standard-review", "values": { "team": "Field Operations", "supplier": "Example Identification Co.", "amount": 3260 } }
+]

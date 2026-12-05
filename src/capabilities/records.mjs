@@ -1,21 +1,57 @@
 import { pagePath } from '../application.mjs';
 import { esc } from '../render.mjs';
-import { fail, id, shape, text } from '../validation.mjs';
+import { workflowFields, workflowValue } from '../workflow-fields.mjs';
+import { fail, id, list, shape, text } from '../validation.mjs';
 
+function validateColumns(block, at) {
+  if (!Object.hasOwn(block, 'columns')) return;
+  list(block.columns, at + '.columns');
+  if (block.columns.length > 8 || new Set(block.columns).size !== block.columns.length) fail(at + ': invalid record columns');
+  for (const field of block.columns) id(field, at + '.column');
+}
+function requireColumns(block, workflow, at) {
+  const fields = workflowFields(workflow);
+  if ((block.columns ?? []).some(key => !fields.some(field => field.id === key))) fail(at + ': columns must refer to workflow fields');
+}
+function selectFields(block, workflow) {
+  return (block.columns ?? []).map(key => workflowFields(workflow).find(field => field.id === key));
+}
 export const recordsCapability = {
   validate(block, at) {
-    shape(block, ['type', 'heading', 'source', 'detailPage'], at);
+    shape(block, ['type', 'heading', 'source', 'detailPage', 'columns'], at);
     text(block.heading, at + '.heading');
     id(block.source, at + '.source'); id(block.detailPage, at + '.detailPage');
+    validateColumns(block, at);
   },
   validateLinks(block, { pages, workflows, at }) {
     if (!workflows.has(block.source)) fail(at + ': source must refer to a workflow in this app');
+    requireColumns(block, workflows.get(block.source), at);
     if (pages.get(block.detailPage)?.recordSource !== block.source) {
       fail(at + ': detailPage must point to a record page with the same source');
     }
   },
-  render(block, { appId, readRecords }) {
-    const rows = readRecords(block.source).map(record =>
+  render(block, { appId, readRecords, workflowDefinition, locale }) {
+    const saved = readRecords(block.source);
+    if (block.columns && saved.length) {
+      const workflow = workflowDefinition(block.source);
+      const fields = selectFields(block, workflow);
+      const sorted = saved.slice().reverse();
+      const stateLabel = record => locale.t(workflow.states.find(state => state.id === record.state)?.label ?? record.state);
+      const href = record => esc(pagePath(appId, block.detailPage, record.id));
+      const body = sorted.map(record =>
+        '<tr><td><a href="' + href(record) + '">' + esc(record.text) + '</a></td><td>' +
+        esc(stateLabel(record)) + '</td>' +
+        fields.map(field => '<td>' + esc(workflowValue(field, record.values?.[field.id], locale)) + '</td>').join('') + '</tr>'
+      ).join('');
+      const cards = sorted.map(record => '<li><a href="' + href(record) + '">' + esc(record.text) +
+        '</a><p>' + esc(stateLabel(record)) + '</p><dl>' + fields.map(field => '<div><dt>' + esc(locale.t(field.label)) +
+          '</dt><dd>' + esc(workflowValue(field, record.values?.[field.id], locale)) + '</dd></div>').join('') + '</dl></li>').join('');
+      return '<section><h2>' + esc(block.heading) + '</h2><div class="entity-table workflow-register-table"><table><caption>' +
+        esc(block.heading) + ' · newest first</caption><thead><tr><th scope="col">Request</th><th scope="col">Status</th>' +
+        fields.map(field => '<th scope="col">' + esc(locale.t(field.label)) + '</th>').join('') +
+        '</tr></thead><tbody>' + body + '</tbody></table></div><ul class="workflow-register-cards">' + cards + '</ul></section>';
+    }
+    const rows = saved.map(record =>
       '<li><a href="' + esc(pagePath(appId, block.detailPage, record.id)) + '">' + esc(record.text) + '</a></li>'
     );
     return '<section><h2>' + esc(block.heading) + '</h2>' +
@@ -25,13 +61,23 @@ export const recordsCapability = {
 
 export const recordCapability = {
   validate(block, at) {
-    shape(block, ['type', 'heading'], at);
+    shape(block, ['type', 'heading', 'columns'], at);
     text(block.heading, at + '.heading');
+    validateColumns(block, at);
   },
-  validateLinks(block, { page, at }) {
+  validateLinks(block, { page, workflows, at }) {
     if (!page.recordSource) fail(at + ': a record block requires a record page');
+    requireColumns(block, workflows.get(page.recordSource), at);
   },
-  render(block, { record }) {
+  render(block, { record, workflowDefinition, recordSource, locale }) {
+    const workflow = workflowDefinition?.(recordSource);
+    if (block.columns && workflow) {
+      const state = workflow.states.find(entry => entry.id === record.state)?.label ?? record.state;
+      const facts = selectFields(block, workflow).map(field => '<div><dt>' + esc(locale.t(field.label)) + '</dt><dd>' +
+        esc(workflowValue(field, record.values?.[field.id], locale)) + '</dd></div>').join('');
+      return '<section><p>Status: ' + esc(locale.t(state)) + '</p><h2>' + esc(record.text) +
+        '</h2><dl class="record-facts">' + facts + '</dl></section>';
+    }
     return '<section><h2>' + esc(block.heading) + '</h2><p>' + esc(record.text) + '</p><p>Status: ' +
       esc(record.state) + '</p></section>';
   }

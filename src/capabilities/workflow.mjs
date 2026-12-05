@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { esc } from '../render.mjs';
 import { fail, id, list, shape, text } from '../validation.mjs';
+import { readWorkflowTextFields, validateWorkflowTextFields, workflowFields, workflowValue } from '../workflow-fields.mjs';
 import { readWorkflowNumbers, runWorkflowEvent, validateWorkflowRules } from '../workflow-rules.mjs';
 
 import { enterDurableState, isApprovalState, tickDurableRecord, validateDurable } from '../workflow-durable.mjs';
@@ -24,7 +25,7 @@ function describeRun(block, record, { t, date }) {
 
 export const workflowCapability = {
   validate(block, at) {
-    shape(block, ['type', 'id', 'heading', 'fieldLabel', 'initial', 'states', 'numberFields', 'events', 'durable'], at);
+    shape(block, ['type', 'id', 'heading', 'fieldLabel', 'initial', 'states', 'numberFields', 'textFields', 'events', 'durable'], at);
     text(block.heading, at + '.heading');
     text(block.fieldLabel, at + '.fieldLabel'); list(block.states, at + '.states');
     const states = new Set();
@@ -41,15 +42,24 @@ export const workflowCapability = {
       for (const next of state.next ?? []) if (!states.has(next)) fail(at + ': unknown target state');
     }
     validateWorkflowRules(block, at, states);
+    validateWorkflowTextFields(block, at);
     validateDurable(block, at);
   },
   render(block, { appId, readRecords, locale }) {
-    const { t, number } = locale;
+    const { t } = locale;
     const route = '/' + appId + '/' + block.id;
     const numericInputs = (block.numberFields ?? []).map(field =>
       '<label>' + esc(t(field.label)) + ' <input name="' + field.id + '" type="number" step="any"' +
       (field.required ? ' required' : '') + '></label>'
     ).join('');
+    const textInputs = (block.textFields ?? []).map(field => {
+      const required = field.required ? ' required' : '';
+      const name = ' name="' + esc(field.id) + '"';
+      const input = field.choices ? '<select' + name + required + '><option value="">' + esc(t('Select an option')) +
+        '</option>' + field.choices.map(value => '<option value="' + esc(value) + '">' + esc(t(value)) + '</option>').join('') + '</select>' :
+        '<input' + name + required + ' maxlength="100">';
+      return '<label>' + esc(t(field.label)) + ' ' + input + '</label>';
+    }).join('');
     const rows = readRecords(block.id).map(record => {
       const current = block.states.find(state => state.id === record.state);
       const timed = record.run?.timer?.status === 'waiting' ? record.run.timer.next : null;
@@ -57,18 +67,18 @@ export const workflowCapability = {
         const label = block.states.find(state => state.id === next).label;
         return '<button name="next" value="' + esc(next) + '">' + esc(t(label)) + '</button>';
       }).join('');
-      const values = (block.numberFields ?? []).filter(field => record.values?.[field.id] !== undefined)
-        .map(field => '<span> · ' + esc(t(field.label)) + ': ' + esc(number(record.values[field.id])) + '</span>').join('');
+      const values = workflowFields(block).filter(field => record.values?.[field.id] !== undefined)
+        .map(field => '<span> · ' + esc(t(field.label)) + ': ' + esc(workflowValue(field, record.values[field.id], locale)) + '</span>').join('');
       return '<li><strong>' + esc(record.text) + '</strong> <span>· ' + esc(current ? t(current.label) : record.state) + '</span>' + values + describeRun(block, record, locale) +
         (actions ? '<form method="post" action="' + route + '/' + esc(record.id) + '"><input type="hidden" name="current" value="' +
           esc(record.state) + '">' + (isApprovalState(block, record.state)
             ? '<label><input type="checkbox" name="approved" value="yes" required> ' + esc(t('Confirm approval decision')) + '</label>' : '') +
           actions + '</form>' : '') + '</li>';
     }).join('');
-    return '<section><h2>' + esc(t(block.heading)) + '</h2><form method="post" action="' + route + '">' +
-      '<label for="field-' + block.id + '">' + esc(t(block.fieldLabel)) + '</label> <input id="field-' + block.id +
-      '" name="text" required maxlength="200">' + numericInputs + ' <button type="submit">' + esc(t('Submit')) + '</button></form>' +
-      (rows ? '<ul>' + rows + '</ul>' : '<p>' + esc(t('No records yet.')) + '</p>') + '</section>';
+    return '<section><h2>' + esc(t(block.heading)) + '</h2><form class="workflow-entry" method="post" action="' + route + '">' +
+      '<div class="workflow-primary"><label for="field-' + block.id + '">' + esc(t(block.fieldLabel)) + '</label> <input id="field-' + block.id +
+      '" name="text" required maxlength="200"></div>' + textInputs + numericInputs + ' <button type="submit">' + esc(t('Submit')) + '</button></form>' +
+      (rows ? '<ul class="workflow-rows">' + rows + '</ul>' : '<p>' + esc(t('No records yet.')) + '</p>') + '</section>';
   },
   action(block, { segments, data, readRecords, saveRecords, now = Date.now }) {
     // From read through save there is no await: one server process serializes these mutations.
@@ -82,7 +92,10 @@ export const workflowCapability = {
       const numeric = readWorkflowNumbers(block, data);
       if (numeric.error) return { status: 422, message: numeric.error };
       const newRow = { id: randomUUID(), text: value, state: block.initial };
-      if (Object.keys(numeric.values).length) newRow.values = numeric.values;
+      const strings = readWorkflowTextFields(block, data);
+      if (strings.error) return { status: 422, message: strings.error };
+      const values = { ...strings.values, ...numeric.values };
+      if (Object.keys(values).length) newRow.values = values;
       const result = runWorkflowEvent(block, 'created', newRow);
       if (result.error) return result.error;
       const entered = enterDurableState(block, result.record, undefined, now());

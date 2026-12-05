@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 import { resolve } from 'node:path';
 import { readFile, stat } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { backupStorage, migrateStorage, restoreStorage } from './storage-snapshot.mjs';
 import { createAppServer } from './server.mjs';
 import { acceptAuthoringResponse, authorBlueprint, createAuthoringRequest } from './authoring.mjs';
 import { createStudioServer } from './studio.mjs';
-import { createDraftPreviewServer } from './preview.mjs';
+import { createDraftPreviewServer, createMemoryStorage } from './preview.mjs';
 import { exportCatalog } from './catalog.mjs';
 import { loadApps } from './definition.mjs';
 import { createBuiltinRegistry } from './capabilities/builtins.mjs';
@@ -15,7 +16,7 @@ import { registerPallattuDeck } from './capabilities/pallattu-deck.mjs';
 import { registerPallattuChart } from './capabilities/pallattu-chart.mjs';
 import { registerPallattuTable } from './capabilities/pallattu-table.mjs';
 
-const usage = 'Usage: sintheto serve [apps-directory] [--port 3000] [--data-dir ./.sintheto] [--theme midnight | --theme-file theme.json]\n       sintheto validate [apps-directory]\n       sintheto catalog [pack flags]\n       sintheto preview <draft.json> [--base existing.json] [--port 3001]\n       sintheto studio [--port 3002]\n       sintheto draft <goal> [--base existing.json]\n       sintheto author-request <goal> [--base existing.json]\n       sintheto author-apply <response.json> [--base existing.json]\n       Add --pallattu-table to enable the optional Pallattu table pack.\n       Add --mock-catalog to enable the local mock connector.\n       Add --pallattu-charts to enable the optional chart pack.\n       Add --pallattu-deck to enable the optional view-only dashboard pack.\n       sintheto backup <snapshot.json> [--data-dir ./.sintheto]\n       sintheto restore <snapshot.json> --data-dir <new-directory>\n       sintheto migrate <snapshot.json> --plan <plan.json> --output <new-snapshot.json>';
+const usage = 'Usage: sintheto serve [apps-directory] [--port 3000] [--data-dir ./.sintheto] [--theme midnight | --theme-file theme.json]\n       sintheto validate [apps-directory]\n       sintheto catalog [pack flags]\n       sintheto preview <draft.json> [--base existing.json] [--port 3001]\n       sintheto studio [--port 3002]\n       sintheto showcase [--port 3000]\n       sintheto draft <goal> [--base existing.json]\n       sintheto author-request <goal> [--base existing.json]\n       sintheto author-apply <response.json> [--base existing.json]\n       Add --pallattu-table to enable the optional Pallattu table pack.\n       Add --mock-catalog to enable the local mock connector.\n       Add --pallattu-charts to enable the optional chart pack.\n       Add --pallattu-deck to enable the optional view-only dashboard pack.\n       sintheto backup <snapshot.json> [--data-dir ./.sintheto]\n       sintheto restore <snapshot.json> --data-dir <new-directory>\n       sintheto migrate <snapshot.json> --plan <plan.json> --output <new-snapshot.json>';
 async function run() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
@@ -41,6 +42,19 @@ async function run() {
     if (!info.isFile() || info.size > 132 * 1024) throw new Error('Input must be a JSON file no larger than 132 KiB.');
     return readFile(path, 'utf8');
   };
+  if (command === 'showcase') {
+    if (input !== undefined || positionals.length !== 1 || Object.keys(values).some(key => key !== 'port')) throw new Error(usage);
+    const directory = new URL('../apps/', import.meta.url);
+    const fixtures = JSON.parse(await readFile(new URL('../examples/northline-fixtures.json', import.meta.url), 'utf8'));
+    const storage = createMemoryStorage();
+    storage.save('workflow', 'northline', 'spend', fixtures);
+    const server = createAppServer({ directory: fileURLToPath(directory), storage });
+    server.once('error', error => { console.error('Sintheto:', error.message); process.exitCode = 1; });
+    server.listen(parsePort('3000'), '127.0.0.1', () => {
+      console.log('Sintheto showcase: http://127.0.0.1:' + server.address().port + '/');
+    });
+    return;
+  }
   if (command === 'studio') {
     if (input !== undefined || positionals.length !== 1 || Object.keys(values).some(key => key !== 'port')) throw new Error(usage);
     const server = createStudioServer();

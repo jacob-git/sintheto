@@ -30,7 +30,8 @@ const code = [
 
 export function homeContent({ apps, errors }, escape) {
   const count = apps.size;
-  const cards = [...apps.values()].map(app => {
+  const featured = apps.get('northline');
+  const cards = [...apps.values()].filter(app => !featured || app.id !== featured.id).map(app => {
     const { label, kind } = categorize(app);
     return '<li><a class="app-card" href="/' + escape(app.id) + '"><span class="card-top"><span class="card-icon card-' + kind + '">' +
       iconsvg(kind) + '</span><span class="card-type">' + label + '</span></span><span class="card-title">' +
@@ -54,7 +55,7 @@ export function homeContent({ apps, errors }, escape) {
           <p class="eyebrow"><span></span> THE DECLARATIVE APP RUNTIME</p>
           <h1 id="home-title">The blueprint<br>is the <em>app.</em></h1>
           <p class="hero-summary">Describe an app in JSON. Compose pages, data, and workflows from reusable capabilities. Run it as-is, without a codebase for every app.</p>
-          <div class="hero-actions"><a class="primary-action" href="#apps">Explore your apps ${arrow}</a><a class="secondary-action" href="#how-it-works">See how it works</a></div>
+          <div class="hero-actions"><a class="primary-action" href="${featured ? '/northline' : '#apps'}">${featured ? 'Open the flagship demo' : 'Explore your apps'} ${arrow}</a><a class="secondary-action" href="#how-it-works">See how it works</a></div>
         </div>
         <figure class="blueprint">
           <figcaption><span class="code-file"><span>{ }</span> welcome.json</span><span>APP DEFINITION</span></figcaption>
@@ -65,7 +66,12 @@ export function homeContent({ apps, errors }, escape) {
       <section id="apps" class="home-section" aria-labelledby="apps-title">
         <div class="section-heading"><div><p class="eyebrow section-kicker">01 / WORKSPACE</p><h2 id="apps-title">Your apps</h2><p>Open an app served by this Sintheto instance.</p></div><span class="count-pill">${count} ${count === 1 ? 'app' : 'apps'}</span></div>
         ${warnings}
-        ${cards ? '<ul class="app-grid">' + cards + '</ul>' :
+        ${featured ? '<article class="featured-app"><div><p class="eyebrow">FLAGSHIP DEMO · PROCUREMENT</p><h3>' +
+          escape(featured.title) + '</h3><p>Follow a purchase from intake to approval. The live overview, request queue, and purchase register all run from one JSON definition.</p>' +
+          '<a href="/northline">Open Northline ' + arrow + '</a></div><div class="featured-proof"><span>01 · Intake</span>' +
+          '<span>02 · Review</span><span>03 · Register</span></div></article>' +
+          (cards ? '<details class="reference-apps"><summary>Browse the smaller reference apps</summary><ul class="app-grid">' +
+            cards + '</ul></details>' : '') : cards ? '<ul class="app-grid">' + cards + '</ul>' :
           '<div class="home-empty"><span class="card-icon card-content">' + iconsvg('content') + '</span><div><h3>No apps yet</h3><p>Add a <code>.json</code> definition to your apps directory and refresh. No restart needed.</p></div></div>'}
       </section>
       <section id="how-it-works" class="home-section home-how" aria-labelledby="how-title">
@@ -125,6 +131,13 @@ export const homeCss = `
   .section-heading h2{margin:0;font-size:clamp(34px,4vw,49px);letter-spacing:-.065em}
   .section-heading p:last-child{margin:8px 0 0;color:var(--muted)}
   .count-pill{padding:5px 11px;background:#edf1e7;border:1px solid var(--line);border-radius:20px;color:#3d5949;font:650 12px/1.3 system-ui,sans-serif;white-space:nowrap}
+  .featured-app{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:1.25rem;padding:clamp(1.2rem,4vw,2.4rem);background:#142941;color:#f6f8fb;border:1px solid #34506a;border-radius:20px}
+  .featured-app .eyebrow{color:#f3c78b;margin:0 0 .5rem}.featured-app h3{font-size:clamp(1.7rem,4vw,2.7rem);letter-spacing:-.05em;margin:.25rem 0 .6rem}
+  .featured-app p{color:#d9e3ee;max-width:48ch}.featured-app a{display:inline-flex;align-items:center;gap:.45rem;padding:.55rem .85rem;border-radius:9px;background:#f3c78b;color:#16253a;font-weight:750}
+  .featured-proof{align-self:center;display:grid;gap:.45rem}.featured-proof span{display:block;border:1px solid #50657d;padding:.5rem .75rem;border-radius:8px;color:#e7edf7;font-size:.9rem}
+  .reference-apps{margin-top:1rem;padding:.8rem 1rem;background:#fff;border:1px solid var(--line);border-radius:12px}
+  .reference-apps summary{font-weight:700;cursor:pointer}.reference-apps .app-grid{margin-top:.85rem}
+  @media(max-width:660px){.featured-app{grid-template-columns:1fr}}
   .app-grid,.how-grid{padding:0;margin:0;list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
   .app-grid li,.how-grid li{margin:0;min-width:0}
   .app-card{display:flex;flex-direction:column;gap:12px;min-height:148px;height:100%;padding:16px 18px;border:1px solid var(--line);border-radius:15px;background:#fff;transition:border-color .16s ease,background .16s ease,transform .16s ease}
@@ -173,7 +186,14 @@ export const homeCss = `
     .hero-copy .eyebrow{margin-bottom:17px;font-size:9px}
     .home h1{font-size:clamp(36px,11.1vw,55px)}
     .hero-actions{gap:12px 14px}.primary-action,.home .secondary-action{font-size:13px}
-    .app-grid,.how-grid{grid-template-columns:minmax(0,1fr)}
+    .featured-app{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:1.25rem;padding:clamp(1.2rem,4vw,2.4rem);background:#142941;color:#f6f8fb;border:1px solid #34506a;border-radius:20px}
+  .featured-app .eyebrow{color:#f3c78b;margin:0 0 .5rem}.featured-app h3{font-size:clamp(1.7rem,4vw,2.7rem);letter-spacing:-.05em;margin:.25rem 0 .6rem}
+  .featured-app p{color:#d9e3ee;max-width:48ch}.featured-app a{display:inline-flex;align-items:center;gap:.45rem;padding:.55rem .85rem;border-radius:9px;background:#f3c78b;color:#16253a;font-weight:750}
+  .featured-proof{align-self:center;display:grid;gap:.45rem}.featured-proof span{display:block;border:1px solid #50657d;padding:.5rem .75rem;border-radius:8px;color:#e7edf7;font-size:.9rem}
+  .reference-apps{margin-top:1rem;padding:.8rem 1rem;background:#fff;border:1px solid var(--line);border-radius:12px}
+  .reference-apps summary{font-weight:700;cursor:pointer}.reference-apps .app-grid{margin-top:.85rem}
+  @media(max-width:660px){.featured-app{grid-template-columns:1fr}}
+  .app-grid,.how-grid{grid-template-columns:minmax(0,1fr)}
     .app-card{min-height:130px}
     .section-heading{align-items:start}
     .how-grid li+li{border-top:1px solid var(--line);border-left:0}

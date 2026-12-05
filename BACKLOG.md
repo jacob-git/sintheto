@@ -7,7 +7,7 @@
 - Start with the first unchecked item in **Next**, unless it is blocked. Move on when its acceptance check passes. Use the stable IDs in commits and discussions.
 - Update the checkbox and the **Current focus** line in the same change that completes the item. Keep wishlist items unchecked until verified. Split a task here if it gets too large.
 - Work on `main` unless the owner asks for a branch. Follow [AGENTS.md](AGENTS.md), especially approval before any third-party runtime dependency. Run `npm test` for runtime changes.
-- **Current focus: SIN-405, benchmark intent-to-preview time.** Keep the default runtime dependency-free.
+- **Current focus: SIN-009, flagship browser quality gate; SIN-405 is the next independent Studio task.** Keep the default runtime dependency-free.
 
 ## Product guardrails
 
@@ -48,6 +48,12 @@
 - [x] **SIN-207 Storage providers and migrations.** Define the boundary between app logic and storage. Evaluate a production-capable store only when needed. **Done when:** backups and restore are tested and a definition upgrade can preserve records and in-flight workflows.
 - [x] **SIN-208 Add the optional Pallattu chart adapter.** Reuse the table pack's host-defined, locally served module pattern and bind vetted data to `@pallattu/charts`. **Done when:** a definition can add a chart to a page without affecting the default install.
 - [x] **SIN-209 Add the optional Pallattu Deck adapter.** Embed a full `@pallattu/deck` dashboard in view mode where needed. **Done when:** approved datasets and a dashboard definition work as one block with version-pinned first-party libraries and no app code.
+
+## Flagship examples
+
+- [x] **SIN-008 Northline Spend Desk.** Feature a complete JSON-only procurement demo with synthetic data, a live overview, a meaningful approval path, a responsive register, and a guided walkthrough.
+- [ ] **SIN-009 Flagship browser quality gate.** Walk through Northline on desktop and phone and with keyboard only. Review visual hierarchy, density, empty and error states, focus, and responsive navigation. Capture real screenshots and fix issues before calling it launch-ready.
+- [ ] **SIN-010 Second flagship example.** Show a different class of app, such as asset readiness or service operations using typed relationships and search. Match the first flagship’s quality without per-app source code.
 
 ## Adaptive UI and design systems
 

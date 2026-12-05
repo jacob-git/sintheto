@@ -43,7 +43,7 @@ export function compareBlueprints(previous, draft) {
   return { entries, truncated };
 }
 
-function memoryStorage() {
+export function createMemoryStorage() {
   const collections = new Map();
   const receipts = new Set();
   const key = (scope, app, collection) => JSON.stringify([scope, app, collection]);
@@ -102,7 +102,7 @@ function review(app, diff, mode, studio) {
 export function createPreviewWorkspace() {
   // Never share the live registry, assets, storage or effect hooks.
   const registry = createBuiltinRegistry();
-  const storage = memoryStorage();
+  const storage = createMemoryStorage();
   let definitions = { apps: new Map(), errors: [] };
   let current;
   let diff;

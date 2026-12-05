@@ -132,3 +132,10 @@ comparison, and a simulated workflow separate from live records.
 Run `node src/cli.mjs studio` once and open the printed local link. Create,
 edit, preview, import, and export apps in the browser without editing JSON.
 See [Studio](docs/studio.md) for the supported prompt shapes and limits.
+
+### Flagship example: Northline Spend Desk
+
+Run `npm run showcase` for a populated procurement workspace with a live overview,
+standard and escalated review queues, and a purchase register. Everything is
+described by [one JSON blueprint](apps/northline.json). Follow the
+[showcase walkthrough](docs/showcase.md) to try a request from intake to decision.

@@ -1,0 +1,40 @@
+# Northline Spend Desk
+
+Run **`npm run showcase`** and open the printed local address. Choose the
+flagship demo. The small examples are still available under the reference
+apps disclosure; they are primarily isolated teaching and test examples.
+
+Northline is a fictional procurement workspace with six sample purchases,
+four live indicators, a request queue, a purchase register, and individual
+records. The sample data and all changes are in memory. Restart to reset.
+The demo records decisions; it has no authentication, does not send a
+message, and cannot make a purchase.
+
+## Walk through a meaningful task
+
+1. Start at **Spend overview**. Note the approved spend and escalated count.
+2. In **Request queue**, submit a synthetic purchase for $4,999 using a valid
+   department and fictional supplier. It enters standard review.
+3. Submit another for $5,000. It enters escalated review. Check the confirmation
+   and approve it; the runtime independently requires that confirmation.
+4. Open **Purchase register** and select that row. Verify the status, supplier,
+   department, and amount. The overview's approved total should increase by $5,000.
+5. At a phone width the shared workspace rail becomes top navigation and the
+   purchase register switches from a table to record cards.
+
+The app is described by [one JSON blueprint](../apps/northline.json). It uses
+a shared workspace shell, overview metrics, typed workflow fields, validation
+rules, and reusable register and detail blocks. There is no Northline-specific
+renderer or client application. The separate synthetic fixture file is used
+only by `showcase`; regular `serve` does not auto-seed applications.
+
+## Definition options used here
+
+- `presentation: "workspace"` is an opt-in app shell for multi-page tools.
+- `operations-overview` points to a workflow in the app. Links reference normal
+  pages. Metrics count records or sum a declared numeric field, optionally
+  filtered to specific states and formatted as USD, EUR, or GBP.
+- Workflow `textFields` accept either bounded text or an explicit set of
+  choices. The server validates values even if the browser's form is bypassed.
+- `records` and `record` can declare `columns` referencing text or numeric
+  workflow fields. Existing apps without columns keep their minimal display.
