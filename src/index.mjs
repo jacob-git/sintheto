@@ -1,0 +1,9 @@
+// Public embedding entry point. Blueprints use JSON; only the host imports this API.
+export { createAppServer } from './server.mjs';
+export { createBuiltinRegistry } from './capabilities/builtins.mjs';
+export { createCapabilityRegistry } from './registry.mjs';
+export { loadApps, validate as validateBlueprint } from './definition.mjs';
+export { createFileStorage } from './storage.mjs';
+export { releaseDefinitions } from './releases.mjs';
+export { createStudioServer } from './studio.mjs';
+export { createTenantServer } from './tenant.mjs';

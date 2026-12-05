@@ -31,7 +31,7 @@ To try the CLI directly: `node src/cli.mjs serve ./apps --port 3000`. Use `--dat
 
 Run `node src/cli.mjs validate ./apps` to check definitions without starting the server. The command exits nonzero if a definition is invalid or the directory contains no JSON apps.
 
-For a local package trial, run `npm pack` from the repository and install the resulting tarball in a separate directory with `npm install --no-audit --no-fund /absolute/path/to/pallattu-sintheto-0.0.1.tgz`. From that directory run `npx --no-install sintheto serve ./node_modules/@pallattu/sintheto/apps`. This uses a local tarball and does not publish anything. The package is marked private.
+For local installation, embedding in an existing Node host, or serving multiple apps from one managed release, follow the [self-hosting guide](docs/self-hosting.md). The package is marked private and the guide does not publish anything.
 
 ## Optional Pallattu table pilot
 

@@ -4,6 +4,7 @@
   "private": true,
   "description": "Run declarative apps from JSON without per-app source code.",
   "type": "module",
+  "exports": "./src/index.mjs",
   "bin": {
     "sintheto": "src/cli.mjs"
   },
