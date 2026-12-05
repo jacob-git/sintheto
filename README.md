@@ -12,7 +12,7 @@ Requires Node.js 22+. No third-party packages are needed.
 npm start
 ```
 
-Open **http://127.0.0.1:3000/**. The index lists the built-in examples:
+Open **http://127.0.0.1:3000/**. The workspace homepage explains how Sintheto uses definitions and lists the apps currently available. The built-in examples are:
 
 - **Sintheto Field Guide** (/website): a content site defined entirely in JSON.
 - **Equipment Requests** (/requests): submit a request, then approve or decline it.

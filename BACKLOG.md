@@ -20,6 +20,8 @@
 
 ## Done: local proof of concept
 
+- [x] **SIN-007 Workspace homepage.** Explain the JSON-to-app model, present live app cards, and keep empty and skipped-definition states usable. The visual system uses no external fonts, images, scripts, or dependencies.
+
 - [x] **SIN-001 Repository and working rules.** Private GitHub repository, `main` as the working branch, and an explicit dependency policy in `AGENTS.md`.
 - [x] **SIN-002 One CLI, multiple apps.** One loopback server reads an apps directory and serves a content website and an equipment request tracker.
 - [x] **SIN-003 Real workflow and saved records.** Submit, approve, or decline requests. The server rejects disallowed transitions, and records survive restart.
