@@ -7,3 +7,4 @@ export { createFileStorage } from './storage.mjs';
 export { releaseDefinitions } from './releases.mjs';
 export { createStudioServer } from './studio.mjs';
 export { createTenantServer } from './tenant.mjs';
+export { createHostSessions } from './session.mjs';

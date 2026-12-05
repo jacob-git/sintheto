@@ -65,6 +65,8 @@ starting with an empty one. Managed hosting can use
 `releaseDefinitions({ directory, registry })` as the server's
 `getDefinitions` callback.
 
+See [host sign-in and sessions](host-sessions.md) before enabling protected apps.
+
 Use [Studio](studio.md) for local editing and preview, or
 [dedicated tenant listeners](tenant-isolation.md) for host-provisioned
 workspaces. Embedded servers use the same local HTTP runtime as the CLI;
