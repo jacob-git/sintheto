@@ -49,3 +49,29 @@ unpaged baseline above. The smaller response doesn't eliminate JSON
 collection reads or authorization filtering; both still process the
 collection. The synthetic fixture is injected directly into storage
 and is not a claim that the demo allows 5,000 workflow submissions.
+
+## Mixed reads, writes, and timer work
+
+Run `node scripts/benchmark-mixed.mjs` from a checkout. Each case
+uses managed releases, real local file storage, and a 25-row queue.
+It sends batches with 50% queue reads, 25% form submissions to the
+populated queue, and 25% submissions that schedule a 100 ms workflow
+timer. The worker polls every 25 ms. The script checks that all direct
+writes persist, every timer reaches its final state, and each timer
+creates one receipt file. It reports how many receipts landed before
+HTTP traffic finished instead of assuming that the two overlapped.
+
+One run on Linux x64, Node v24.22.3:
+
+| Apps | Initial rows in the queue | Concurrency | Reads p95 | Writes p95 | Timer submission p95 | Receipts during traffic / total |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 | 100 | 4 | 5.5 ms | 5.9 ms | 6.2 ms | 0 / 20 |
+| 25 | 300 | 8 | 8.0 ms | 9.2 ms | 8.8 ms | 6 / 40 |
+| 50 | 600 | 16 | 15.0 ms | 18.5 ms | 18.0 ms | 48 / 80 |
+
+Timer submission latency is measured until HTTP response, not timer
+completion. In the smallest case traffic stopped before any timer was
+due. The benchmark does not exercise browsers, authenticated tenants,
+network-backed storage, or multiple workers; it is not evidence of a
+production target. Use the pilot's expected row counts, concurrent
+users, background rates, and tolerated p95 before setting a gate.
