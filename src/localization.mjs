@@ -39,6 +39,7 @@ export function localize(app, header = '') {
     lang,
     t: value => dictionary && Object.hasOwn(dictionary, value) ? dictionary[value] : value,
     number: value => number.format(value),
+    dateLabel: value => dates.format(value) + ' UTC',
     date: value => lang === 'en' ? new Date(value).toISOString() : dates.format(value) + ' UTC'
   };
 }

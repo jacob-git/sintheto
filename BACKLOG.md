@@ -10,7 +10,7 @@ Use Northline Spend Desk as the first quality benchmark. Prove the same capabili
 
 ## How to work through this file
 
-- **Current focus is SIN-009, run the flagship browser quality gate.** Northline has realistic fixtures with reconciled totals. Use the [showcase walkthrough](docs/showcase.md) and the [Hospital Facilities scenario](docs/hospital-facilities.md).
+- **Current focus is SIN-407, keep Studio drafts across sessions.** Both flagships passed the Chromium walkthrough at desktop and phone widths. Customer confirmation (SIN-801) and real-device checks (SIN-311) are still open.
 - **Independent work.** The mixed-load baseline is verified; production workload targets remain under SIN-505e. SIN-406 awaits a configured provider for live verification.
 - Work one ticket at a time. Follow the sequence below, pull forward a named prerequisite when it blocks the current ticket, and use stable ticket IDs in changes and discussions.
 - Update the checkbox and current focus after verifying the acceptance check. Record the browser, test, fixture, or pilot evidence where the next person can find it. Split a ticket when it contains independently shippable work.
@@ -78,8 +78,8 @@ Use Northline Spend Desk as the first quality benchmark. Prove the same capabili
 ## Flagship examples
 
 - [x] **SIN-008 Northline Spend Desk.** Feature a complete JSON-only procurement demo with synthetic data, a live overview, a meaningful approval path, a responsive register, and a guided walkthrough.
-- [ ] **SIN-009 Flagship browser quality gate.** Walk through the Northline tasks from SIN-015 and the Hospital Facilities readiness workflow on desktop and phone, including a keyboard-only pass. Review visual hierarchy, density, empty and error states, focus, and navigation. **Done when** the expected outcomes are verified with screenshots and recorded browser checks, and each remaining issue has a priority and a ticket or an explicit scope decision.
-- [x] **SIN-010 Second flagship workflow and showcase entry.** Show a different class of app, such as asset readiness or service operations using typed relationships and search. Hospital Facilities Desk shares its JSON with Studio and ships with a verified equipment readiness journey. Both flagships still need SIN-009 browser acceptance.
+- [x] **SIN-009 Flagship browser quality gate.** Verified Northline request, decision, and history flows plus the Facilities return workflow in Chromium at desktop and phone widths. Captured screenshots and exercised keyboard focus, errors, empty results, and navigation. [Browser evidence and reproduction](docs/flagship-browser-check.md). Physical devices and assistive technology remain SIN-311.
+- [x] **SIN-010 Second flagship workflow and showcase entry.** Show a different class of app, such as asset readiness or service operations using typed relationships and search. Hospital Facilities Desk shares its JSON with Studio and ships with a verified equipment readiness journey. Both flagships passed the SIN-009 Chromium walkthrough; real-device checks remain SIN-311.
 - [x] **SIN-011 Studio starter gallery and reusable layouts.** Provide purchase approvals, service desk, asset register, and resource hub as validated app blueprints with isolated sample data. Let users switch between standard, operations, and editorial layouts without changing the blueprint’s behavior.
 - [x] **SIN-012 Church Ministry Hub starter.** Schedule services, fill roster slots, prevent duplicate assignments per service, and preview the same assignment from a separate read-only phone view. Use synthetic records only.
 - [x] **SIN-013 Hospital facilities starter.** Track equipment availability and repairs using synthetic operational data only; no patient records or clinical workflows.
@@ -95,6 +95,9 @@ Use Northline Spend Desk as the first quality benchmark. Prove the same capabili
 - [ ] **SIN-022 Give starters a consistent delivery contract.** Define starter versions, supported capabilities and connectors, setup fields, fixture presets, reset behavior, and upgrade notes. **Done when** someone can preview a starter before choosing it, create two independent copies, swap sample values for their own, and find out what an upgrade changes.
 - [ ] **SIN-023 Rework the gallery and public demo entry points.** Show each starter's audience, job, and actual screens. Separate the flagship walkthroughs from reference examples and provide a direct path from browsing to a working draft. **Done when** a first-time visitor can pick a suitable starter, explain what it does, and get into the app without a guided tour. Review all gallery entries against SIN-009 before featuring them.
 - [x] **SIN-024 Add a read-only blueprint viewer for examples and starters.** The app directory and Studio gallery link to a walkthrough of pages, fields, and workflow rules with jumps into the JSON. The viewer links to the installed capability catalog and offers **Copy JSON** and **Download JSON**. Embedded hosts can explicitly share matching sample definitions. Verified that Northline's $5,000 escalation rule opens the matching JSON and that its downloaded blueprint imports into Studio without edits.
+
+- [ ] **SIN-025 Reduce Northline review queue density (P2).** Keep the leading pending records and status visible without making reviewers scan two full decision forms per record. Retest keyboard and error focus when a decision control opens.
+- [ ] **SIN-026 Give mobile Facilities results more room (P2).** Keep search easy to reach and move secondary filters behind a clearly labeled control. Verify the equipment card is quick to reach on a 390 px screen and that active filters remain discoverable.
 
 ## Adaptive UI and design systems
 

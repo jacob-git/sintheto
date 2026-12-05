@@ -87,6 +87,7 @@ test('one showcase serves the Northline and Facilities flagship workflows with i
   assert.match(register, /workflow-register-cards/);
   assert.match(register, /Vehicle safety inspection kits/);
   const historical = await get('/northline/purchase/10000000-0000-4000-8000-000000000005');
+  assert.match(historical, /Dec 1, 2026, 7:12 PM UTC/);
   assert.match(historical, /Status: Declined[\s\S]*Decline purchase[\s\S]*datetime="2026-12-01T19:12:00.000Z"[\s\S]*same visit is already covered/);
   const intake = await get('/northline/intake');
   assert.match(intake, /New purchase request[\s\S]*Submit and view request/);
@@ -142,11 +143,12 @@ test('one showcase serves the Northline and Facilities flagship workflows with i
   assert.match(await get('/northline'), /Approved spend<\/dt><dd>\$22,005\.00<\/dd>/);
 
   const hospital = '/hospital-facilities';
-  const board = hospital + '/equipment?availability-board.search=LC-042';
+  const board = hospital + '/equipment?availability-board.q=LC-042';
   assert.match(await get(hospital), /Awaiting release review<\/dt><dd>1<\/dd>/);
   const onHold = await get(board);
   assert.match(onHold, /Linen cart · LC-042/);
   assert.match(onHold, /<td>On hold<\/td>/);
+  assert.match(onHold, /1 matching record/);
   assert.match(onHold, /entity-mobile-cards/);
   const workOrder = hospital + '/repairs/51000000-0000-4000-8000-000000000002';
   assert.equal(await post(workOrder, { current: 'release-review', next: 'released' }), 422);

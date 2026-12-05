@@ -60,14 +60,14 @@ export const recordsCapability = {
   }
 };
 
-function renderHistory(record, workflow, { t, date }) {
+function renderHistory(record, workflow, { t, dateLabel }) {
   if (!workflow?.decisionActions && !record.history?.length) return '';
   const entries = [...(record.history ?? [])].reverse().map(step => {
     const state = key => t(workflow.states.find(entry => entry.id === key)?.label ?? key);
     const label = t(step.label ?? ({ submitted: 'Submitted', timer: 'Timer advanced', decision: 'Status changed' })[step.kind]);
     const states = (step.from ? state(step.from) + ' → ' : '') + state(step.to);
     return '<li><div><strong>' + esc(label) + '</strong> <span>' + esc(states) +
-      '</span></div><p><time datetime="' + esc(step.at) + '">' + esc(date(Date.parse(step.at))) + '</time>' +
+      '</span></div><p><time datetime="' + esc(step.at) + '">' + esc(dateLabel(Date.parse(step.at))) + '</time>' +
       (step.actorId ? ' · ' + esc(step.actorId) : '') + '</p>' +
       (step.reason ? '<p class="workflow-history-reason">' + esc(step.reason) + '</p>' : '') + '</li>';
   }).join('');
