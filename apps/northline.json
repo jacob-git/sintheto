@@ -62,6 +62,12 @@
             { "id": "approved", "label": "Approved" },
             { "id": "declined", "label": "Declined" }
           ],
+          "decisionActions": [
+            { "id": "approve-standard", "label": "Approve purchase", "from": "standard-review", "to": "approved", "reasonLabel": "Why are you approving?" },
+            { "id": "decline-standard", "label": "Decline purchase", "from": "standard-review", "to": "declined", "reasonLabel": "Why are you declining?" },
+            { "id": "approve-escalated", "label": "Approve purchase", "from": "escalated-review", "to": "approved", "reasonLabel": "Why are you approving?" },
+            { "id": "decline-escalated", "label": "Decline purchase", "from": "escalated-review", "to": "declined", "reasonLabel": "Why are you declining?" }
+          ],
           "events": {
             "created": [
               { "type": "require", "when": { "op": "gt", "field": "amount", "value": 0 }, "message": "Estimated cost must be greater than $0." },
@@ -81,7 +87,7 @@
       "id": "register",
       "title": "Purchase register",
       "blocks": [
-        { "type": "text", "heading": "All requests, one register", "body": "Open a row for its status and purchase details. For approval or decline actions, return to the request queue." },
+        { "type": "text", "heading": "All requests, one register", "body": "Open a row for its status, purchase details, and any recorded decisions. For approval or decline actions, return to the request queue." },
         { "type": "records", "heading": "Purchase history", "source": "spend", "detailPage": "purchase", "columns": ["team", "supplier", "amount"] }
       ]
     },

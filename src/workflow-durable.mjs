@@ -1,3 +1,4 @@
+import { rememberWorkflowStep } from './workflow-history.mjs';
 import { randomUUID } from 'node:crypto';
 import { fail, list, shape, text } from './validation.mjs';
 import { runWorkflowEvent } from './workflow-rules.mjs';
@@ -89,6 +90,7 @@ export function tickDurableRecord(block, record, now, writeReceipt) {
       if (result?.record) {
         updated = result.record;
         updated.run.automaticTransitions += 1;
+        rememberWorkflowStep(block, updated, { kind: 'timer', at: now, from: record.state });
       } else {
         updated = { ...record, run: { ...record.run, timer: { ...timer, status: 'blocked' } } };
       }

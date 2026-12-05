@@ -60,6 +60,22 @@ export const recordsCapability = {
   }
 };
 
+function renderHistory(record, workflow, { t, date }) {
+  if (!workflow?.decisionActions && !record.history?.length) return '';
+  const entries = [...(record.history ?? [])].reverse().map(step => {
+    const state = key => t(workflow.states.find(entry => entry.id === key)?.label ?? key);
+    const label = t(step.label ?? ({ submitted: 'Submitted', timer: 'Timer advanced', decision: 'Status changed' })[step.kind]);
+    const states = (step.from ? state(step.from) + ' → ' : '') + state(step.to);
+    return '<li><div><strong>' + esc(label) + '</strong> <span>' + esc(states) +
+      '</span></div><p><time datetime="' + esc(step.at) + '">' + esc(date(Date.parse(step.at))) + '</time>' +
+      (step.actorId ? ' · ' + esc(step.actorId) : '') + '</p>' +
+      (step.reason ? '<p class="workflow-history-reason">' + esc(step.reason) + '</p>' : '') + '</li>';
+  }).join('');
+  return '<div class="workflow-history"><h3>' + esc(t('Decision history')) + '</h3>' +
+    (entries ? '<ol>' + entries + '</ol>' : '<p>' + esc(t('No history has been recorded for this request.')) + '</p>') +
+    (record.historyTruncated ? '<p>' + esc(t('Earlier entries are not shown.')) + '</p>' : '') + '</div>';
+}
+
 export const recordCapability = {
   validate(block, at) {
     shape(block, ['type', 'heading', 'columns'], at);
@@ -73,17 +89,18 @@ export const recordCapability = {
   render(block, context) {
     const { record, workflowDefinition, recordSource, locale } = context;
     const workflow = workflowDefinition?.(recordSource);
+    const history = renderHistory(record, workflow, locale);
     if (block.columns && workflow) {
       const state = workflow.states.find(entry => entry.id === record.state)?.label ?? record.state;
       const facts = selectFields(block, workflow).map(field => '<div><dt>' + esc(locale.t(field.label)) + '</dt><dd>' +
         esc(workflowValue(field, record.values?.[field.id], context)) + '</dd></div>').join('');
-      const stamp = workflow.access && record.lastDecision ?
+      const stamp = !record.history?.length && workflow.access && record.lastDecision ?
         '<p>Last decision: <strong>' + esc(record.lastDecision.actorId) + '</strong> · <time datetime="' +
           esc(record.lastDecision.at) + '">' + esc(record.lastDecision.at) + '</time></p>' : '';
       return '<section><p>Status: ' + esc(locale.t(state)) + '</p><h2>' + esc(record.text) +
-        '</h2><dl class="record-facts">' + facts + '</dl>' + stamp + '</section>';
+        '</h2><dl class="record-facts">' + facts + '</dl>' + stamp + history + '</section>';
     }
     return '<section><h2>' + esc(block.heading) + '</h2><p>' + esc(record.text) + '</p><p>Status: ' +
-      esc(record.state) + '</p></section>';
+      esc(record.state) + '</p>' + history + '</section>';
   }
 };

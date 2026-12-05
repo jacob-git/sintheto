@@ -8,7 +8,7 @@ smaller examples for individual capabilities.
 Northline is a fictional procurement workspace with six sample purchases,
 four live indicators, a request queue, a purchase register, and individual
 records. The sample data and all changes are in memory. Restart to reset.
-The demo records decisions; it has no authentication, does not send a
+Open a purchase in the register to see the reason and timestamp. The demo records decisions; it has no authentication, does not send a
 message, and cannot make a purchase.
 
 ## Walk through a meaningful task
@@ -16,7 +16,7 @@ message, and cannot make a purchase.
 1. Start at **Spend overview**. Note the approved spend and escalated count.
 2. In **Request queue**, submit a synthetic purchase for $4,999 using a valid
    department and fictional supplier. It enters standard review.
-3. Submit another for $5,000. It enters escalated review. Check the confirmation
+3. Submit another for $5,000. It enters escalated review. Enter a decision reason and check the confirmation
    and approve it; the runtime independently requires that confirmation.
 4. Open **Purchase register** and select that row. Verify the status, supplier,
    department, and amount. The overview's approved total should increase by $5,000.

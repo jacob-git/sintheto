@@ -98,12 +98,17 @@ test('one showcase serves the Northline and Facilities flagship workflows with i
   const link = details.match(/href="(\/northline\/purchase\/[0-9a-f-]{36})">Inventory scanners/)[1];
   const id = link.split('/').at(-1);
   assert.match(await get(link), /Example Supplier &lt;test&gt;/);
-  const noConfirmation = await submit('/northline/spend/' + id, { current: 'escalated-review', next: 'approved' });
+  const noConfirmation = await submit('/northline/spend/' + id, { current: 'escalated-review', decision: 'approve-escalated' });
   assert.equal(noConfirmation.status, 422);
   assert.match(noConfirmation.html, /aria-label="Confirm approval decision · Inventory scanners" aria-invalid="true"[^>]*autofocus/);
-  const approved = await submit('/northline/spend/' + id, { current: 'escalated-review', next: 'approved', approved: 'yes', _sintheto_focus: 'record' });
+  const approved = await submit('/northline/spend/' + id, { current: 'escalated-review', decision: 'approve-escalated', approved: 'yes', decisionReason: 'Replaces failed equipment', _sintheto_focus: 'record' });
   assert.deepEqual({ status: approved.status, location: approved.location }, { status: 303, location: created.location });
-  assert.match(await get(link), /Status: Approved/);
+  assert.match(await get(link), /Status: Approved[\s\S]*Decision history[\s\S]*Approve purchase[\s\S]*Replaces failed equipment/);
+  const crateLink = details.match(/href="(\/northline\/purchase\/[0-9a-f-]{36})">Storage crates/)[1];
+  assert.equal(await post('/northline/spend/' + crateLink.split('/').at(-1), {
+    current: 'standard-review', decision: 'decline-standard', approved: 'yes', decisionReason: 'Existing stock is sufficient'
+  }), 303);
+  assert.match(await get(crateLink), /Status: Declined[\s\S]*Decision history[\s\S]*Decline purchase[\s\S]*Existing stock is sufficient/);
   assert.match(await get('/northline'), /Approved spend<\/dt><dd>\$8,615\.00<\/dd>/);
 
   const hospital = '/hospital-facilities';

@@ -5,6 +5,7 @@ import { recordLabel } from '../entities.mjs';
 import { esc } from '../render.mjs';
 import { fail, id, list, shape, text } from '../validation.mjs';
 import { checkExclusiveActive, readWorkflowReferences, readWorkflowTextFields, validateWorkflowReferences, validateWorkflowTextFields, workflowFields, workflowValue } from '../workflow-fields.mjs';
+import { reasonLimit, rememberWorkflowStep, validateDecisionActions } from '../workflow-history.mjs';
 import { readWorkflowNumbers, runWorkflowEvent, validateWorkflowRules } from '../workflow-rules.mjs';
 
 import { enterDurableState, isApprovalState, tickDurableRecord, validateDurable } from '../workflow-durable.mjs';
@@ -129,7 +130,7 @@ function renderIntake(block, route, { locale: { t }, entities, readEntity }, iss
 
 export const workflowCapability = {
   validate(block, at) {
-    shape(block, ['type', 'id', 'heading', 'fieldLabel', 'initial', 'states', 'numberFields', 'textFields', 'referenceFields', 'exclusiveActive', 'events', 'durable', 'access', 'pageSize', 'queueFilters'], at);
+    shape(block, ['type', 'id', 'heading', 'fieldLabel', 'initial', 'states', 'numberFields', 'textFields', 'referenceFields', 'exclusiveActive', 'events', 'durable', 'access', 'pageSize', 'queueFilters', 'decisionActions'], at);
     text(block.heading, at + '.heading');
     if (Object.hasOwn(block, 'pageSize') && (!Number.isInteger(block.pageSize) || block.pageSize < 1 || block.pageSize > 100)) {
       fail(at + ': pageSize must be an integer from 1 to 100');
@@ -152,6 +153,7 @@ export const workflowCapability = {
     validateWorkflowRules(block, at, states);
     validateWorkflowTextFields(block, at);
     validateDurable(block, at);
+    validateDecisionActions(block, at);
     validateWorkflowAccess(block, at);
     validateWorkflowReferences(block, at, states);
   },
@@ -172,27 +174,49 @@ export const workflowCapability = {
     const rows = result.rows.map(record => {
       const current = block.states.find(state => state.id === record.state);
       const timed = record.run?.timer?.status === 'waiting' ? record.run.timer.next : null;
-      const actions = (canReview(block, actor, record) ? current?.next ?? [] : []).filter(next => next !== timed).map(next => {
-        const label = t(block.states.find(state => state.id === next).label);
-        return '<button aria-label="' + esc(label + ' · ' + record.text) + '" name="next" value="' + esc(next) + '">' + esc(label) + '</button>';
-      }).join('');
+      const transitions = (canReview(block, actor, record) ? current?.next ?? [] : []).filter(next => next !== timed);
       const anchor = recordAnchor(block, record.id);
       const rowError = issueOnRow && issue.recordId === record.id ? issue.error : undefined;
-      const confirm = actions && isApprovalState(block, record.state);
-      const confirmError = confirm && rowError?.field === 'approved';
+      const attempted = rowError ? issue.data.get('decision') : null;
+      const named = transitions.map(next => block.decisionActions?.find(action => action.from === record.state && action.to === next))
+        .filter(Boolean);
+      const plain = transitions.filter(next => !named.some(action => action.to === next));
+      const reasonError = rowError?.field === 'decisionReason' && named.some(action => action.id === attempted && action.reasonLabel);
+      const confirmError = rowError?.field === 'approved' && isApprovalState(block, record.state) &&
+        (attempted ? named.some(action => action.id === attempted) : plain.length > 0);
       const confirmLabel = t('Confirm approval decision');
-      const confirmInput = confirm ? '<label><input type="checkbox" name="approved" value="yes" required aria-label="' +
-        esc(confirmLabel + ' · ' + record.text) + '"' + (confirmError ? invalidControl(anchor + '-error') : '') +
-        (rowError && issue.data.get('approved') === 'yes' ? ' checked' : '') + '> ' + esc(confirmLabel) + '</label>' : '';
+      function decisionForm(action, buttons) {
+        const active = !!rowError && attempted === (action?.id ?? null);
+        const focusId = anchor + (action ? '-' + action.id : '');
+        const checkboxError = confirmError && active;
+        const textareaError = reasonError && active;
+        const confirmation = isApprovalState(block, record.state) ?
+          '<label><input type="checkbox" name="approved" value="yes" required aria-label="' +
+          esc(confirmLabel + ' · ' + record.text) + '"' + (checkboxError ? invalidControl(focusId + '-confirmation-error') : '') +
+          (active && issue.data.get('approved') === 'yes' ? ' checked' : '') + '> ' + esc(confirmLabel) + '</label>' +
+          (checkboxError ? fieldMessage(focusId + '-confirmation-error', t(rowError.message)) : '') : '';
+        const reason = action?.reasonLabel ? '<label>' + esc(t(action.reasonLabel)) +
+          ' <textarea name="decisionReason" rows="2" maxlength="' + reasonLimit + '" required' +
+          (textareaError ? invalidControl(focusId + '-reason-error') : '') + '>' +
+          (active ? esc((issue.data.get('decisionReason') ?? '').slice(0, reasonLimit)) : '') + '</textarea></label>' +
+          (textareaError ? fieldMessage(focusId + '-reason-error', t(rowError.message)) : '') : '';
+        return '<form' + (action?.reasonLabel ? ' class="workflow-decision-form"' : '') + ' method="post" action="' + route + '/' + esc(record.id) + esc(result.actionQuery) + '">' + focusControl +
+          '<input type="hidden" name="current" value="' + esc(record.state) + '">' +
+          (action ? '<input type="hidden" name="decision" value="' + action.id + '">' : '') + reason + confirmation + buttons + '</form>';
+      }
+      const actions = (plain.length ? decisionForm(null, plain.map(next => {
+        const label = t(block.states.find(state => state.id === next).label);
+        return '<button aria-label="' + esc(label + ' · ' + record.text) + '" name="next" value="' + esc(next) + '">' + esc(label) + '</button>';
+      }).join('')) : '') + named.map(action => {
+        const label = t(action.label);
+        return decisionForm(action, '<button type="submit" aria-label="' + esc(label + ' · ' + record.text) + '">' + esc(label) + '</button>');
+      }).join('');
       const values = workflowFields(block).filter(field => record.values?.[field.id] !== undefined)
         .map(field => '<div><dt>' + esc(t(field.label)) + '</dt><dd>' + esc(workflowValue(field, record.values[field.id], context)) + '</dd></div>').join('');
       return '<li id="' + esc(anchor) + '" tabindex="-1"><div class="workflow-record-heading"><strong>' + esc(record.text) + '</strong><span class="record-state">' +
         esc(current ? t(current.label) : record.state) + '</span></div>' +
         (values ? '<dl class="workflow-values">' + values + '</dl>' : '') + describeRun(block, record, locale) +
-        (rowError && !confirmError ? formMessage(t(rowError.message)) : '') +
-        (actions ? '<form method="post" action="' + route + '/' + esc(record.id) + esc(result.actionQuery) + '">' + focusControl +
-          '<input type="hidden" name="current" value="' + esc(record.state) + '">' + confirmInput +
-          (confirmError ? fieldMessage(anchor + '-error', t(rowError.message)) : '') + actions + '</form>' : '') + '</li>';
+        (rowError && !confirmError && !reasonError ? formMessage(t(rowError.message)) : '') + actions + '</li>';
     }).join('');
     const intake = canSubmit(block, actor) ? renderIntake(block, route, context, intakeIssue) :
       '<p>Review-only view. This account cannot submit requests.</p>';
@@ -224,8 +248,10 @@ export const workflowCapability = {
       if (result.error) return result.error;
       const conflict = checkExclusiveActive(block, result.record, rows);
       if (conflict) return { ...conflict, field: block.exclusiveActive.field };
-      const entered = enterDurableState(block, result.record, undefined, now());
+      const at = now();
+      const entered = enterDurableState(block, result.record, undefined, at);
       if (entered.error) return entered.error;
+      rememberWorkflowStep(block, entered.record, { kind: 'submitted', at, actor });
       rows.push(entered.record);
       saved = entered.record;
     } else {
@@ -233,8 +259,11 @@ export const workflowCapability = {
       if (!row) return { status: 404, message: 'Record not found.' };
       if (block.access && !canReview(block, actor, row)) return { status: 403, message: 'A reviewer must be authorized and cannot review their own request.' };
       const current = block.states.find(state => state.id === row.state);
-      const next = data.get('next');
-      if (data.get('current') !== row.state || !current?.next?.includes(next)) {
+      const decision = data.get('decision');
+      const named = decision === null ? undefined : block.decisionActions?.find(action => action.id === decision && action.from === row.state);
+      const next = decision === null ? data.get('next') : named?.to;
+      if (data.get('current') !== row.state || !current?.next?.includes(next) ||
+          (!named && block.decisionActions?.some(action => action.from === row.state && action.to === next))) {
         return { status: 409, message: 'This transition is no longer available. Review the current status.' };
       }
       if (row.run?.timer?.status === 'waiting' && row.run.timer.next === next) {
@@ -243,15 +272,21 @@ export const workflowCapability = {
       if (isApprovalState(block, row.state) && data.get('approved') !== 'yes') {
         return { status: 422, message: 'Confirm the approval decision first.', field: 'approved' };
       }
+      const reason = named?.reasonLabel ? data.get('decisionReason')?.trim() : undefined;
+      if (named?.reasonLabel && (!reason || reason.length > reasonLimit)) {
+        return { status: 422, message: 'Enter a decision reason of 1 to 300 characters.', field: 'decisionReason' };
+      }
       const result = runWorkflowEvent(block, 'transitioned', { ...row, state: next });
       if (result.error) return result.error;
       const conflict = checkExclusiveActive(block, result.record, rows);
       if (conflict) return conflict;
-      const entered = enterDurableState(block, result.record, row.state, now());
+      const at = now();
+      const entered = enterDurableState(block, result.record, row.state, at);
       if (entered.error) return entered.error;
+      rememberWorkflowStep(block, entered.record, { kind: 'decision', at, from: current.id, action: named, actor, reason });
       Object.assign(row, entered.record);
       if (block.access) {
-        row.lastDecision = { actorId: actor.id, at: new Date(now()).toISOString(), from: current.id, to: row.state };
+        row.lastDecision = { actorId: actor.id, at: new Date(at).toISOString(), from: current.id, to: row.state };
       }
       saved = row;
     }

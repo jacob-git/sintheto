@@ -77,7 +77,7 @@ The runtime generates HTML forms from the workflow config:
 
 - `POST /<app-id>/<workflow-id>` takes form-encoded `text` (1–200 characters, trimmed), creates a record in the initial state, and redirects to the page that owns the workflow with HTTP 303.
 - `POST /<app-id>/<workflow-id>/<record-id>` takes `current` and `next`. The server compares `current` with the saved state and checks that `next` is allowed from there. Success is HTTP 303; a stale or disallowed transition is 409.
-- Unknown apps, routes, or records return 404. Invalid form values return 422; non-form submissions return 415. Browser submissions must be same-origin. This is a loopback demo with no user accounts or role-based permissions.
+- Unknown apps, routes, or records return 404. Invalid form values return 422; non-form submissions return 415. Browser submissions must be same-origin. The loopback examples use synthetic data; a host may enforce actor and role checks on protected definitions.
 
 ## Workflow queue pagination and filters
 
@@ -97,6 +97,41 @@ authorized records before pagination and use block-specific URL parameters
 such as `?repairs.q=cart&repairs.state=release-review`. A decision preserves
 those filters. When the updated request leaves the filtered results, focus
 returns to the filter controls.
+
+## Named decisions and record history
+
+A workflow can add `decisionActions` to label a manual transition and
+optionally require a reason. For example:
+
+```json
+{
+  "id": "return-for-changes",
+  "label": "Send back",
+  "from": "submitted",
+  "to": "returned",
+  "reasonLabel": "What needs changing?"
+}
+```
+
+Add the object to the workflow's `decisionActions` array. Each ID and
+each `from`/ `to` pair must be unique in that workflow and target an
+existing nonscheduled edge. The generated form posts `current` and
+`decision` (the action ID), plus `decisionReason` when required
+(1–300 characters after trimming). For an edge declared this way,
+the old `next` field cannot substitute for the action ID. Unnamed
+edges still accept `next`. Named actions do not replace approval
+confirmation or reviewer permissions, and automatic rules cannot
+take a named edge. Reasons are not included in connector calls or
+host action diagnostics.
+
+Opting in also records submissions, manual transitions, and completed
+timer transitions for that workflow. The built-in `record` detail
+shows the latest 50 recorded steps, newest first, including the
+resulting state, server timestamp, and any reason or trusted actor ID.
+Older records aren't backfilled; truncated history is marked. Reasons
+are visible to everyone who can read the record, so avoid confidential
+information in shared workflows. This timeline is not a compliance audit
+log. See [Northline](../apps/northline.json) for a JSON-only example.
 
 ## Workflow rules
 

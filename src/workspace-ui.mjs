@@ -64,6 +64,14 @@ export const appCss = `
 .workflow-rows .workflow-run{margin:.55rem 0 0;font-size:.82rem}
 .workflow-rows form{display:flex;align-items:center;flex-wrap:wrap;gap:.4rem .6rem;margin:.7rem 0 0}
 .workflow-rows form label{display:inline-flex;align-items:center;gap:.4rem;font-size:.84rem;color:var(--sin-text)}
+.workflow-rows form.workflow-decision-form{padding:.6rem 0;border-top:1px solid var(--sin-border)}
+.workflow-rows .workflow-decision-form label:has(textarea){display:grid;flex-basis:100%;max-width:34rem}
+.workflow-history{margin-top:1.35rem}
+.workflow-history ol{list-style:none;margin:.65rem 0;padding:0;border-inline-start:2px solid var(--sin-border)}
+.workflow-history li{padding:.2rem .75rem .7rem;overflow-wrap:anywhere}
+.workflow-history li span,.workflow-history time{color:var(--sin-muted);font-size:.83rem}
+.app-body .workflow-history li p{margin:.15rem 0}
+.workflow-history-reason{white-space:pre-wrap}
 .workflow-rows form .workflow-field-error{flex-basis:100%;margin:0}
 .workflow-rows>li{scroll-margin-top:1rem}
 .empty-state{padding:.75rem .9rem;border:1px dashed var(--sin-border);border-radius:.7rem;background:var(--sin-canvas);font-size:.92rem}
