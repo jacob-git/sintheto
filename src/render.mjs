@@ -49,5 +49,7 @@ export function render(app, current, registry, readRecords, record, entityAccess
   for (const { capability } of walkBlocks(current.blocks, registry)) {
     for (const script of capability.scripts) scripts.add(script);
   }
-  return page(t(current.title), nav + '<h1>' + esc(t(current.title)) + '</h1>' + context.renderBlocks(current.blocks), [...scripts], theme, locale);
+  const previewBanner = entityAccess?.preview ?
+    '<p role="note"><strong>Draft preview:</strong> sample data only.</p>' : '';
+  return page(t(current.title), previewBanner + nav + '<h1>' + esc(t(current.title)) + '</h1>' + context.renderBlocks(current.blocks), [...scripts], theme, locale);
 }

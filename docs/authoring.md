@@ -13,12 +13,10 @@ renaming an existing app.
 ```sh
 mkdir -p ./draft-apps
 node src/cli.mjs draft 'Create an approval tracker called "Equipment Requests" for "Equipment needed"' > ./draft-apps/equipment.json
-node src/cli.mjs serve ./draft-apps --port 3001 --data-dir ./.sintheto/draft-demo
+node src/cli.mjs preview ./draft-apps/equipment.json
 ```
 
-Open `http://127.0.0.1:3001/equipment-requests`. This uses an isolated demo
-data directory. The workflow has no user authentication; do not use real
-sensitive records or production decisions. You can also try
+Open the local [review link](preview.md) printed by the command. The preview simulates the workflow in memory and does not publish it. Do not enter real sensitive records. You can also try
 `Create a website called "Club" with "Practice is on Saturday."` or run
 `draft 'Rename this app to "Equipment Desk"' --base ./draft-apps/equipment.json`.
 Never redirect an edit directly to its own input file: the shell would

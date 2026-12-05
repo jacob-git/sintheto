@@ -1,0 +1,26 @@
+# Preview and review a draft
+
+```sh
+node src/cli.mjs preview ./draft-apps/equipment.json
+node src/cli.mjs preview ./draft-apps/equipment-v2.json --base ./draft-apps/equipment.json
+```
+
+Open the local review link printed by the command. Use **Desktop** and
+**Phone** to switch the app frame between a flexible layout and a 390 CSS pixel
+viewport. Both views use the same in-memory preview session. This checks
+responsive layout; it is not native-device or Safari emulation.
+
+**Blueprint changes** shows added, removed, and changed values with the old
+and new values side by side. Long values and large diffs are abbreviated.
+The optional base and draft must identify the same app.
+
+The preview uses a separate loopback server and only receives the chosen
+draft and optional base. It never opens a production storage directory.
+Each workflow starts with a synthetic request. You can also enter new sample
+records, choose actions, and watch supported local timers and receipts run
+in memory. Stop and restart the preview to reset it. Nothing is published.
+
+Only built-in capabilities run here. Optional packs, custom capabilities
+and renderers, connector calls, and external or filesystem effects are not
+available in preview. A draft requiring such a capability is rejected rather
+than running that capability with access to live data.

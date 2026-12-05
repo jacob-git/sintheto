@@ -5,6 +5,7 @@ import { parseArgs } from 'node:util';
 import { backupStorage, migrateStorage, restoreStorage } from './storage-snapshot.mjs';
 import { createAppServer } from './server.mjs';
 import { acceptAuthoringResponse, authorBlueprint, createAuthoringRequest } from './authoring.mjs';
+import { createDraftPreviewServer } from './preview.mjs';
 import { exportCatalog } from './catalog.mjs';
 import { loadApps } from './definition.mjs';
 import { createBuiltinRegistry } from './capabilities/builtins.mjs';
@@ -13,7 +14,7 @@ import { registerPallattuDeck } from './capabilities/pallattu-deck.mjs';
 import { registerPallattuChart } from './capabilities/pallattu-chart.mjs';
 import { registerPallattuTable } from './capabilities/pallattu-table.mjs';
 
-const usage = 'Usage: sintheto serve [apps-directory] [--port 3000] [--data-dir ./.sintheto] [--theme midnight | --theme-file theme.json]\n       sintheto validate [apps-directory]\n       sintheto catalog [pack flags]\n       sintheto draft <goal> [--base existing.json]\n       sintheto author-request <goal> [--base existing.json]\n       sintheto author-apply <response.json> [--base existing.json]\n       Add --pallattu-table to enable the optional Pallattu table pack.\n       Add --mock-catalog to enable the local mock connector.\n       Add --pallattu-charts to enable the optional chart pack.\n       Add --pallattu-deck to enable the optional view-only dashboard pack.\n       sintheto backup <snapshot.json> [--data-dir ./.sintheto]\n       sintheto restore <snapshot.json> --data-dir <new-directory>\n       sintheto migrate <snapshot.json> --plan <plan.json> --output <new-snapshot.json>';
+const usage = 'Usage: sintheto serve [apps-directory] [--port 3000] [--data-dir ./.sintheto] [--theme midnight | --theme-file theme.json]\n       sintheto validate [apps-directory]\n       sintheto catalog [pack flags]\n       sintheto preview <draft.json> [--base existing.json] [--port 3001]\n       sintheto draft <goal> [--base existing.json]\n       sintheto author-request <goal> [--base existing.json]\n       sintheto author-apply <response.json> [--base existing.json]\n       Add --pallattu-table to enable the optional Pallattu table pack.\n       Add --mock-catalog to enable the local mock connector.\n       Add --pallattu-charts to enable the optional chart pack.\n       Add --pallattu-deck to enable the optional view-only dashboard pack.\n       sintheto backup <snapshot.json> [--data-dir ./.sintheto]\n       sintheto restore <snapshot.json> --data-dir <new-directory>\n       sintheto migrate <snapshot.json> --plan <plan.json> --output <new-snapshot.json>';
 async function run() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
@@ -22,11 +23,34 @@ async function run() {
   if (values.help) { console.log(usage); return; }
   const [command, input] = positionals;
   const authoring = ['draft', 'author-request', 'author-apply'].includes(command);
-  if ((!authoring && values.base !== undefined) ||
+  const preview = command === 'preview';
+  if ((!authoring && !preview && values.base !== undefined) ||
     (authoring && (!input || values.port !== undefined || values['data-dir'] !== undefined))) throw new Error(usage);
   const [preset, themeFile] = [values.theme, values['theme-file']];
   if ((preset !== undefined || themeFile !== undefined) &&
     (command !== 'serve' || (preset !== undefined && themeFile !== undefined))) throw new Error(usage);
+  const parsePort = (fallback) => {
+    const value = values.port ?? fallback;
+    if (!/^\d+$/.test(value) || Number(value) > 65535) throw new Error('Choose a port from 0 to 65535.');
+    return Number(value);
+  };
+  const readInput = async file => {
+    const path = resolve(file);
+    const info = await stat(path);
+    if (!info.isFile() || info.size > 132 * 1024) throw new Error('Input must be a JSON file no larger than 132 KiB.');
+    return readFile(path, 'utf8');
+  };
+  if (preview) {
+    if (!input || positionals.length !== 2 || Object.keys(values).some(key => !['base', 'port'].includes(key))) throw new Error(usage);
+    const draft = JSON.parse(await readInput(input));
+    const base = values.base === undefined ? undefined : JSON.parse(await readInput(values.base));
+    const server = createDraftPreviewServer({ draft, base });
+    server.once('error', error => { console.error('Sintheto:', error.message); process.exitCode = 1; });
+    server.listen(parsePort('3001'), '127.0.0.1', () => {
+      console.log('Sintheto draft preview: http://127.0.0.1:' + server.address().port + '/__sintheto/preview');
+    });
+    return;
+  }
   if (['backup', 'restore', 'migrate'].includes(command)) {
     if (!input || positionals.length !== 2 || values.port !== undefined || values['mock-catalog'] || values['pallattu-table'] || values['pallattu-charts'] || values['pallattu-deck']) {
       throw new Error(usage);
@@ -55,19 +79,13 @@ async function run() {
     ...(values['pallattu-deck'] ? registerPallattuDeck(registry) : [])
   ]);
   if (authoring) {
-    const readAuthorFile = async file => {
-      const path = resolve(file);
-      const info = await stat(path);
-      if (!info.isFile() || info.size > 132 * 1024) throw new Error('Authoring input must be a JSON file no larger than 132 KiB.');
-      return readFile(path, 'utf8');
-    };
-    const existing = values.base === undefined ? undefined : JSON.parse(await readAuthorFile(values.base));
+    const existing = values.base === undefined ? undefined : JSON.parse(await readInput(values.base));
     if (command === 'author-request') {
       console.log(JSON.stringify(createAuthoringRequest({ goal: input, existing, registry }), null, 2));
       return;
     }
     const result = command === 'draft' ? await authorBlueprint({ goal: input, existing, registry })
-      : acceptAuthoringResponse({ response: await readAuthorFile(input), existing, registry });
+      : acceptAuthoringResponse({ response: await readInput(input), existing, registry });
     if (result.kind === 'unsupported') { console.error('Unsupported: ' + result.reason); process.exitCode = 2; return; }
     console.log(JSON.stringify(result.definition, null, 2));
     return;
@@ -87,12 +105,10 @@ async function run() {
     return;
   }
   const dataDirectory = resolve(values['data-dir'] ?? './.sintheto');
-  const rawPort = values.port ?? '3000';
-  if (!/^\d+$/.test(rawPort) || Number(rawPort) > 65535) throw new Error('Choose a port from 0 to 65535.');
   const theme = themeFile === undefined ? preset : JSON.parse(await readFile(resolve(themeFile), 'utf8'));
   const server = createAppServer({ directory, dataDirectory, registry, assets, theme });
   server.once('error', error => { console.error('Sintheto:', error.message); process.exitCode = 1; });
-  server.listen(Number(rawPort), '127.0.0.1', () => {
+  server.listen(parsePort('3000'), '127.0.0.1', () => {
     console.log('Sintheto is running at http://127.0.0.1:' + server.address().port);
   });
 }

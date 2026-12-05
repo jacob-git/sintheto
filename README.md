@@ -122,3 +122,7 @@ examples, and JSON Schema for humans and AI. Add the same pack flags used by
 Try `node src/cli.mjs draft 'Create an approval tracker called "Equipment Requests"'`
 to get a JSON blueprint without generating app code. For the offline supported
 phrases and the optional external AI handoff, see [authoring](docs/authoring.md).
+
+Preview a draft with `node src/cli.mjs preview ./draft-apps/equipment.json`. The
+[review page](docs/preview.md) offers desktop and phone widths, a before/after
+comparison, and a simulated workflow separate from live records.

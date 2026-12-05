@@ -19,11 +19,11 @@ const headers = {
 function respond(res, status, body, extra = {}) {
   res.writeHead(status, { ...headers, ...extra }); res.end(body);
 }
-function problem(res, status, message) {
-  respond(res, status, page(String(status), '<h1>' + status + '</h1><p>' + esc(message) + '</p><a href="/">All apps</a>'));
+function sendProblem(res, status, message, extra) {
+  respond(res, status, page(String(status), '<h1>' + status + '</h1><p>' + esc(message) + '</p><a href="/">All apps</a>'), extra);
 }
-function redirect(res, location) {
-  res.writeHead(303, { ...headers, location }); res.end();
+function redirect(res, location, extra) {
+  res.writeHead(303, { ...headers, ...extra, location }); res.end();
 }
 async function form(req) {
   const chunks = [];
@@ -35,14 +35,18 @@ async function form(req) {
   }
   return new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
 }
-export function createAppServer({ directory, dataDirectory, registry = createBuiltinRegistry(), assets = new Map(), workflow = {}, theme, renderers, storage = createFileStorage(dataDirectory) }) {
+export function createAppServer({ directory, dataDirectory, registry = createBuiltinRegistry(), assets = new Map(), workflow = {}, theme, renderers, storage = createFileStorage(dataDirectory),
+  getDefinitions = () => loadApps(directory, registry), previewReview }) {
   const activeTheme = createTheme(theme, registry);
   const presentation = createPresentation(renderers);
   const now = workflow.now ?? Date.now;
   const deliverReceipt = workflow.deliverReceipt ?? ((_receipt, persist) => persist());
-  const appHeaders = assets.size ? {
+  const appHeaders = previewReview ? {
+    'content-security-policy': headers['content-security-policy'].replace("frame-ancestors 'none'", "frame-ancestors 'self'")
+  } : assets.size ? {
     'content-security-policy': headers['content-security-policy'].replace("style-src 'unsafe-inline'", "style-src 'self' 'unsafe-inline'") + "; script-src 'self'"
   } : {};
+  const problem = (res, status, message) => sendProblem(res, status, message, previewReview ? appHeaders : {});
   const server = createServer(async (req, res) => {
     try {
       const host = req.headers.host;
@@ -60,11 +64,16 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
         const type = url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript';
         return respond(res, 200, assets.get(url.pathname), { 'content-type': type + '; charset=utf-8' });
       }
+      if (req.method === 'GET' && previewReview && url.pathname === '/__sintheto/preview') {
+        return respond(res, 200, previewReview(url.searchParams.get('device')), {
+          'content-security-policy': headers['content-security-policy'] + "; frame-src 'self'"
+        });
+      }
       if (req.method === 'GET' && url.pathname === '/__sintheto/catalog') {
         return respond(res, 200, JSON.stringify(exportCatalog(registry)), { 'content-type': 'application/json; charset=utf-8' });
       }
       const segments = url.pathname.split('/').filter(Boolean);
-      const definitions = await loadApps(directory, registry);
+      const definitions = await getDefinitions();
       if (req.method === 'GET' && !segments.length) return respond(res, 200, index(definitions));
       const [appId, blockId, ...actionSegments] = segments;
       const app = definitions.apps.get(appId);
@@ -75,7 +84,7 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
       };
       const entityCache = new Map();
       const entityAccess = {
-        entities,
+        entities, preview: Boolean(previewReview),
         readEntity: entityId => {
           assertEntity(entityId);
           if (!entityCache.has(entityId)) entityCache.set(entityId, storage.read('entity', appId, entityId));
@@ -117,7 +126,7 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
         saveRecords: rows => storage.save('workflow', appId, blockId, rows)
       });
       if (error) return problem(res, error.status, error.message);
-      return redirect(res, pagePath(appId, page.id));
+      return redirect(res, pagePath(appId, page.id), previewReview ? appHeaders : {});
     } catch (error) {
       console.error('Sintheto:', error.message);
       if (!res.headersSent) problem(res, 500, 'Sintheto could not complete this request.');
@@ -131,7 +140,7 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
     if (stopped || scanning) return;
     scanning = true;
     try {
-      const { apps } = await loadApps(directory, registry);
+      const { apps } = await getDefinitions();
       if (stopped) return;
       const time = now();
       for (const app of apps.values()) {
