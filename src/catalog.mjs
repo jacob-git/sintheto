@@ -19,6 +19,8 @@ const stock = {
       links: [{ page: 'home', label: 'Overview' }], metrics: [{ label: 'All requests' }] }],
   workflow: ['Save submissions in a declared state machine.',
     { id: 'requests', heading: 'Requests', fieldLabel: 'Request', initial: 'new', states: [{ id: 'new', label: 'New', next: ['done'] }, { id: 'done', label: 'Done' }] }],
+  'workflow-intake': ['Show a workflow submission form on a separate page.',
+    { heading: 'Submit a request', source: 'requests' }],
   'entity-form': ['Create a row in a declared entity.', { id: 'add-item', heading: 'Add an item', entity: 'items' }],
   'entity-list': ['List, filter and select rows in a declared entity.',
     { id: 'browse', heading: 'Items', entity: 'items', columns: ['name'] }],

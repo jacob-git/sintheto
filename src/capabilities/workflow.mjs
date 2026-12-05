@@ -1,5 +1,5 @@
-import { canReview, canSubmit, hasRole, validateWorkflowAccess } from '../access.mjs';
-import { pagePath } from '../application.mjs';
+import { canReview, canSubmit, filterWorkflowRecords, hasRole, validateWorkflowAccess } from '../access.mjs';
+import { pagePath, walkBlocks } from '../application.mjs';
 import { randomUUID } from 'node:crypto';
 import { recordLabel } from '../entities.mjs';
 import { esc } from '../render.mjs';
@@ -39,16 +39,18 @@ function queueFilters(block, query) {
   if (!block.queueFilters) return { term: '', state: '' };
   const term = (query?.get(searchKey(block)) ?? '').trim().slice(0, 100);
   const state = query?.get(stateKey(block));
-  return { term, state: block.states.some(entry => entry.id === state) ? state : '' };
+  const all = Boolean(block.queuePriority && state === '*');
+  return { term, all, state: !all && block.states.some(entry => entry.id === state) ? state : '' };
 }
-function queueQuery(block, { term, state }, page) {
+function queueQuery(block, { term, state, all }, page) {
   const params = new URLSearchParams();
   if (term) params.set(searchKey(block), term);
-  if (state) params.set(stateKey(block), state);
+  if (state || all) params.set(stateKey(block), all ? '*' : state);
   if (block.pageSize && page > 1) params.set(pageKey(block), String(page));
   return params.size ? '?' + params : '';
 }
-const matchesQueue = (record, { term, state }) => (!state || record.state === state) &&
+const matchesQueue = (block, record, { term, state, all }) =>
+  (state ? record.state === state : all || !block.queuePriority || block.queuePriority.includes(record.state)) &&
   (!term || record.text.toLowerCase().includes(term.toLowerCase()));
 export function workflowReturnQuery(block, query, isTransition) {
   return isTransition ? queueQuery(block, queueFilters(block, query), requestedPage(block, query)) : '';
@@ -60,29 +62,46 @@ function filterForm(block, path, query, filters, count, { t, number }) {
   const retained = [...(query ?? [])].filter(([key]) => !controls.has(key));
   const inputs = retained.map(([key, value]) => '<input type="hidden" name="' + esc(key) + '" value="' + esc(value) + '">').join('');
   const remaining = new URLSearchParams(retained);
-  const clear = filters.term || filters.state ? '<a href="' + esc(path + (remaining.size ? '?' + remaining : '')) + '">' + esc(t('Clear filters')) + '</a>' : '';
+  const clear = filters.term || filters.state || filters.all ? '<a href="' + esc(path + (remaining.size ? '?' + remaining : '')) + '">' + esc(t('Clear filters')) + '</a>' : '';
   const options = block.states.map(({ id, label }) => '<option value="' + id + '"' + (filters.state === id ? ' selected' : '') +
     '>' + esc(t(label)) + '</option>').join('');
   return '<div class="workflow-filter-panel"><form class="workflow-filters" id="' + queueAnchor(block) + '" tabindex="-1" ' +
     'method="get" action="' + esc(path) + '" aria-label="' + esc(t('Filter requests')) + '">' + inputs +
     '<label>' + esc(t('Search requests')) + ' <input type="search" name="' + searchKey(block) + '" maxlength="100" value="' + esc(filters.term) + '"></label>' +
-    '<label>' + esc(t('Status')) + ' <select name="' + stateKey(block) + '"><option value="">' + esc(t('All statuses')) + '</option>' + options + '</select></label>' +
+    '<label>' + esc(t('Status')) + ' <select name="' + stateKey(block) + '"><option value="">' + esc(t(block.queuePriority ? 'Priority statuses' : 'All statuses')) + '</option>' +
+    (block.queuePriority ? '<option value="*"' + (filters.all ? ' selected' : '') + '>' + esc(t('All statuses')) + '</option>' : '') + options + '</select></label>' +
     '<button type="submit">' + esc(t('Apply filters')) + '</button>' + clear + '</form>' +
     '<p class="workflow-result-count">' + esc(number(count) + ' ' + t(count === 1 ? 'matching request' : 'matching requests')) + '</p></div>';
 }
 
+function orderedQueue(block, authorizedRecords, filters) {
+  const records = filters.term || filters.state || block.queuePriority ?
+    authorizedRecords.filter(row => matchesQueue(block, row, filters)) : authorizedRecords;
+  if (!block.queuePriority) return block.pageSize ? records.slice().reverse() : records;
+  const ranks = new Map(block.queuePriority.map((state, index) => [state, index]));
+  const rank = record => ranks.get(record.state) ?? ranks.size;
+  return records.reverse().sort((a, b) => rank(a) - rank(b));
+}
+
+function visibleQueue(block, ordered, query) {
+  const last = block.pageSize ? Math.max(1, Math.ceil(ordered.length / block.pageSize)) : 1;
+  const active = Math.min(requestedPage(block, query), last);
+  if (!block.pageSize) return { last, active, rows: ordered };
+  const start = (active - 1) * block.pageSize;
+  const rows = ordered.slice(start, start + block.pageSize);
+  return { last, active, rows };
+}
+
 function pageRecords(block, authorizedRecords, { appId, pageId, query, locale }) {
   const filters = queueFilters(block, query);
-  const records = filters.term || filters.state ? authorizedRecords.filter(row => matchesQueue(row, filters)) : authorizedRecords;
+  const ordered = orderedQueue(block, authorizedRecords, filters);
+  const { last, active, rows } = visibleQueue(block, ordered, query);
   const path = pagePath(appId, pageId);
-  const form = filterForm(block, path, query, filters, records.length, locale);
-  const empty = filters.term || filters.state ? 'No requests match these filters.' : 'No records yet.';
-  if (!block.pageSize) return { rows: records, form, empty, controls: '', actionQuery: queueQuery(block, filters, 1) };
+  const form = filterForm(block, path, query, filters, ordered.length, locale);
+  const empty = filters.term || filters.state || filters.all ? 'No requests match these filters.' :
+    block.queuePriority ? 'No requests in the priority queue.' : 'No records yet.';
+  if (!block.pageSize) return { rows: ordered, form, empty, controls: '', actionQuery: queueQuery(block, filters, 1) };
   const { t, number } = locale;
-  const last = Math.max(1, Math.ceil(records.length / block.pageSize));
-  const active = Math.min(requestedPage(block, query), last);
-  const end = records.length - (active - 1) * block.pageSize;
-  const rows = records.slice(Math.max(0, end - block.pageSize), end).reverse();
   const link = (page, label) => {
     const next = new URLSearchParams(query);
     if (page === 1) next.delete(pageKey(block));
@@ -125,12 +144,12 @@ function renderIntake(block, route, { locale: { t }, entities, readEntity }, iss
   const numbers = (block.numberFields ?? []).map(config => field(config, (attrs, value) =>
     textInput(attrs, value, issue ? ' inputmode="decimal"' : ' type="number" step="any"'))).join('');
   return '<form class="workflow-entry" method="post" action="' + route + '">' + focusControl +
-    title + references + strings + numbers + '<button type="submit">' + esc(t('Submit')) + '</button></form>';
+    title + references + strings + numbers + '<button type="submit">' + esc(t(block.intakePage ? 'Submit and view request' : 'Submit')) + '</button></form>';
 }
 
 export const workflowCapability = {
   validate(block, at) {
-    shape(block, ['type', 'id', 'heading', 'fieldLabel', 'initial', 'states', 'numberFields', 'textFields', 'referenceFields', 'exclusiveActive', 'events', 'durable', 'access', 'pageSize', 'queueFilters', 'decisionActions'], at);
+    shape(block, ['type', 'id', 'heading', 'fieldLabel', 'initial', 'states', 'numberFields', 'textFields', 'referenceFields', 'exclusiveActive', 'events', 'durable', 'access', 'pageSize', 'queueFilters', 'decisionActions', 'queuePriority', 'intakePage', 'detailPage'], at);
     text(block.heading, at + '.heading');
     if (Object.hasOwn(block, 'pageSize') && (!Number.isInteger(block.pageSize) || block.pageSize < 1 || block.pageSize > 100)) {
       fail(at + ': pageSize must be an integer from 1 to 100');
@@ -150,6 +169,13 @@ export const workflowCapability = {
       if (new Set(state.next).size !== (state.next?.length ?? 0)) fail(at + ': duplicate transition');
       for (const next of state.next ?? []) if (!states.has(next)) fail(at + ': unknown target state');
     }
+    for (const field of ['intakePage', 'detailPage']) if (Object.hasOwn(block, field)) id(block[field], at + '.' + field);
+    if (block.intakePage && !block.detailPage) fail(at + ': split intake needs a detail page');
+    if (Object.hasOwn(block, 'queuePriority')) {
+      list(block.queuePriority, at + '.queuePriority');
+      if (!block.queueFilters || new Set(block.queuePriority).size !== block.queuePriority.length ||
+          block.queuePriority.some(state => !states.has(state))) fail(at + ': queuePriority requires filters and distinct declared states');
+    }
     validateWorkflowRules(block, at, states);
     validateWorkflowTextFields(block, at);
     validateDurable(block, at);
@@ -157,7 +183,18 @@ export const workflowCapability = {
     validateWorkflowAccess(block, at);
     validateWorkflowReferences(block, at, states);
   },
-  validateLinks(block, { entities, at }) {
+  validateLinks(block, { entities, pages, page, registry, at }) {
+    if (block.detailPage && pages.get(block.detailPage)?.recordSource !== block.id) {
+      fail(at + ': detailPage must show records from this workflow');
+    }
+    if (block.intakePage) {
+      const intake = pages.get(block.intakePage);
+      const count = intake && [...walkBlocks(intake.blocks, registry)]
+        .filter(({ block: view }) => view.type === 'workflow-intake' && view.source === block.id).length;
+      if (!intake || intake === page || intake.recordSource || count !== 1) {
+        fail(at + ': intakePage must be a separate page with one matching workflow-intake block');
+      }
+    }
     for (const field of block.referenceFields ?? []) {
       if (!entities.has(field.target)) fail(at + ': workflow reference target must be a declared entity');
     }
@@ -213,14 +250,18 @@ export const workflowCapability = {
       }).join('');
       const values = workflowFields(block).filter(field => record.values?.[field.id] !== undefined)
         .map(field => '<div><dt>' + esc(t(field.label)) + '</dt><dd>' + esc(workflowValue(field, record.values[field.id], context)) + '</dd></div>').join('');
-      return '<li id="' + esc(anchor) + '" tabindex="-1"><div class="workflow-record-heading"><strong>' + esc(record.text) + '</strong><span class="record-state">' +
+      const title = block.detailPage ?
+        '<a href="' + esc(pagePath(appId, block.detailPage, record.id)) + '">' + esc(record.text) + '</a>' : esc(record.text);
+      return '<li id="' + esc(anchor) + '" tabindex="-1"><div class="workflow-record-heading"><strong>' + title + '</strong><span class="record-state">' +
         esc(current ? t(current.label) : record.state) + '</span></div>' +
         (values ? '<dl class="workflow-values">' + values + '</dl>' : '') + describeRun(block, record, locale) +
         (rowError && !confirmError && !reasonError ? formMessage(t(rowError.message)) : '') + actions + '</li>';
     }).join('');
-    const intake = canSubmit(block, actor) ? renderIntake(block, route, context, intakeIssue) :
+    const intake = block.intakePage ? '' : canSubmit(block, actor) ? renderIntake(block, route, context, intakeIssue) :
       '<p>Review-only view. This account cannot submit requests.</p>';
-    return '<section><h2>' + esc(t(block.heading)) + '</h2>' + notice + intake + result.form +
+    const jump = block.queuePriority && result.rows.length ?
+      '<p><a href="#' + esc(recordAnchor(block, result.rows[0].id)) + '">' + esc(t('Jump to first result')) + '</a></p>' : '';
+    return '<section><h2>' + esc(t(block.heading)) + '</h2>' + notice + intake + result.form + jump +
       (rows ? '<ul class="workflow-rows">' + rows + '</ul>' : '<p class="empty-state">' + esc(t(result.empty)) + '</p>') + result.controls + '</section>';
   },
   action(block, { segments, data, query, readRecords, saveRecords, readEntity, actor, now = Date.now }) {
@@ -291,8 +332,12 @@ export const workflowCapability = {
       saved = row;
     }
     saveRecords(rows);
+    if (!recordId && block.intakePage) return { createdRecord: saved.id };
     if (data.get('_sintheto_focus') === 'record') {
-      const focus = recordId && !matchesQueue(saved, queueFilters(block, query)) ? queueAnchor(block) : recordAnchor(block, saved.id);
+      const visible = !recordId || !block.queueFilters ||
+        visibleQueue(block, orderedQueue(block, filterWorkflowRecords(block, rows, actor), queueFilters(block, query)), query)
+          .rows.some(record => record.id === saved.id);
+      const focus = visible ? recordAnchor(block, saved.id) : queueAnchor(block);
       return { focus };
     }
   },
@@ -301,5 +346,25 @@ export const workflowCapability = {
     const rows = readRecords();
     const advanced = rows.map(row => tickDurableRecord(block, row, now, writeReceipt));
     if (advanced.some((row, index) => row !== rows[index])) saveRecords(advanced);
+  }
+};
+
+export const workflowIntakeCapability = {
+  validate(block, at) {
+    shape(block, ['type', 'heading', 'source'], at);
+    text(block.heading, at + '.heading');
+    id(block.source, at + '.source');
+  },
+  validateLinks(block, { page, workflows, at }) {
+    if (workflows.get(block.source)?.intakePage !== page.id) fail(at + ': source must point back to this intake page');
+  },
+  render(block, context) {
+    const { appId, workflowDefinition, actor, formIssue, locale: { t } } = context;
+    const workflow = workflowDefinition(block.source);
+    const issue = formIssue?.blockId === workflow.id && !formIssue.recordId ? formIssue : undefined;
+    const notice = issue && !issue.error.field ? formMessage(t(issue.error.message)) : '';
+    const intake = canSubmit(workflow, actor) ? renderIntake(workflow, '/' + appId + '/' + workflow.id, context, issue) :
+      '<p>' + esc(t('This account cannot submit requests.')) + '</p>';
+    return '<section><h2>' + esc(t(block.heading)) + '</h2>' + notice + intake + '</section>';
   }
 };

@@ -14,12 +14,14 @@ message, and cannot make a purchase.
 ## Walk through a meaningful task
 
 1. Start at **Spend overview**. Note the approved spend and escalated count.
-2. In **Request queue**, submit a synthetic purchase for $4,999 using a valid
-   department and fictional supplier. It enters standard review.
-3. Submit another for $5,000. It enters escalated review. Enter a decision reason and check the confirmation
-   and approve it; the runtime independently requires that confirmation.
+2. Open **Request a purchase**. Submit a synthetic purchase for $4,999 using
+   a valid department and fictional supplier. The record page opens in standard review.
+3. Submit another for $5,000. In **Review queue**, it appears above standard
+   requests. Search by title or jump to the first result. Enter a decision
+   reason, confirm the decision, and approve it; it leaves the default queue.
 4. Open **Purchase register** and select that row. Verify the status, supplier,
-   department, and amount. The overview's approved total should increase by $5,000.
+   department, amount, and recorded decision. The overview's approved total
+   should increase by $5,000.
 5. At a phone width the shared workspace rail becomes top navigation and the
    purchase register switches from a table to record cards.
 

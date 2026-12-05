@@ -86,3 +86,24 @@ test('workflow pagination applies after record permissions and preserves the pag
   assert.match(after, /Own oldest/);
   assert.doesNotMatch(after, /Own newest|Own middle/);
 });
+
+test('split workflow views must point back to a single intake and the matching record route', () => {
+  const registry = createBuiltinRegistry();
+  const workflow = { type: 'workflow', id: 'requests', heading: 'Queue', fieldLabel: 'Request',
+    initial: 'new', states: [{ id: 'new', label: 'New' }], queueFilters: true, queuePriority: ['new'],
+    intakePage: 'intake', detailPage: 'detail' };
+  const intake = { id: 'intake', title: 'Intake', blocks: [{ type: 'workflow-intake', source: 'requests', heading: 'New request' }] };
+  const app = { version: 1, id: 'desk', title: 'Desk', pages: [
+    { id: 'home', title: 'Review', blocks: [workflow] },
+    intake, { id: 'detail', title: 'Details', recordSource: 'requests', blocks: [{ type: 'record', heading: 'Detail' }] }
+  ] };
+  validateBlueprint(app, registry);
+  intake.blocks.push({ ...intake.blocks[0] });
+  assert.throws(() => validateBlueprint(app, registry), /one matching workflow-intake/);
+  intake.blocks.pop();
+  workflow.detailPage = 'intake';
+  assert.throws(() => validateBlueprint(app, registry), /detailPage must show records/);
+  workflow.detailPage = 'detail';
+  workflow.queuePriority = ['new', 'new'];
+  assert.throws(() => validateBlueprint(app, registry), /queuePriority requires filters and distinct declared states/);
+});

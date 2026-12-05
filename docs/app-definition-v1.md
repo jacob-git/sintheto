@@ -98,6 +98,24 @@ such as `?repairs.q=cart&repairs.state=release-review`. A decision preserves
 those filters. When the updated request leaves the filtered results, focus
 returns to the filter controls.
 
+A queue with filters may also declare `queuePriority`, an ordered list
+of distinct state IDs. When no status is selected, the queue shows only
+those states, in that order, newest first within each state. Search
+applies to that default set; choose **All statuses** to search every
+authorized row. The first-result shortcut goes to the first record on the
+current page. Existing workflows without this setting keep their behavior.
+
+### Separate intake and review
+
+Set `intakePage` on the workflow to a regular page containing exactly one
+`{ "type": "workflow-intake", "heading": "New request", "source": "requests" }`
+block, where `source` points back to the workflow ID. Place the workflow
+itself on a different page. Its view shows the queue without the submission
+form. Set `detailPage` to a record page with that workflow's `recordSource`.
+Queue titles link to those details. Invalid submissions re-render the
+intake page; successful submissions open the new record. Both pages use
+the same action endpoint, stored records, and access rules.
+
 ## Named decisions and record history
 
 A workflow can add `decisionActions` to label a manual transition and

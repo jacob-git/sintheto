@@ -190,6 +190,8 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
       const match = appAction(app, appRegistry, blockId);
       if (!match) return problem(res, 404, 'Route not found.');
       const { block, capability: { action }, page } = match;
+      const intakePage = block.type === 'workflow' && !actionSegments.length && block.intakePage ?
+        appPages(app).find(candidate => candidate.id === block.intakePage) : undefined;
       observedAction = block.id;
       if (req.headers.origin !== 'http://' + host) return problem(res, 403, 'Submit from the app page.');
       if (req.headers['content-type']?.split(';')[0].trim() !== 'application/x-www-form-urlencoded') {
@@ -213,7 +215,7 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
           type: 'workflow.rejected', app: app.id, action: block.id, status: result.status
         });
         if (block.type === 'workflow' && [409, 422].includes(result.status)) {
-          return renderPage(result.status, page, undefined, { blockId, recordId: actionSegments[0], data, error: result });
+          return renderPage(result.status, intakePage ?? page, undefined, { blockId, recordId: actionSegments[0], data, error: result });
         }
         return problem(res, result.status, result.message);
       }
@@ -228,7 +230,9 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
       const search = block.type === 'entity-list' ? entityListReturnQuery(block, url.searchParams)
         : block.type === 'workflow' ? workflowReturnQuery(block, url.searchParams, actionSegments.length > 0) : '';
       const anchor = result?.focus ? '#' + encodeURIComponent(result.focus) : '';
-      return redirect(res, pagePath(appId, page.id) + search + anchor, previewReview ? appHeaders : {});
+      const location = intakePage && result?.createdRecord ?
+        pagePath(appId, block.detailPage, result.createdRecord) + '#main-content' : pagePath(appId, page.id) + search + anchor;
+      return redirect(res, location, previewReview ? appHeaders : {});
     } catch (error) {
       if ((error instanceof CollectionLimitError || error instanceof DefinitionLimitError) && !res.headersSent) return problem(res, 507, error.message);
       console.error('Sintheto:', onDiagnostic ? 'Request failed.' : error.message);

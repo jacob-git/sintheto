@@ -2,7 +2,7 @@ import { createCapabilityRegistry } from '../registry.mjs';
 import { browseDetailCapability, contentPageCapability, formPatternCapability } from './screen-patterns.mjs';
 import { textCapability } from './text.mjs';
 import { operationsOverview } from './operations-overview.mjs';
-import { workflowCapability } from './workflow.mjs';
+import { workflowCapability, workflowIntakeCapability } from './workflow.mjs';
 
 import { entityDetailCapability } from './entity-detail.mjs';
 import { entityListCapability } from './entity-list.mjs';
@@ -19,6 +19,7 @@ export function createBuiltinRegistry() {
     .register('browse-detail', builtin(browseDetailCapability))
     .register('operations-overview', builtin(operationsOverview))
     .register('workflow', builtin(workflowCapability))
+    .register('workflow-intake', builtin(workflowIntakeCapability))
     .register('entity-form', builtin(entityFormCapability))
     .register('entity-list', builtin(entityListCapability))
     .register('entity-detail', builtin(entityDetailCapability))

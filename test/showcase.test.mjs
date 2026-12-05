@@ -77,11 +77,14 @@ test('one showcase serves the Northline and Facilities flagship workflows with i
   assert.match(register, /workflow-register-table/);
   assert.match(register, /workflow-register-cards/);
   assert.match(register, /Vehicle safety inspection kits/);
+  const intake = await get('/northline/intake');
+  assert.match(intake, /New purchase request[\s\S]*Submit and view request/);
+  assert.doesNotMatch(intake, /class="workflow-rows"/);
   assert.equal(await post('/northline/spend', { text: 'Invalid', team: 'Not an option', supplier: 'Synthetic', amount: '1' }), 422);
   const supplier = 'Example Supplier <test>';
   const rejected = await submit('/northline/spend', { text: 'Inventory scanners', team: 'Technology', supplier, amount: '-5' });
   assert.equal(rejected.status, 422);
-  assert.match(rejected.html, /<h1 id="main-content" tabindex="-1">Request queue<\/h1>/);
+  assert.match(rejected.html, /<h1 id="main-content" tabindex="-1">Request a purchase<\/h1>/);
   assert.match(rejected.html, /name="text"[^>]*value="Inventory scanners"/);
   assert.match(rejected.html, /value="Technology" selected/);
   assert.match(rejected.html, /name="supplier"[^>]*value="Example Supplier &lt;test&gt;"/);
@@ -90,10 +93,16 @@ test('one showcase serves the Northline and Facilities flagship workflows with i
   assert.equal(await post('/northline/spend', { text: 'Storage crates', team: 'Facilities', supplier, amount: '4999' }), 303);
   const created = await submit('/northline/spend', { text: 'Inventory scanners', team: 'Technology', supplier, amount: '5000', _sintheto_focus: 'record' });
   assert.equal(created.status, 303);
-  assert.match(created.location, /^\/northline\/requests#workflow-spend\.[0-9a-f-]{36}$/);
+  assert.match(created.location, /^\/northline\/purchase\/[0-9a-f-]{36}#main-content$/);
+  assert.match(await get(created.location.split('#')[0]), /Inventory scanners[\s\S]*Decision history[\s\S]*Submitted/);
   const queue = await get('/northline/requests');
-  assert.match(queue, /<strong>Storage crates<\/strong><span class="record-state">Standard review/);
-  assert.match(queue, /<strong>Inventory scanners<\/strong><span class="record-state">Escalated review/);
+  assert.doesNotMatch(queue, /name="text"|Vehicle safety inspection kits/);
+  assert.match(queue, /href="#workflow-spend\.[0-9a-f-]{36}">Jump to first result/);
+  assert.match(queue, /Inventory scanners<\/a><\/strong><span class="record-state">Escalated review[\s\S]*Storage crates<\/a><\/strong><span class="record-state">Standard review/);
+  assert.match(await get('/northline/requests?spend.state=*'), /Vehicle safety inspection kits/);
+  const narrowed = await get('/northline/requests?spend.q=scanners');
+  assert.match(narrowed, /Inventory scanners/);
+  assert.doesNotMatch(narrowed, /Storage crates/);
   const details = await get('/northline/register');
   const link = details.match(/href="(\/northline\/purchase\/[0-9a-f-]{36})">Inventory scanners/)[1];
   const id = link.split('/').at(-1);
@@ -102,7 +111,8 @@ test('one showcase serves the Northline and Facilities flagship workflows with i
   assert.equal(noConfirmation.status, 422);
   assert.match(noConfirmation.html, /aria-label="Confirm approval decision · Inventory scanners" aria-invalid="true"[^>]*autofocus/);
   const approved = await submit('/northline/spend/' + id, { current: 'escalated-review', decision: 'approve-escalated', approved: 'yes', decisionReason: 'Replaces failed equipment', _sintheto_focus: 'record' });
-  assert.deepEqual({ status: approved.status, location: approved.location }, { status: 303, location: created.location });
+  assert.deepEqual({ status: approved.status, location: approved.location }, { status: 303, location: '/northline/requests#workflow-filters-spend' });
+  assert.doesNotMatch(await get('/northline/requests'), /Inventory scanners/);
   assert.match(await get(link), /Status: Approved[\s\S]*Decision history[\s\S]*Approve purchase[\s\S]*Replaces failed equipment/);
   const crateLink = details.match(/href="(\/northline\/purchase\/[0-9a-f-]{36})">Storage crates/)[1];
   assert.equal(await post('/northline/spend/' + crateLink.split('/').at(-1), {

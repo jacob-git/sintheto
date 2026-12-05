@@ -134,6 +134,16 @@
         "body"
       ]
     },
+    "workflowIntakeBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "heading", "source"],
+      "properties": {
+        "type": { "const": "workflow-intake" },
+        "heading": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "\\S" },
+        "source": { "$ref": "#/$defs/id" }
+      }
+    },
     "workflowBlock": {
       "type": "object",
       "additionalProperties": false,
@@ -163,6 +173,15 @@
         },
         "queueFilters": {
           "type": "boolean"
+        },
+        "intakePage": { "$ref": "#/$defs/id" },
+        "detailPage": { "$ref": "#/$defs/id" },
+        "queuePriority": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/id" }
         },
         "decisionActions": {
           "type": "array",
@@ -336,6 +355,9 @@
         },
         {
           "$ref": "#/$defs/workflowBlock"
+        },
+        {
+          "$ref": "#/$defs/workflowIntakeBlock"
         },
         {
           "$ref": "#/$defs/layoutBlock"
