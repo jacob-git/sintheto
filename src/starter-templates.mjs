@@ -10,6 +10,9 @@ const entries = [
   { id: 'asset-register', name: 'Asset register', tag: 'Adaptive catalog', kind: 'data',
     detail: 'Search equipment and check its readiness, owner, and assigned location.',
     file: '../examples/templates/asset-register.json', fixtures: '../examples/templates/asset-register-fixtures.json' },
+  { id: 'church-ministry', name: 'Church Ministry Hub', tag: 'Scheduling workspace', kind: 'data',
+    detail: 'Plan services, fill serving slots, and give volunteers a quick assignment view.',
+    file: '../examples/templates/church-ministry.json', fixtures: '../examples/templates/church-ministry-fixtures.json' },
   { id: 'resource-hub', name: 'Team resource hub', tag: 'Editorial site', kind: 'content',
     detail: 'Give people a clear home for onboarding, guides, and working agreements.',
     file: '../examples/templates/resource-hub.json' }

@@ -64,7 +64,10 @@
       }
     },
     "presentation": {
-      "enum": ["workspace", "editorial"]
+      "enum": [
+        "workspace",
+        "editorial"
+      ]
     }
   },
   "required": [
@@ -413,6 +416,21 @@
           "items": {
             "$ref": "#/$defs/entityField"
           }
+        },
+        "unique": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 6,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/$defs/id"
+            }
+          }
         }
       },
       "required": [
@@ -439,7 +457,9 @@
             "text",
             "number",
             "boolean",
-            "reference"
+            "reference",
+            "date",
+            "time"
           ]
         },
         "required": {
@@ -1247,6 +1267,25 @@
                   "EUR",
                   "GBP"
                 ]
+              },
+              "where": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "field": {
+                    "$ref": "#/$defs/id"
+                  },
+                  "presence": {
+                    "enum": [
+                      "missing",
+                      "present"
+                    ]
+                  }
+                },
+                "required": [
+                  "field",
+                  "presence"
+                ]
               }
             },
             "required": [
@@ -1254,6 +1293,9 @@
             ]
           },
           "uniqueItems": true
+        },
+        "entitySource": {
+          "$ref": "#/$defs/id"
         }
       },
       "required": [
@@ -1261,9 +1303,76 @@
         "eyebrow",
         "heading",
         "body",
-        "source",
         "links",
         "metrics"
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "source"
+          ]
+        },
+        {
+          "required": [
+            "entitySource"
+          ]
+        }
+      ],
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "source"
+            ]
+          },
+          "then": {
+            "properties": {
+              "metrics": {
+                "items": {
+                  "not": {
+                    "required": [
+                      "where"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "entitySource"
+            ]
+          },
+          "then": {
+            "properties": {
+              "metrics": {
+                "items": {
+                  "not": {
+                    "anyOf": [
+                      {
+                        "required": [
+                          "states"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "sum"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "currency"
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
       ]
     }
   },

@@ -135,3 +135,17 @@ Workflow numbers and localized timer timestamps use the negotiated locale. The
 workspace, server errors, and other capabilities are not fully localized.
 For a working Spanish example, see [Volunteer Signups](../apps/volunteers.json).
 Labels change; record IDs, state IDs, URLs, and rules do not.
+
+### Schedules and related records
+
+Entity fields may use `date` (a real calendar date in `YYYY-MM-DD`, years
+1000–9999) or `time` (local 24-hour `HH:mm`, without a timezone). Entity
+`unique` accepts lists of field IDs for compound uniqueness. The local
+runtime rejects an insert or edit that duplicates an existing combination;
+constraints with a missing optional field don't apply to that record.
+
+Entity-list `filters` can include reference fields. Authors get a picker
+for the related records and, for optional relationships, an Unassigned
+option. An `operations-overview` may use `entitySource` instead of workflow
+`source` to count records. Entity metrics can include
+`where: { "field": "volunteer", "presence": "missing" }` or `"present"`.

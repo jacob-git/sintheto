@@ -1,0 +1,99 @@
+{
+  "version": 1,
+  "id": "ministry-hub",
+  "title": "Church Ministry Hub",
+  "presentation": "workspace",
+  "entities": [
+    {
+      "id": "services", "label": "Services",
+      "unique": [["date", "start"]],
+      "fields": [
+        { "id": "name", "label": "Service label", "type": "text", "required": true },
+        { "id": "date", "label": "Service date", "type": "date", "required": true },
+        { "id": "start", "label": "Local start time", "type": "time", "required": true },
+        { "id": "location", "label": "Location", "type": "text", "required": true }
+      ]
+    },
+    {
+      "id": "volunteers", "label": "Volunteers",
+      "fields": [
+        { "id": "name", "label": "Volunteer display name", "type": "text", "required": true },
+        { "id": "team", "label": "Ministry or team", "type": "text", "required": true }
+      ]
+    },
+    {
+      "id": "slots", "label": "Serving assignments",
+      "unique": [["service", "role"], ["service", "volunteer"]],
+      "fields": [
+        { "id": "role", "label": "Serving role and station", "type": "text", "required": true },
+        { "id": "service", "label": "Service", "type": "reference", "target": "services", "required": true },
+        { "id": "volunteer", "label": "Volunteer", "type": "reference", "target": "volunteers" },
+        { "id": "arrival", "label": "Local arrival time", "type": "time", "required": true },
+        { "id": "meeting", "label": "Where to meet", "type": "text", "required": true },
+        { "id": "notes", "label": "Assignment notes", "type": "text" }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "id": "home", "title": "Ministry overview",
+      "blocks": [
+        {
+          "type": "operations-overview", "eyebrow": "SUNDAY SERVICE PLANNING",
+          "heading": "Know what’s covered before Sunday.",
+          "body": "Plan services, fill open serving slots, and give volunteers one place to check when and where to arrive.",
+          "entitySource": "slots",
+          "links": [
+            { "page": "roster", "label": "Fill open slots" },
+            { "page": "assignments", "label": "Find an assignment" }
+          ],
+          "metrics": [
+            { "label": "Serving slots across all services" },
+            { "label": "Open slots", "where": { "field": "volunteer", "presence": "missing" } },
+            { "label": "Covered slots", "where": { "field": "volunteer", "presence": "present" } }
+          ]
+        },
+        {
+          "type": "content-page", "heading": "One roster, two views.",
+          "body": "Coordinators work from the roster. Volunteers can filter the assignment view by their display name and service.",
+          "sections": [
+            { "heading": "01 / Plan the service", "body": "Set the date and local start time, then add a slot for each role. Keep role and station names specific: for example, Greeter · east doors." },
+            { "heading": "02 / Fill what’s open", "body": "Filter the roster to Unassigned. Open a slot, choose a volunteer, and save. Each volunteer can hold one slot per service in this starter." },
+            { "heading": "03 / Check arrival details", "body": "Use the assignment view on a phone. Select a service or volunteer to find the role, arrival time, and meeting location. This demo does not send notifications." }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "roster", "title": "Coordinator roster",
+      "blocks": [
+        { "type": "text", "heading": "Fill the gaps in the rota", "body": "Filter by service and select Unassigned under Volunteer. Open a slot to assign or release a volunteer. The overview updates as the roster changes." },
+        {
+          "type": "entity-list", "id": "rota", "heading": "Serving slots", "entity": "slots", "editable": true,
+          "columns": ["role", "service", "volunteer", "arrival", "meeting"],
+          "search": ["role", "meeting"], "filters": ["service", "volunteer"], "sort": ["arrival", "role"], "pageSize": 12
+        }
+      ]
+    },
+    {
+      "id": "assignments", "title": "Volunteer assignments",
+      "selections": [{ "id": "assignment", "entity": "slots" }],
+      "blocks": [
+        { "type": "text", "heading": "Where and when to serve", "body": "Choose your display name and service, then open the assignment for arrival details. This is a read-only view, not a private volunteer account." },
+        {
+          "type": "browse-detail", "id": "my-rota", "entity": "slots", "selection": "assignment",
+          "list": { "heading": "Find an assignment", "columns": ["role", "service", "volunteer", "arrival"], "filters": ["service", "volunteer"], "sort": ["arrival"], "pageSize": 8 },
+          "detail": { "heading": "Arrival details", "fields": ["role", "service", "volunteer", "arrival", "meeting", "notes"] }
+        }
+      ]
+    },
+    {
+      "id": "plan", "title": "Plan a service",
+      "blocks": [
+        { "type": "form", "id": "add-service", "heading": "Schedule a service", "entity": "services", "intro": "Use a clear service label with the date, for example Dec 20 · Sunday morning. Times are local to this campus." },
+        { "type": "form", "id": "add-slot", "heading": "Add a serving slot", "entity": "slots", "intro": "Leave Volunteer blank if a slot still needs coverage. For roles with multiple people, give each station its own label." },
+        { "type": "form", "id": "add-volunteer", "heading": "Add a volunteer", "entity": "volunteers", "intro": "Use a display name and ministry team. Keep contact details and private information out of this starter." }
+      ]
+    }
+  ]
+}

@@ -1,11 +1,12 @@
 import { pagePath } from '../application.mjs';
-import { createEntityOperations, listEntityRecords } from '../entity-operations.mjs';
+import { createEntityOperations, listEntityRecords, missingReference } from '../entity-operations.mjs';
 import { defaultPresentation } from '../presentation.mjs';
 import { esc } from '../render.mjs';
 import { fail, id, list, shape, text } from '../validation.mjs';
-import { entityDisplayText, entityDisplayValue, renderEntityFields } from './entity-form.mjs';
+import { entityDisplayText, entityDisplayValue, recordLabel, renderEntityFields } from './entity-form.mjs';
 
-const searchTypes = new Set(['text', 'number', 'boolean']);
+const searchTypes = new Set(['text', 'number', 'boolean', 'date', 'time']);
+const openReference = '__unassigned';
 const optionalLists = ['search', 'filters', 'sort'];
 function keyList(value, at) {
   list(value, at);
@@ -14,6 +15,18 @@ function keyList(value, at) {
 }
 const selected = (left, right) => left === right ? ' selected' : '';
 const queryKey = (block, key) => block.id + '.' + key;
+export function entityListReturnQuery(block, query) {
+  const keys = [block.search ? 'q' : null, ...((block.filters ?? []).map(field => 'filter-' + field)),
+    ...(block.sort ? ['sort', 'order'] : []), 'page'].filter(Boolean);
+  const result = new URLSearchParams();
+  for (const key of keys) {
+    const name = queryKey(block, key);
+    const value = query.get(name);
+    if (value && value.length <= 100) result.set(name, value);
+  }
+  return result.size ? '?' + result.toString() : '';
+}
+
 
 function recordLink(row) {
   return '<a href="' + esc(row.href) + '"' + (row.selected ? ' aria-current="true"' : '') +
@@ -56,7 +69,8 @@ export const entityListCapability = {
     const fields = new Map(entity.fields.map(field => [field.id, field]));
     for (const key of ['columns', ...optionalLists]) {
       for (const column of block[key] ?? []) {
-        if (!fields.has(column) || (key !== 'columns' && !searchTypes.has(fields.get(column).type))) {
+        const field = fields.get(column);
+        if (!field || (key !== 'columns' && !searchTypes.has(field.type) && !(key === 'filters' && field.type === 'reference'))) {
           fail(at + '.' + key + ': unknown or unsupported field ' + column);
         }
       }
@@ -76,7 +90,8 @@ export const entityListCapability = {
     const filters = new Map();
     for (const key of block.filters ?? []) {
       const value = limit('filter-' + key, 100);
-      if (value) filters.set(key, value);
+      const field = fields.get(key);
+      if (value) filters.set(key, field.type === 'reference' && !field.required && value === openReference ? missingReference : value);
     }
     const rawPage = current('page');
     const page = /^\d{1,7}$/.test(rawPage) ? Number(rawPage) : 1;
@@ -98,8 +113,17 @@ export const entityListCapability = {
       block.search ? '<label>Search <input name="' + name('q') + '" value="' + esc(term) + '" maxlength="100"></label>' : '',
       ...(block.filters ?? []).map(key => {
         const field = fields.get(key);
-        const value = filters.get(key) ?? '';
+        const setting = filters.get(key);
+        const value = setting === missingReference ? openReference : setting ?? '';
         const label = 'Filter by ' + esc(field.label);
+        if (field.type === 'reference') {
+          const choices = context.readEntity(field.target).map(row =>
+            '<option value="' + esc(row.id) + '"' + selected(value, row.id) + '>' +
+            esc(recordLabel(row, entities.get(field.target))) + '</option>').join('');
+          return '<label>' + label + '<select name="' + name('filter-' + key) + '"><option value="">All</option>' +
+            (field.required ? '' : '<option value="' + openReference + '"' + selected(value, openReference) + '>Unassigned</option>') +
+            choices + '</select></label>';
+        }
         if (field.type === 'boolean') {
           return '<label>' + label + '<select name="' + name('filter-' + key) + '"><option value="">All</option>' +
             '<option value="true"' + selected(value, 'true') + '>Yes</option><option value="false"' +
@@ -131,7 +155,7 @@ export const entityListCapability = {
     const detail = found ? '<section class="entity-detail"><h3>Record details</h3><a href="' + link({ record: '' }) +
       '">Close details</a><dl>' + entity.fields.map(field => '<dt>' + esc(field.label) + '</dt><dd>' +
       entityDisplayValue(field, found.values[field.id], context) + '</dd>').join('') + '</dl>' +
-      (block.editable ? '<form method="post" action="/' + appId + '/' + block.id + '/' + esc(found.id) + '">' +
+      (block.editable ? '<form method="post" action="/' + appId + '/' + block.id + '/' + esc(found.id) + esc(entityListReturnQuery(block, query)) + '">' +
         renderEntityFields(entity, context, found.values) + '<button type="submit">Save record</button></form>' : '') + '</section>' :
       !block.selection && current('record') ? '<p>That record was not found.</p>' : '';
     const pager = '<nav class="entity-pager" aria-label="' + esc(block.heading) + ' pagination">' +

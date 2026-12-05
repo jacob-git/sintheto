@@ -22,8 +22,8 @@ function control(field, { entities, readEntity }, value) {
       '</option><option value="true"' + (value === true ? ' selected' : '') +
       '>Yes</option><option value="false"' + (value === false ? ' selected' : '') + '>No</option></select>';
   }
-  const inputType = field.type === 'number' ? 'number' : 'text';
-  const inputRules = field.type === 'number' ? ' step="any"' : ' maxlength="500"';
+  const inputType = ['number', 'date', 'time'].includes(field.type) ? field.type : 'text';
+  const inputRules = inputType === 'number' ? ' step="any"' : inputType === 'text' ? ' maxlength="500"' : '';
   const placeholder = Object.hasOwn(field, 'default') ? ' placeholder="' + esc(field.default) + '"' : '';
   const saved = value === undefined ? '' : ' value="' + esc(value) + '"';
   return '<input type="' + inputType + '"' + shared + required + inputRules + placeholder + saved + '>';
@@ -35,7 +35,7 @@ export function renderEntityFields(entity, context, values = {}) {
 }
 
 export function entityDisplayText(field, value, { entities, readEntity }) {
-  if (value === undefined) return '';
+  if (value === undefined) return field.type === 'reference' && !field.required ? 'Unassigned' : '';
   if (field.type !== 'reference') return String(value);
   const related = readEntity(field.target).find(parent => parent.id === value);
   return related ? String(recordLabel(related, entities.get(field.target))) : 'Unavailable record';

@@ -55,6 +55,9 @@
 - [ ] **SIN-009 Flagship browser quality gate.** Walk through Northline on desktop and phone and with keyboard only. Review visual hierarchy, density, empty and error states, focus, and responsive navigation. Capture real screenshots and fix issues before calling it launch-ready.
 - [ ] **SIN-010 Second flagship example.** Show a different class of app, such as asset readiness or service operations using typed relationships and search. Match the first flagship’s quality without per-app source code.
 - [x] **SIN-011 Studio starter gallery and reusable layouts.** Provide purchase approvals, service desk, asset register, and resource hub as validated app blueprints with isolated sample data. Let users switch between standard, operations, and editorial layouts without changing the blueprint’s behavior.
+- [x] **SIN-012 Church Ministry Hub starter.** Schedule services, fill roster slots, prevent duplicate assignments per service, and preview the same assignment from a separate read-only phone view. Use synthetic records only.
+- [ ] **SIN-013 Hospital facilities starter.** Track equipment availability and repairs using synthetic operational data only; no patient records or clinical workflows.
+- [ ] **SIN-014 Admin operations starter.** Build an intake, review, and decision-history flow. Secure role-based access requires SIN-502.
 
 ## Adaptive UI and design systems
 

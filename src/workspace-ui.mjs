@@ -33,6 +33,9 @@ export const workspaceCss = `
 .ops-metrics>div{background:var(--sin-surface);border:1px solid var(--sin-border);border-radius:14px;padding:.85rem 1rem;box-shadow:0 8px 24px #152a4010}
 .ops-metrics dt{color:var(--sin-muted);font-size:.84rem;font-weight:670}
 .ops-metrics dd{margin:.2rem 0 0;font-size:clamp(1.25rem,3vw,2rem);line-height:1.15;font-weight:780;letter-spacing:-.055em;overflow-wrap:anywhere}
+.workspace-main .form-pattern form,.workspace-main .entity-detail form{display:grid;gap:.7rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));align-items:end}
+.workspace-main .form-pattern label,.workspace-main .entity-detail label{display:grid;gap:.25rem;font-weight:650}
+.workspace-main .form-pattern form button,.workspace-main .entity-detail form button{justify-self:start;margin:0}
 .workspace-main .workflow-entry{display:grid;gap:.7rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));align-items:end;margin-bottom:1.4rem}
 .workflow-entry label{display:grid;font-weight:650;gap:.25rem}.workflow-entry button{justify-self:start;margin:0}
 .workspace-main .workflow-entry input,.workspace-main .workflow-entry select{width:100%;padding:.6rem .7rem}

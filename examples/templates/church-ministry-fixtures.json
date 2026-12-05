@@ -1,0 +1,19 @@
+[
+  { "scope": "entity", "collection": "services", "rows": [
+    { "id": "40000000-0000-4000-8000-000000000001", "values": { "name": "Dec 13 · Sunday morning", "date": "2026-12-13", "start": "09:30", "location": "Main sanctuary" } },
+    { "id": "40000000-0000-4000-8000-000000000002", "values": { "name": "Dec 13 · Sunday evening", "date": "2026-12-13", "start": "18:00", "location": "Chapel" } }
+  ] },
+  { "scope": "entity", "collection": "volunteers", "rows": [
+    { "id": "41000000-0000-4000-8000-000000000001", "values": { "name": "Jordan Lee", "team": "Welcome" } },
+    { "id": "41000000-0000-4000-8000-000000000002", "values": { "name": "Casey Morgan", "team": "Media" } },
+    { "id": "41000000-0000-4000-8000-000000000003", "values": { "name": "Sam Rivera", "team": "Service support" } },
+    { "id": "41000000-0000-4000-8000-000000000004", "values": { "name": "Taylor Quinn", "team": "Welcome" } }
+  ] },
+  { "scope": "entity", "collection": "slots", "rows": [
+    { "id": "42000000-0000-4000-8000-000000000001", "values": { "role": "Greeter · east doors", "service": "40000000-0000-4000-8000-000000000001", "volunteer": "41000000-0000-4000-8000-000000000001", "arrival": "09:00", "meeting": "East lobby welcome desk", "notes": "Pick up the welcome cards before doors open." } },
+    { "id": "42000000-0000-4000-8000-000000000002", "values": { "role": "Slides operator", "service": "40000000-0000-4000-8000-000000000001", "volunteer": "41000000-0000-4000-8000-000000000002", "arrival": "08:45", "meeting": "Sanctuary media desk", "notes": "Confirm the opening slide sequence before the sound check." } },
+    { "id": "42000000-0000-4000-8000-000000000003", "values": { "role": "Greeter · west doors", "service": "40000000-0000-4000-8000-000000000001", "arrival": "09:00", "meeting": "West lobby welcome desk", "notes": "The spare name tags are in the top drawer." } },
+    { "id": "42000000-0000-4000-8000-000000000004", "values": { "role": "Room reset", "service": "40000000-0000-4000-8000-000000000002", "volunteer": "41000000-0000-4000-8000-000000000003", "arrival": "17:25", "meeting": "Chapel side entrance", "notes": "Set out the folding signs and check the aisle is clear." } },
+    { "id": "42000000-0000-4000-8000-000000000005", "values": { "role": "Welcome desk host", "service": "40000000-0000-4000-8000-000000000002", "arrival": "17:35", "meeting": "Chapel foyer desk", "notes": "Set out the service guides and point guests toward the chapel." } }
+  ] }
+]

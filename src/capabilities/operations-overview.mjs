@@ -4,9 +4,13 @@ import { fail, id, list, shape, text } from '../validation.mjs';
 
 export const operationsOverview = {
   validate(block, at) {
-    shape(block, ['type', 'eyebrow', 'heading', 'body', 'source', 'links', 'metrics'], at);
+    shape(block, ['type', 'eyebrow', 'heading', 'body', 'source', 'entitySource', 'links', 'metrics'], at);
     text(block.eyebrow, at + '.eyebrow'); text(block.heading, at + '.heading');
-    text(block.body, at + '.body', 1000); id(block.source, at + '.source');
+    text(block.body, at + '.body', 1000);
+    const workflow = Object.hasOwn(block, 'source');
+    if (workflow === Object.hasOwn(block, 'entitySource')) fail(at + ': choose exactly one overview source');
+    if (workflow) id(block.source, at + '.source');
+    else id(block.entitySource, at + '.entitySource');
     list(block.links, at + '.links'); list(block.metrics, at + '.metrics');
     if (block.links.length > 3 || block.metrics.length > 6) fail(at + ': too many links or metrics');
     for (const link of block.links) {
@@ -14,7 +18,12 @@ export const operationsOverview = {
       id(link.page, at + '.link.page'); text(link.label, at + '.link.label');
     }
     for (const metric of block.metrics) {
-      shape(metric, ['label', 'states', 'sum', 'currency'], at + '.metric');
+      shape(metric, workflow ? ['label', 'states', 'sum', 'currency'] : ['label', 'where'], at + '.metric');
+      if (Object.hasOwn(metric, 'where')) {
+        shape(metric.where, ['field', 'presence'], at + '.metric.where');
+        id(metric.where.field, at + '.metric.where.field');
+        if (!['missing', 'present'].includes(metric.where.presence)) fail(at + ': metric presence must be missing or present');
+      }
       text(metric.label, at + '.metric.label');
       if (Object.hasOwn(metric, 'states')) {
         list(metric.states, at + '.metric.states');
@@ -27,23 +36,25 @@ export const operationsOverview = {
       }
     }
   },
-  validateLinks(block, { workflows, pages, at }) {
-    const source = workflows.get(block.source);
-    if (!source) fail(at + ': overview requires a declared workflow');
+  validateLinks(block, { workflows, entities, pages, at }) {
+    const source = block.source ? workflows.get(block.source) : entities.get(block.entitySource);
+    if (!source) fail(at + ': overview requires a declared workflow or entity');
     for (const link of block.links) {
       const page = pages.get(link.page);
       if (!page || page.recordSource) fail(at + ': overview link requires a regular app page');
     }
     for (const metric of block.metrics) {
+      if (metric.where && !source.fields?.some(field => field.id === metric.where.field)) fail(at + ': metric requires a declared entity field');
       if ((metric.states ?? []).some(state => !source.states.some(entry => entry.id === state))) fail(at + ': unknown metric state');
       if (metric.sum && !source.numberFields?.some(field => field.id === metric.sum)) fail(at + ': sum requires a workflow number field');
     }
   },
-  render(block, { appId, readRecords, locale }) {
+  render(block, { appId, readRecords, readEntity, locale }) {
     const { lang, t, number } = locale;
-    const rows = readRecords(block.source);
+    const rows = block.source ? readRecords(block.source) : readEntity(block.entitySource);
     const metrics = block.metrics.map(metric => {
-      const relevant = metric.states ? rows.filter(row => metric.states.includes(row.state)) : rows;
+      const relevant = metric.states ? rows.filter(row => metric.states.includes(row.state)) :
+        metric.where ? rows.filter(row => Object.hasOwn(row.values, metric.where.field) === (metric.where.presence === 'present')) : rows;
       const sum = metric.sum ? relevant.reduce((total, row) =>
         total + (Number.isFinite(row.values?.[metric.sum]) ? row.values[metric.sum] : 0), 0) : relevant.length;
       const value = metric.currency ? new Intl.NumberFormat(lang, { style: 'currency', currency: metric.currency }).format(sum) : number(sum);

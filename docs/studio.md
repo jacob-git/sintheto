@@ -40,6 +40,7 @@ Choose **Start with a template** to load a validated blueprint:
 | Service desk | Internal request intake, a queue with assignment and resolution states, and a request register. |
 | Asset register | A searchable, filterable equipment catalog with a responsive detail pane and typed location relationships. |
 | Team resource hub | An editorial onboarding and reference site with multiple pages and no workflow requirement. |
+| Church Ministry Hub | A service schedule, coordinator roster, coverage counts, and a phone-friendly volunteer assignment view. |
 
 Sample records are added only to the local preview, not exported. Starting
 from a template replaces the open draft. You can edit the app title, home
@@ -51,3 +52,6 @@ entities or actions, but saving an edit resets the simulated preview data.
 To use a blueprint outside Studio, export it and place the file in the
 target runtime's apps directory. The receiving runtime will validate it,
 and it starts without preview fixtures.
+
+See the [Ministry Hub walkthrough](ministry-hub.md) for an example of two
+different views operating on the same schedule.

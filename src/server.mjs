@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { entityListReturnQuery } from './capabilities/entity-list.mjs';
 import { createBuiltinRegistry } from './capabilities/builtins.mjs';
 import { createFileStorage } from './storage.mjs';
 import { appAction, appPages, pagePath, walkBlocks } from './application.mjs';
@@ -133,7 +134,8 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
         saveRecords: rows => storage.save('workflow', appId, blockId, rows)
       });
       if (error) return problem(res, error.status, error.message);
-      return redirect(res, pagePath(appId, page.id), previewReview ? appHeaders : {});
+      const search = block.type === 'entity-list' ? entityListReturnQuery(block, url.searchParams) : '';
+      return redirect(res, pagePath(appId, page.id) + search, previewReview ? appHeaders : {});
     } catch (error) {
       console.error('Sintheto:', error.message);
       if (!res.headersSent) problem(res, 500, 'Sintheto could not complete this request.');

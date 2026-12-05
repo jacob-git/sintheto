@@ -2,6 +2,16 @@ import { randomUUID } from 'node:crypto';
 import { readEntityForm } from './entities.mjs';
 
 const limit = 1000;
+export const missingReference = Symbol('unassigned reference');
+function uniqueConflict(entity, rows, values, except) {
+  for (const key of entity.unique ?? []) {
+    if (key.some(field => !Object.hasOwn(values, field))) continue;
+    if (rows.some(row => row.id !== except && key.every(field => row.values[field] === values[field]))) {
+      const labels = key.map(id => entity.fields.find(field => field.id === id).label);
+      return { status: 409, message: 'A record already uses this combination: ' + labels.join(' and ') + '.' };
+    }
+  }
+}
 
 // All mutations go through the same synchronous read/validate/write path.
 // Storage is scoped by app in the caller.
@@ -12,10 +22,13 @@ export function createEntityOperations({ entities, readEntity, saveEntity }) {
     return entity;
   };
   function create(entityId, form) {
-    const parsed = readEntityForm(definition(entityId), form, readEntity);
+    const entity = definition(entityId);
+    const parsed = readEntityForm(entity, form, readEntity);
     if (parsed.error) return { status: 422, message: parsed.error };
     const rows = readEntity(entityId);
     if (rows.length >= limit) return { status: 409, message: 'This local demo supports 1,000 records per entity.' };
+    const conflict = uniqueConflict(entity, rows, parsed.values);
+    if (conflict) return conflict;
     const record = { id: randomUUID(), values: parsed.values };
     saveEntity(entityId, [...rows, record]);
     return { record };
@@ -27,6 +40,8 @@ export function createEntityOperations({ entities, readEntity, saveEntity }) {
     if (index === -1) return { status: 404, message: 'Record not found.' };
     const parsed = readEntityForm(entity, form, readEntity);
     if (parsed.error) return { status: 422, message: parsed.error };
+    const conflict = uniqueConflict(entity, rows, parsed.values, recordId);
+    if (conflict) return conflict;
     const record = { ...rows[index], values: parsed.values };
     rows[index] = record;
     saveEntity(entityId, rows);
@@ -44,7 +59,7 @@ export function listEntityRecords(rows, { search, filters, sort, descending, pag
   const term = normalize(search.term);
   const found = rows.filter(({ values }) =>
     (!term || search.fields.some(key => normalize(values[key]).includes(term))) &&
-    [...filters].every(([key, value]) => normalize(values[key]) === normalize(value))
+    [...filters].every(([key, value]) => (value === missingReference ? !Object.hasOwn(values, key) : normalize(values[key]) === normalize(value)))
   );
   if (sort) found.sort((a, b) => {
     const x = a.values[sort], y = b.values[sort];

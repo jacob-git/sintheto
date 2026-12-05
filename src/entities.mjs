@@ -1,10 +1,17 @@
 import { fail, id, list, shape, text } from './validation.mjs';
 
-const types = ['text', 'number', 'boolean', 'reference'];
+const types = ['text', 'number', 'boolean', 'date', 'time', 'reference'];
+function calendarDate(value) {
+  if (typeof value !== 'string' || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(value + 'T00:00:00Z');
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
 const validValue = (type, value) => ({
   text: () => typeof value === 'string' && value.trim().length > 0 && value.length <= 500,
   number: () => typeof value === 'number' && Number.isFinite(value),
-  boolean: () => typeof value === 'boolean'
+  boolean: () => typeof value === 'boolean',
+  date: () => calendarDate(value),
+  time: () => typeof value === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)
 })[type]?.() ?? false;
 
 export const entityCollection = app => new Map((app.entities ?? []).map(entity => [entity.id, entity]));
@@ -15,7 +22,7 @@ export function validateEntities(app) {
   const entities = new Map();
   for (const [i, entity] of app.entities.entries()) {
     const at = 'entities[' + i + ']';
-    shape(entity, ['id', 'label', 'fields'], at);
+    shape(entity, ['id', 'label', 'fields', 'unique'], at);
     id(entity.id, at + '.id'); text(entity.label, at + '.label');
     list(entity.fields, at + '.fields');
     if (entities.has(entity.id)) fail(at + ': duplicate entity id');
@@ -37,6 +44,20 @@ export function validateEntities(app) {
         if (Object.hasOwn(field, 'default') && !validValue(field.type, field.default)) {
           fail(fieldAt + ': invalid default for ' + field.type);
         }
+      }
+    }
+    if (Object.hasOwn(entity, 'unique')) {
+      list(entity.unique, at + '.unique');
+      if (entity.unique.length > 8) fail(at + ': at most eight unique keys');
+      const keys = new Set();
+      for (const key of entity.unique) {
+        list(key, at + '.unique key');
+        if (key.length > 6 || key.some(field => !fields.has(field)) || new Set(key).size !== key.length) {
+          fail(at + ': unique keys must use distinct declared fields');
+        }
+        const signature = [...key].sort().join(',');
+        if (keys.has(signature)) fail(at + ': duplicate unique key');
+        keys.add(signature);
       }
     }
   }
