@@ -10,6 +10,7 @@ Sintheto reads UTF-8 JSON files from the apps directory on each request. Keep de
 | `id` | Stable slug: a lowercase ASCII letter followed by up to 47 lowercase letters, digits, or hyphens. Unique across app files. |
 | `title` | Nonblank display text, at most 200 characters. |
 | `blocks` | For a single-page app, an ordered list of 1–100 blocks. |
+| `entities` | Optional list of typed data models and references in the same app. |
 | `pages` | For a multi-page app, an ordered list of 1–100 pages. Use exactly one of `blocks` and `pages`. |
 
 The app is available at `/<app-id>`. Unknown fields and unregistered block types are rejected, and if multiple files claim the same ID, none of those files is loaded. Other valid apps keep working and the local index gives an error for each skipped definition.
@@ -27,6 +28,14 @@ See [equipment requests](../apps/requests.json) for a complete example.
 **Records list:** `type: "records"`, `heading`, `source` (a workflow ID in the same app), and `detailPage` (the ID of a record page for that workflow).
 
 **Record detail:** `type: "record"` and `heading`. Use only on a record page. It renders the row resolved for that URL, not a duplicate copy in the definition.
+
+**Entity form:** `type: "entity-form"`, a unique action `id`, a `heading`, and `entity` referring to a declared model. The runtime renders inputs for the declared fields and a simple summary of saved records.
+
+## Typed entities and relationships
+
+An entity has a unique `id`, a `label`, and 1–100 fields with unique `id` values, a `label`, a `type`, optional `required`, and (for scalar fields) an optional typed `default`. The field types are `text` (up to 500 trimmed characters), `number` (finite decimal values), `boolean`, and `reference`. A reference requires a `target` entity ID in the same app and stores the ID of an existing target record. Reference fields cannot have defaults. Missing optional fields without defaults are omitted rather than stored as null.
+
+The action at `POST /<app-id>/<form-id>` accepts field names from its entity config and validates types and references on the server. A valid create gets HTTP 303; invalid data gets 422. This prototype does not update or delete entity records. [Equipment Inventory](../apps/inventory.json) shows a request pointing to a record in the equipment catalog.
 
 ## Pages and navigation
 

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { createBuiltinRegistry } from './capabilities/builtins.mjs';
 import { id } from './validation.mjs';
 import { appAction, appPages, pagePath } from './application.mjs';
+import { entityCollection } from './entities.mjs';
 import { loadApps } from './definition.mjs';
 import { esc, index, page, render } from './render.mjs';
 
@@ -53,6 +54,7 @@ function collectionStore(directory) {
 }
 export function createAppServer({ directory, dataDirectory, registry = createBuiltinRegistry(), assets = new Map() }) {
   const store = collectionStore(dataDirectory);
+  const entityStore = collectionStore(join(dataDirectory, 'entities'));
   const appHeaders = assets.size ? {
     'content-security-policy': headers['content-security-policy'] + "; script-src 'self'"
   } : {};
@@ -78,6 +80,14 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
       const [appId, blockId, ...actionSegments] = segments;
       const app = definitions.apps.get(appId);
       if (!app) return problem(res, 404, 'App not found.');
+      const entities = entityCollection(app);
+      const assertEntity = entityId => {
+        if (!entities.has(entityId)) throw new Error('Unknown entity collection: ' + entityId);
+      };
+      const entityAccess = {
+        entities,
+        readEntity: entityId => { assertEntity(entityId); return entityStore.read(appId, entityId); }
+      };
       if (req.method === 'GET') {
         const page = appPages(app).find(candidate => candidate.id === (blockId ?? 'home'));
         if (!page) return problem(res, 404, 'Page not found.');
@@ -87,10 +97,10 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
           if (actionSegments.length !== 1) return problem(res, 404, 'Record not found.');
           const record = readRecords(page.recordSource).find(item => item.id === recordId);
           if (!record) return problem(res, 404, 'Record not found.');
-          return respond(res, 200, render(app, page, registry, readRecords, record), appHeaders);
+          return respond(res, 200, render(app, page, registry, readRecords, record, entityAccess), appHeaders);
         }
         if (actionSegments.length !== 0) return problem(res, 404, 'Page not found.');
-        return respond(res, 200, render(app, page, registry, readRecords), appHeaders);
+        return respond(res, 200, render(app, page, registry, readRecords, undefined, entityAccess), appHeaders);
       }
       const match = appAction(app, registry, blockId);
       if (!match) return problem(res, 404, 'Route not found.');
@@ -104,6 +114,8 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
       const error = await action(block, {
         segments: actionSegments,
         data,
+        ...entityAccess,
+        saveEntity: (entityId, rows) => { assertEntity(entityId); entityStore.save(appId, entityId, rows); },
         readRecords: () => store.read(appId, blockId),
         saveRecords: rows => store.save(appId, blockId, rows)
       });

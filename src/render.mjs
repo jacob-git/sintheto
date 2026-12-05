@@ -13,9 +13,9 @@ export function index({ apps, errors }) {
   return page('Sintheto', '<h1>Sintheto</h1><p>The blueprint is the app.</p>' +
     (links ? '<ul>' + links + '</ul>' : '<p>Add a JSON definition to the apps directory.</p>') + warnings);
 }
-export function render(app, current, registry, readRecords, record) {
+export function render(app, current, registry, readRecords, record, entityAccess) {
   const context = {
-    appId: app.id, readRecords, record,
+    appId: app.id, readRecords, record, ...entityAccess,
     renderBlocks: blocks => blocks.map(block => registry.get(block.type).render(block, context)).join('')
   };
   const localLinks = appPages(app).filter(p => !p.recordSource).map(p =>

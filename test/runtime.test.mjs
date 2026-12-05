@@ -56,6 +56,7 @@ test('one live CLI hosts two samples, then loads a third with no restart or code
   await cp('apps', apps, { recursive: true });
   await rm(join(apps, 'volunteers.json'));
   await rm(join(apps, 'review.json'));
+  await rm(join(apps, 'inventory.json'));
   running = await start(apps, data);
 
   let approvedPath;
@@ -141,4 +142,33 @@ test('a definition composes nested layouts and navigates from a list to a live d
   assert.match((await get(url, path)).html, /Status: reviewed/);
   assert.equal((await get(url, '/review/record/not-there')).status, 404);
   assert.equal((await get(url, '/review/missing')).status, 404);
+});
+
+test('typed entity forms apply defaults and resolve references to existing records', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'sintheto-entities-'));
+  const apps = join(root, 'apps');
+  const data = join(root, 'data');
+  let running;
+  t.after(async () => { await running?.stop(); await rm(root, { recursive: true, force: true }); });
+  await cp('apps', apps, { recursive: true });
+  running = await start(apps, data);
+  const { url } = running;
+  const invalid = await post(url, '/inventory/add-equipment', { name: 'Camera', quantity: 'not a number' });
+  assert.equal(invalid.status, 422);
+  assert.deepEqual(await post(url, '/inventory/add-equipment', { name: 'Camera' }),
+    { status: 303, location: '/inventory' });
+  const equipment = JSON.parse(await readFile(join(data, 'entities', 'inventory.equipment.json'), 'utf8'));
+  assert.equal(equipment.length, 1);
+  assert.deepEqual(equipment[0].values, { name: 'Camera', quantity: 1, available: true });
+  const item = equipment[0].id;
+  let page = await get(url, '/inventory/requests');
+  assert.match(page.html, new RegExp('<option value="' + item + '">Camera</option>'));
+  assert.equal((await post(url, '/inventory/add-request', { requester: 'Volunteer', item: 'missing' })).status, 422);
+  assert.deepEqual(await post(url, '/inventory/add-request', { requester: 'Volunteer', item }),
+    { status: 303, location: '/inventory/requests' });
+  const requests = JSON.parse(await readFile(join(data, 'entities', 'inventory.requests.json'), 'utf8'));
+  assert.equal(requests.length, 1);
+  assert.deepEqual(requests[0].values, { requester: 'Volunteer', item });
+  page = await get(url, '/inventory/requests');
+  assert.match(page.html, /Volunteer · Camera/);
 });

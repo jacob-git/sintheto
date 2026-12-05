@@ -3,15 +3,17 @@ import { join } from 'node:path';
 
 import { fail, id, list, shape, text } from './validation.mjs';
 
+import { validateEntities } from './entities.mjs';
 import { appPages, walkBlocks } from './application.mjs';
 
 export function validate(app, registry) {
-  shape(app, ['version', 'id', 'title', 'blocks', 'pages'], 'app');
+  shape(app, ['version', 'id', 'title', 'blocks', 'pages', 'entities'], 'app');
   if (app.version !== 1) fail('version must be 1');
   id(app.id, 'app.id'); text(app.title, 'app.title');
   const hasPages = Object.hasOwn(app, 'pages');
   if (Object.hasOwn(app, 'blocks') === hasPages) fail('app must have either blocks or pages');
   if (hasPages) list(app.pages, 'app.pages');
+  const entities = validateEntities(app);
   const actionIds = new Set();
   const workflows = new Map();
   const pages = new Map();
@@ -45,7 +47,7 @@ export function validate(app, registry) {
   for (const page of pages.values()) {
     if (page.recordSource && !workflows.has(page.recordSource)) fail('unknown recordSource on page ' + page.id);
   }
-  for (const { block, capability, page, at } of links) capability.validateLinks(block, { page, pages, workflows, at });
+  for (const { block, capability, page, at } of links) capability.validateLinks(block, { page, pages, workflows, entities, at });
   return app;
 }
 

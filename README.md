@@ -17,6 +17,7 @@ Open **http://127.0.0.1:3000/**. The index lists the built-in examples:
 - **Sintheto Field Guide** (/website): a content site defined entirely in JSON.
 - **Equipment Requests** (/requests): submit a request, then approve or decline it.
 - **Equipment Review** (/review): navigate from a review list to an individual record.
+- **Equipment Inventory** (/inventory): define typed equipment records and link requests to them.
 - **Volunteer Signups** (/volunteers): join the waitlist, confirm a signup, and check the volunteer in.
 
 Workflows keep separate records in `./.sintheto` across restarts.

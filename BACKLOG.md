@@ -7,7 +7,7 @@
 - Start with the first unchecked item in **Next**, unless it is blocked. Move on when its acceptance check passes. Use the stable IDs in commits and discussions.
 - Update the checkbox and the **Current focus** line in the same change that completes the item. Keep wishlist items unchecked until verified. Split a task here if it gets too large.
 - Work on `main` unless the owner asks for a branch. Follow [AGENTS.md](AGENTS.md), especially approval before any third-party runtime dependency. Run `npm test` for runtime changes.
-- **Current focus: SIN-201, add typed entities and relationships.** Keep the default runtime dependency-free.
+- **Current focus: SIN-202, add reusable entity data operations.** Keep the default runtime dependency-free.
 
 ## Product guardrails
 
@@ -37,7 +37,7 @@
 
 ## Grow the app model: data, state, and actions
 
-- [ ] **SIN-201 Typed entities and relationships.** Define fields, defaults, validation, and simple references between records. **Done when:** an equipment request can reference an item in a catalog without application code.
+- [x] **SIN-201 Typed entities and relationships.** Define fields, defaults, validation, and simple references between records. **Done when:** an equipment request can reference an item in a catalog without application code.
 - [ ] **SIN-202 Reusable data operations.** Add validated create, read, update, list, and lookup actions; support filtering, sorting, search, and pagination through controlled inputs. **Done when:** a directory with many entries is searchable, filterable, and paginated from JSON.
 - [ ] **SIN-203 Data bindings and shared page state.** Define typed bindings and a shared selected-record ID without direct module-to-module imports. **Done when:** a grid and an independently registered detail view stay synchronized.
 - [ ] **SIN-204 Richer workflow primitives.** Add reusable conditions, validation, scoped event triggers, and bounded sequences of named actions. **Done when:** a request above a threshold follows a different path without a custom script.
