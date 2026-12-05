@@ -1,4 +1,5 @@
 import { canReview, canSubmit, hasRole, validateWorkflowAccess } from '../access.mjs';
+import { pagePath } from '../application.mjs';
 import { randomUUID } from 'node:crypto';
 import { recordLabel } from '../entities.mjs';
 import { esc } from '../render.mjs';
@@ -25,10 +26,45 @@ function describeRun(block, record, { t, date }) {
   return pieces.length ? '<p class="workflow-run">' + esc(t('Run')) + ': ' + esc(pieces.join(' · ')) + '</p>' : '';
 }
 
+const pageKey = block => block.id + '.page';
+const requestedPage = (block, query) => {
+  const raw = query?.get(pageKey(block));
+  return /^\d{1,6}$/.test(raw ?? '') && Number(raw) > 0 ? Number(raw) : 1;
+};
+export function workflowReturnQuery(block, query, isTransition) {
+  if (!block.pageSize || !isTransition) return '';
+  const page = requestedPage(block, query);
+  return page > 1 ? '?' + new URLSearchParams({ [pageKey(block)]: String(page) }) : '';
+}
+
+function pageRecords(block, records, { appId, pageId, query, locale }) {
+  if (!block.pageSize) return { rows: records, controls: '', actionQuery: '' };
+  const { t, number } = locale;
+  const last = Math.max(1, Math.ceil(records.length / block.pageSize));
+  const active = Math.min(requestedPage(block, query), last);
+  const end = records.length - (active - 1) * block.pageSize;
+  const rows = records.slice(Math.max(0, end - block.pageSize), end).reverse();
+  const link = (page, label) => {
+    const next = new URLSearchParams(query);
+    if (page === 1) next.delete(pageKey(block));
+    else next.set(pageKey(block), String(page));
+    return '<a href="' + esc(pagePath(appId, pageId) + (next.size ? '?' + next : '')) + '">' + esc(t(label)) + '</a>';
+  };
+  const controls = last === 1 ? '' : '<nav class="workflow-pagination" aria-label="' +
+    esc(t(block.heading) + ' · ' + t('Pages')) + '">' +
+    (active > 1 ? link(active - 1, 'Previous') : '') +
+    '<span>' + esc(t('Page') + ' ' + number(active) + ' ' + t('of') + ' ' + number(last)) + '</span>' +
+    (active < last ? link(active + 1, 'Next') : '') + '</nav>';
+  return { rows, controls, actionQuery: active > 1 ? '?' + new URLSearchParams({ [pageKey(block)]: String(active) }) : '' };
+}
+
 export const workflowCapability = {
   validate(block, at) {
-    shape(block, ['type', 'id', 'heading', 'fieldLabel', 'initial', 'states', 'numberFields', 'textFields', 'referenceFields', 'exclusiveActive', 'events', 'durable', 'access'], at);
+    shape(block, ['type', 'id', 'heading', 'fieldLabel', 'initial', 'states', 'numberFields', 'textFields', 'referenceFields', 'exclusiveActive', 'events', 'durable', 'access', 'pageSize'], at);
     text(block.heading, at + '.heading');
+    if (Object.hasOwn(block, 'pageSize') && (!Number.isInteger(block.pageSize) || block.pageSize < 1 || block.pageSize > 100)) {
+      fail(at + ': pageSize must be an integer from 1 to 100');
+    }
     text(block.fieldLabel, at + '.fieldLabel'); list(block.states, at + '.states');
     const states = new Set();
     for (const state of block.states) {
@@ -78,7 +114,8 @@ export const workflowCapability = {
         (field.required ? ' required' : '') + '><option value="">' + esc(t('Select a record')) + '</option>' +
         options + '</select></label>';
     }).join('');
-    const rows = readRecords(block.id).map(record => {
+    const result = pageRecords(block, readRecords(block.id), context);
+    const rows = result.rows.map(record => {
       const current = block.states.find(state => state.id === record.state);
       const timed = record.run?.timer?.status === 'waiting' ? record.run.timer.next : null;
       const actions = (canReview(block, actor, record) ? current?.next ?? [] : []).filter(next => next !== timed).map(next => {
@@ -88,7 +125,7 @@ export const workflowCapability = {
       const values = workflowFields(block).filter(field => record.values?.[field.id] !== undefined)
         .map(field => '<span> · ' + esc(t(field.label)) + ': ' + esc(workflowValue(field, record.values[field.id], context)) + '</span>').join('');
       return '<li><strong>' + esc(record.text) + '</strong> <span>· ' + esc(current ? t(current.label) : record.state) + '</span>' + values + describeRun(block, record, locale) +
-        (actions ? '<form method="post" action="' + route + '/' + esc(record.id) + '"><input type="hidden" name="current" value="' +
+        (actions ? '<form method="post" action="' + route + '/' + esc(record.id) + esc(result.actionQuery) + '"><input type="hidden" name="current" value="' +
           esc(record.state) + '">' + (isApprovalState(block, record.state)
             ? '<label><input type="checkbox" name="approved" value="yes" required> ' + esc(t('Confirm approval decision')) + '</label>' : '') +
           actions + '</form>' : '') + '</li>';
@@ -98,7 +135,7 @@ export const workflowCapability = {
       '" name="text" required maxlength="200"></div>' + referenceInputs + textInputs + numericInputs + ' <button type="submit">' +
       esc(t('Submit')) + '</button></form>' : '<p>Review-only view. This account cannot submit requests.</p>';
     return '<section><h2>' + esc(t(block.heading)) + '</h2>' + intake +
-      (rows ? '<ul class="workflow-rows">' + rows + '</ul>' : '<p>' + esc(t('No records yet.')) + '</p>') + '</section>';
+      (rows ? '<ul class="workflow-rows">' + rows + '</ul>' : '<p>' + esc(t('No records yet.')) + '</p>') + result.controls + '</section>';
   },
   action(block, { segments, data, readRecords, saveRecords, readEntity, actor, now = Date.now }) {
     // From read through save there is no await: one server process serializes these mutations.

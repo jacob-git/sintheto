@@ -7,7 +7,7 @@
 - Start with the first unchecked item in **Next**, unless it is blocked. Move on when its acceptance check passes. Use the stable IDs in commits and discussions.
 - Update the checkbox and the **Current focus** line in the same change that completes the item. Keep wishlist items unchecked until verified. Split a task here if it gets too large.
 - Work on `main` unless the owner asks for a branch. Follow [AGENTS.md](AGENTS.md), especially approval before any third-party runtime dependency. Run `npm test` for runtime changes.
-- **Current focus: SIN-009, flagship browser quality gate; SIN-505b diagnostics and pagination are next independent runtime work; SIN-406 awaits a configured provider for live verification.** Keep the default runtime dependency-free.
+- **Current focus: SIN-009, flagship browser quality gate; SIN-505c diagnostics are the next independent runtime work; SIN-406 awaits a configured provider for live verification.** Keep the default runtime dependency-free.
 
 ## Product guardrails
 
@@ -95,7 +95,8 @@
 - [x] **SIN-504a Local release history and action trace.** Record activation and rollback operators, summarize blueprint capabilities, and tie successful runtime actions to the exact release and definition.
 - [ ] **SIN-504b Production audit and approval history.** Record who changed definitions, approved publishes, and ran actions. Show what a release can read or do and what checks passed. **Done when:** a maintainer can trace an action and a deployment to their exact definition. Reuse existing verification tools before considering a separate release checker.
 - [x] **SIN-505a Managed release cache and HTTP scale baseline.** Verify publish, rollback, and failure invalidation, and benchmark multiple release and record counts. [Benchmark](docs/runtime-benchmark.md).
-- [ ] **SIN-505b Operational targets and diagnostics.** Set production workload targets, add validation and workflow diagnostics, and measure mixed load and paginated records. **Done when:** a documented benchmark shows where the single-process design stops meeting agreed targets.
+- [x] **SIN-505b Paginated workflow queues.** Bound HTML rendering after authorization, preserve review position, and measure the throughput impact.
+- [ ] **SIN-505c Operational targets and diagnostics.** Set production workload targets, add validation and workflow diagnostics, and measure mixed load and paginated records. **Done when:** a documented benchmark shows where the single-process design stops meeting agreed targets.
 - [x] **SIN-506 Self-hosted and embedded distribution.** Document one install hosting many apps; evaluate an SDK for embedding the runtime in an existing product. **Done when:** a new team can serve more than one app from one deployment and embedding requires no repo per app. [Verified from a private tarball install](docs/self-hosting.md).
 - [x] **SIN-507a Host session lifecycle.** Offer a cookie-backed adapter for upstream-verified identities, with expiry, rotation, revocation and tenant scope. Verify protected routes with synthetic identities.
 - [ ] **SIN-507b Production identity-provider integration.** Document and verify a real host sign-in/session integration and its lifecycle, separately from the fictional Studio actor switcher.

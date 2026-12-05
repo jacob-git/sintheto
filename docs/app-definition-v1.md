@@ -79,6 +79,17 @@ The runtime generates HTML forms from the workflow config:
 - `POST /<app-id>/<workflow-id>/<record-id>` takes `current` and `next`. The server compares `current` with the saved state and checks that `next` is allowed from there. Success is HTTP 303; a stale or disallowed transition is 409.
 - Unknown apps, routes, or records return 404. Invalid form values return 422; non-form submissions return 415. Browser submissions must be same-origin. This is a loopback demo with no user accounts or role-based permissions.
 
+## Workflow queue pagination
+
+Add `"pageSize": 25` to a `workflow` block to show at most 25 visible
+requests at a time (allowed: 1–100). Opted-in queues show newest records
+first and use a block-specific URL parameter such as `?repairs.page=2`.
+Approval and other transitions return to the displayed queue page; new
+requests return to page one. Authorization filters records before
+pagination. A queue without `pageSize` retains its original rendering
+and ordering. This setting does not change a register, metrics, or
+workflow storage behavior.
+
 ## Workflow rules
 
 A workflow may declare `numberFields` (`id`, `label`, optional `required`) and `events.created` or `events.transitioned`. Numeric form values must be finite. An event runs before the record is saved; a failed requirement or an illegal state change leaves storage unchanged.

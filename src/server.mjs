@@ -1,5 +1,6 @@
 import { canReadApp, canWriteApp, checkedActor, filterWorkflowRecords } from './access.mjs';
 import { createServer } from 'node:http';
+import { workflowReturnQuery } from './capabilities/workflow.mjs';
 import { entityListReturnQuery } from './capabilities/entity-list.mjs';
 import { createBuiltinRegistry } from './capabilities/builtins.mjs';
 import { CollectionLimitError, createFileStorage } from './storage.mjs';
@@ -166,7 +167,8 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
           });
         } catch { console.error('Sintheto: could not write action audit event.'); }
       }
-      const search = block.type === 'entity-list' ? entityListReturnQuery(block, url.searchParams) : '';
+      const search = block.type === 'entity-list' ? entityListReturnQuery(block, url.searchParams)
+        : block.type === 'workflow' ? workflowReturnQuery(block, url.searchParams, actionSegments.length > 0) : '';
       return redirect(res, pagePath(appId, page.id) + search, previewReview ? appHeaders : {});
     } catch (error) {
       if ((error instanceof CollectionLimitError || error instanceof DefinitionLimitError) && !res.headersSent) return problem(res, 507, error.message);

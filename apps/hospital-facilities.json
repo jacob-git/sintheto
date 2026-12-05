@@ -65,7 +65,7 @@
         { "type": "text", "heading": "Equipment faults only", "body": "Enter an asset, a brief fault description, and the reporting unit. Do not enter names, identifiers, or other patient information." },
         {
           "type": "workflow", "id": "repairs", "heading": "Report and track an equipment fault", "fieldLabel": "Fault summary",
-          "initial": "reported",
+          "initial": "reported", "pageSize": 12,
           "referenceFields": [{ "id": "asset", "label": "Equipment", "target": "equipment", "required": true }],
           "textFields": [
             { "id": "unit", "label": "Reporting unit", "required": true },

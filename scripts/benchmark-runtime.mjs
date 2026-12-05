@@ -9,6 +9,7 @@ import { publishRelease, releaseDefinitions } from '../src/releases.mjs';
 import { createAppServer } from '../src/server.mjs';
 import { createFileStorage } from '../src/storage.mjs';
 
+const paginate = process.argv.includes('--paginate');
 const cases = [
   { apps: 5, history: 1, rows: 100, concurrency: 4 },
   { apps: 25, history: 10, rows: 1000, concurrency: 8 },
@@ -26,7 +27,7 @@ async function fixture(root, config) {
     blocks: [
       { type: 'text', heading: 'Operations', body: 'Synthetic scale benchmark.' },
       { type: 'workflow', id: 'requests', heading: 'Requests', fieldLabel: 'Request',
-        initial: 'submitted', states: [{ id: 'submitted', label: 'Submitted' }] }
+        initial: 'submitted', ...(paginate ? { pageSize: 25 } : {}), states: [{ id: 'submitted', label: 'Submitted' }] }
     ]
   });
   const write = (i, data) => writeFile(join(drafts, 'desk-' + i + '.json'), JSON.stringify(data));
@@ -52,6 +53,7 @@ async function measure(environment, config, cache) {
     assert.equal(response.status, 200);
     const body = await response.text();
     assert.ok(body.includes('Synthetic request #' + (config.rows - 1)));
+    if (paginate) assert.doesNotMatch(body, /Synthetic request #0<\/strong>/);
     return Buffer.byteLength(body);
   };
   try {
@@ -69,7 +71,7 @@ async function measure(environment, config, cache) {
     const elapsed = performance.now() - start;
     samples.sort((a, b) => a - b);
     const p = rank => samples[Math.ceil(samples.length * rank) - 1].toFixed(1);
-    console.log(JSON.stringify({ ...config, cache, requests: samples.length, bytes,
+    console.log(JSON.stringify({ ...config, cache, paginate, requests: samples.length, bytes,
       p50Ms: Number(p(0.5)), p95Ms: Number(p(0.95)), requestsPerSecond: Number((1000 * samples.length / elapsed).toFixed(1)) }));
   } finally {
     await new Promise(resolve => {

@@ -38,3 +38,14 @@ changes that identity, triggering a fresh fingerprint, capability pin,
 and definition check. A missing or invalid ledger is rejected rather
 than serving a stale snapshot. This optimization applies to managed
 releases, not a directory of mutable drafts.
+
+## Paginated queues
+
+Repeat with `node scripts/benchmark-runtime.mjs --paginate` to render
+25 visible rows per page. In the 50-app, 20-release, 5,000-row,
+16-concurrent-request case with caching, one Linux x64 run measured
+6,305 HTML bytes, 37.3 ms p95, and 474 requests/s, compared with the
+unpaged baseline above. The smaller response doesn't eliminate JSON
+collection reads or authorization filtering; both still process the
+collection. The synthetic fixture is injected directly into storage
+and is not a claim that the demo allows 5,000 workflow submissions.
