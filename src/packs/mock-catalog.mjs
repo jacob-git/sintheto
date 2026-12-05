@@ -13,7 +13,9 @@ const catalogs = {
   ]
 };
 
+const version = '1.0.0';
 const connectorTable = {
+  catalog: { provider: 'mock-catalog', version },
   validate(block, at) {
     shape(block, ['type', 'heading', 'connector', 'operation', 'input', 'columns'], at);
     text(block.heading, at + '.heading');
@@ -46,7 +48,7 @@ const connectorTable = {
 
 export const mockCatalogPack = {
   id: 'mock-catalog',
-  version: '1.0.0',
+  version,
   capabilities: { 'connector-table': connectorTable },
   connectors: {
     'demo-catalog': {

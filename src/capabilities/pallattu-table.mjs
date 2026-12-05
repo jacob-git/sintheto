@@ -43,6 +43,7 @@ export function registerPallattuTable(registry, { fromDirectory = process.cwd() 
 
 export function registerTableWithModule(registry, moduleSource) {
   registry.register('table', {
+    catalog: { provider: '@pallattu/table', version: packageVersion },
     scripts: [mountPath],
     validate(block, at) {
       shape(block, ['type', 'heading', 'data', 'columns'], at);

@@ -10,16 +10,17 @@ import { layoutCapability } from './layout.mjs';
 import { recordCapability, recordsCapability } from './records.mjs';
 
 export function createBuiltinRegistry() {
+  const builtin = capability => ({ ...capability, catalog: { builtin: true } });
   return createCapabilityRegistry()
-    .register('text', textCapability)
-    .register('content-page', contentPageCapability)
-    .register('form', formPatternCapability)
-    .register('browse-detail', browseDetailCapability)
-    .register('workflow', workflowCapability)
-    .register('entity-form', entityFormCapability)
-    .register('entity-list', entityListCapability)
-    .register('entity-detail', entityDetailCapability)
-    .register('layout', layoutCapability)
-    .register('records', recordsCapability)
-    .register('record', recordCapability);
+    .register('text', builtin(textCapability))
+    .register('content-page', builtin(contentPageCapability))
+    .register('form', builtin(formPatternCapability))
+    .register('browse-detail', builtin(browseDetailCapability))
+    .register('workflow', builtin(workflowCapability))
+    .register('entity-form', builtin(entityFormCapability))
+    .register('entity-list', builtin(entityListCapability))
+    .register('entity-detail', builtin(entityDetailCapability))
+    .register('layout', builtin(layoutCapability))
+    .register('records', builtin(recordsCapability))
+    .register('record', builtin(recordCapability));
 }

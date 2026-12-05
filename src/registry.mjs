@@ -29,9 +29,24 @@ export function createCapabilityRegistry() {
         children: capability.children,
         validateLinks: capability.validateLinks,
         tick: capability.tick,
-        scripts: Object.freeze([...scripts])
+        scripts: Object.freeze([...scripts]),
+        catalog: capability.catalog === undefined ? undefined : JSON.stringify(capability.catalog)
       }));
       return registry;
+    },
+    catalogEntries() {
+      return [...entries.keys()].sort().map(type => {
+        const entry = entries.get(type);
+        return { type, action: !!entry.action, nested: !!entry.children,
+          metadata: entry.catalog ? JSON.parse(entry.catalog) : undefined };
+      });
+    },
+    catalogConnectors() {
+      return [...connectors.keys()].sort().map(name => {
+        const { operations, permissions } = connectors.get(name);
+        return { name, permissions, operations: Object.fromEntries(Object.keys(operations).sort().map(key =>
+          [key, { input: operations[key].input, rows: operations[key].rows }])) };
+      });
     },
     get(type) { return entries.get(type); },
     getConnector(name) { return connectors.get(name); },

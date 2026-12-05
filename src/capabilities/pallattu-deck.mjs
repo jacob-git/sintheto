@@ -1,6 +1,6 @@
 import { esc } from '../render.mjs';
 import { fail, id, list, shape, text } from '../validation.mjs';
-import { readPallattuPackage } from '../packs/pallattu-assets.mjs';
+import { pallattuVersion, readPallattuPackage } from '../packs/pallattu-assets.mjs';
 import { chartKinds, countsTable, workflowCounts } from '../packs/workflow-metrics.mjs';
 
 const siblings = ['data', 'layout', 'charts', 'table'];
@@ -42,6 +42,7 @@ export function registerDeckWithAssets(registry, modules, stylesheet) {
     if (!modules.has(name)) throw new Error('Dashboard assets are missing ' + name);
   }
   registry.register('dashboard', {
+    catalog: { provider: '@pallattu/deck', version: pallattuVersion },
     scripts: [mountPath],
     validate(block, at) {
       shape(block, ['type', 'id', 'heading', 'datasets', 'widgets'], at);

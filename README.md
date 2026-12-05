@@ -110,3 +110,9 @@ This is a local, single-process demo, not a hosted platform. It binds to the loo
 Run the same app definitions with `--theme midnight` or a host theme file such as
 `--theme-file examples/midnight-theme.json`. Theme tokens can restyle individual
 registered capabilities without changing the app JSON or workflow. See [themes](docs/themes.md).
+
+### Installed capability catalog
+
+Use `node src/cli.mjs catalog` to export the runtime's supported blocks,
+examples, and JSON Schema for humans and AI. Add the same pack flags used by
+`serve` and `validate`. See [the installed catalog](docs/catalog.md).

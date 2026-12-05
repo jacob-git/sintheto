@@ -4,6 +4,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { backupStorage, migrateStorage, restoreStorage } from './storage-snapshot.mjs';
 import { createAppServer } from './server.mjs';
+import { exportCatalog } from './catalog.mjs';
 import { loadApps } from './definition.mjs';
 import { createBuiltinRegistry } from './capabilities/builtins.mjs';
 import { mockCatalogPack } from './packs/mock-catalog.mjs';
@@ -11,7 +12,7 @@ import { registerPallattuDeck } from './capabilities/pallattu-deck.mjs';
 import { registerPallattuChart } from './capabilities/pallattu-chart.mjs';
 import { registerPallattuTable } from './capabilities/pallattu-table.mjs';
 
-const usage = 'Usage: sintheto serve [apps-directory] [--port 3000] [--data-dir ./.sintheto] [--theme midnight | --theme-file theme.json]\n       sintheto validate [apps-directory]\n       Add --pallattu-table to enable the optional Pallattu table pack.\n       Add --mock-catalog to enable the local mock connector.\n       Add --pallattu-charts to enable the optional chart pack.\n       Add --pallattu-deck to enable the optional view-only dashboard pack.\n       sintheto backup <snapshot.json> [--data-dir ./.sintheto]\n       sintheto restore <snapshot.json> --data-dir <new-directory>\n       sintheto migrate <snapshot.json> --plan <plan.json> --output <new-snapshot.json>';
+const usage = 'Usage: sintheto serve [apps-directory] [--port 3000] [--data-dir ./.sintheto] [--theme midnight | --theme-file theme.json]\n       sintheto validate [apps-directory]\n       sintheto catalog [pack flags]\n       Add --pallattu-table to enable the optional Pallattu table pack.\n       Add --mock-catalog to enable the local mock connector.\n       Add --pallattu-charts to enable the optional chart pack.\n       Add --pallattu-deck to enable the optional view-only dashboard pack.\n       sintheto backup <snapshot.json> [--data-dir ./.sintheto]\n       sintheto restore <snapshot.json> --data-dir <new-directory>\n       sintheto migrate <snapshot.json> --plan <plan.json> --output <new-snapshot.json>';
 async function run() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
@@ -38,9 +39,10 @@ async function run() {
     console.log((command === 'backup' ? 'Backed up ' : 'Restored ') + count + ' storage file(s).');
     return;
   }
-  if (!['serve', 'validate'].includes(command) || positionals.length > 2 || values.plan || values.output) throw new Error(usage);
+  if (!['serve', 'validate', 'catalog'].includes(command) || positionals.length > 2 || values.plan || values.output) throw new Error(usage);
   const directory = resolve(input ?? './apps');
-  if (!(await stat(directory).catch(() => null))?.isDirectory()) throw new Error('Apps directory not found: ' + directory);
+  if (command === 'catalog' && (input !== undefined || values.port !== undefined || values['data-dir'] !== undefined)) throw new Error(usage);
+  if (command !== 'catalog' && !(await stat(directory).catch(() => null))?.isDirectory()) throw new Error('Apps directory not found: ' + directory);
   const registry = createBuiltinRegistry();
   if (values['mock-catalog']) registry.installPack(mockCatalogPack, ['fixtures:read']);
   const assets = new Map([
@@ -48,6 +50,7 @@ async function run() {
     ...(values['pallattu-charts'] ? registerPallattuChart(registry) : []),
     ...(values['pallattu-deck'] ? registerPallattuDeck(registry) : [])
   ]);
+  if (command === 'catalog') { console.log(JSON.stringify(exportCatalog(registry), null, 2)); return; }
   if (command === 'validate') {
     if (values.port !== undefined || values['data-dir'] !== undefined) throw new Error(usage);
     const { apps, errors } = await loadApps(directory, registry);

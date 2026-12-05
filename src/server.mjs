@@ -3,6 +3,7 @@ import { createBuiltinRegistry } from './capabilities/builtins.mjs';
 import { createFileStorage } from './storage.mjs';
 import { appAction, appPages, pagePath, walkBlocks } from './application.mjs';
 import { entityCollection } from './entities.mjs';
+import { exportCatalog } from './catalog.mjs';
 import { loadApps } from './definition.mjs';
 import { createPresentation } from './presentation.mjs';
 import { localize } from './localization.mjs';
@@ -58,6 +59,9 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
       if (req.method === 'GET' && assets.has(url.pathname)) {
         const type = url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript';
         return respond(res, 200, assets.get(url.pathname), { 'content-type': type + '; charset=utf-8' });
+      }
+      if (req.method === 'GET' && url.pathname === '/__sintheto/catalog') {
+        return respond(res, 200, JSON.stringify(exportCatalog(registry)), { 'content-type': 'application/json; charset=utf-8' });
       }
       const segments = url.pathname.split('/').filter(Boolean);
       const definitions = await loadApps(directory, registry);

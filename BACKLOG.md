@@ -7,7 +7,7 @@
 - Start with the first unchecked item in **Next**, unless it is blocked. Move on when its acceptance check passes. Use the stable IDs in commits and discussions.
 - Update the checkbox and the **Current focus** line in the same change that completes the item. Keep wishlist items unchecked until verified. Split a task here if it gets too large.
 - Work on `main` unless the owner asks for a branch. Follow [AGENTS.md](AGENTS.md), especially approval before any third-party runtime dependency. Run `npm test` for runtime changes.
-- **Current focus: SIN-304, improve accessibility and internationalization.** Keep the default runtime dependency-free.
+- **Current focus: SIN-402, draft and edit definitions from intent.** Keep the default runtime dependency-free.
 
 ## Product guardrails
 
@@ -58,11 +58,13 @@
 - [ ] **SIN-304 Accessibility and internationalization.** Support keyboard use, focus, labels, contrast, locale-aware formats, and translatable text. **Done when:** the sample flows are usable with a keyboard and one sample supports a second locale without duplicating its workflow.
   - Implemented: app language negotiation, Spanish Volunteer Signups, focus and skip links, and automated checks for built-in theme contrast. Remaining: verify representative flows with keyboard only in a browser.
 - [ ] **SIN-305 Role- or preference-aware presentation.** Let the same definition choose appropriate views without treating hidden UI as security. **Done when:** two roles see different options and the backend independently enforces actual permissions.
+  - Requires server-side identity and authorization (SIN-502); presentation alone cannot satisfy this item.
 - [ ] **SIN-306 Native rendering, only if justified.** Prove mobile Safari first. Evaluate a native renderer only when a workflow needs native capabilities that mobile web cannot supply. **Done when:** a native proof of concept shares the app definition and action contract with web.
+  - Parked until mobile Safari is verified and a workload needs a capability unavailable on mobile web.
 
 ## AI authoring and Studio
 
-- [ ] **SIN-401 Export the installed catalog.** Expose capabilities, signatures, examples, and limits to authors and AI. **Done when:** a generated definition can be checked against the exact catalog installed on the target runtime.
+- [x] **SIN-401 Export the installed catalog.** Expose capabilities, signatures, examples, and limits to authors and AI. **Done when:** a generated definition can be checked against the exact catalog installed on the target runtime.
 - [ ] **SIN-402 Generate and edit definitions from a prompt.** Accept a goal and return a validated JSON draft or a patch to an existing definition. Treat unsupported features as missing capabilities, not a reason to invent code. **Done when:** supported requests produce valid files without hand edits and unsupported requests produce a useful explanation.
 - [ ] **SIN-403 Safe preview and review.** Provide sample data, a readable diff, and desktop/mobile preview before publishing. Approved actions with side effects stay disabled or simulated in preview by default. **Done when:** a user can compare drafts and click through a workflow without touching real data.
 - [ ] **SIN-404 Browser-based Studio.** Make authoring and preview available without a terminal or repo; support export/import for portability. **Done when:** a user can create, edit, preview, and export a definition without seeing JSON unless they choose to.

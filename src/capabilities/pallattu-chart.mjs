@@ -1,6 +1,6 @@
 import { esc } from '../render.mjs';
 import { fail, id, shape, text } from '../validation.mjs';
-import { readPallattuPackage } from '../packs/pallattu-assets.mjs';
+import { pallattuVersion, readPallattuPackage } from '../packs/pallattu-assets.mjs';
 import { chartKinds, countsTable, workflowCounts } from '../packs/workflow-metrics.mjs';
 
 const vendorPath = '/__sintheto/pallattu-charts-0.4.0.mjs';
@@ -24,6 +24,7 @@ export function registerPallattuChart(registry, options) {
 }
 export function registerChartWithModule(registry, moduleSource) {
   registry.register('chart', {
+    catalog: { provider: '@pallattu/charts', version: pallattuVersion },
     scripts: [mountPath],
     validate(block, at) {
       shape(block, ['type', 'heading', 'data', 'kind'], at);
