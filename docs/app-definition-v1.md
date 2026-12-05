@@ -79,7 +79,7 @@ The runtime generates HTML forms from the workflow config:
 - `POST /<app-id>/<workflow-id>/<record-id>` takes `current` and `next`. The server compares `current` with the saved state and checks that `next` is allowed from there. Success is HTTP 303; a stale or disallowed transition is 409.
 - Unknown apps, routes, or records return 404. Invalid form values return 422; non-form submissions return 415. Browser submissions must be same-origin. This is a loopback demo with no user accounts or role-based permissions.
 
-## Workflow queue pagination
+## Workflow queue pagination and filters
 
 Add `"pageSize": 25` to a `workflow` block to show at most 25 visible
 requests at a time (allowed: 1–100). Opted-in queues show newest records
@@ -89,6 +89,14 @@ requests return to page one. Authorization filters records before
 pagination. A queue without `pageSize` retains its original rendering
 and ordering. This setting does not change a register, metrics, or
 workflow storage behavior.
+
+Set `"queueFilters": true` to add title search and a status filter. Search
+matches a substring of the request title without regard to case. The status
+picker lists the workflow's declared states. Both controls apply to the
+authorized records before pagination and use block-specific URL parameters
+such as `?repairs.q=cart&repairs.state=release-review`. A decision preserves
+those filters. When the updated request leaves the filtered results, focus
+returns to the filter controls.
 
 ## Workflow rules
 

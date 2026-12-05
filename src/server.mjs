@@ -185,6 +185,7 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
         now,
         segments: actionSegments,
         data,
+        query: url.searchParams,
         ...entityAccess,
         saveEntity: (entityId, rows) => { assertEntity(entityId); storage.save('entity', appId, entityId, rows); },
         readRecords: () => storage.read('workflow', appId, blockId),

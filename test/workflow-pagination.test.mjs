@@ -14,7 +14,7 @@ test('workflow pagination applies after record permissions and preserves the pag
       { id: 'queue', title: 'Queue', blocks: [{
         type: 'workflow', id: 'requests', heading: 'Review requests', fieldLabel: 'Request',
         initial: 'submitted', states: [{ id: 'submitted', label: 'Submitted', next: ['approved'] }, { id: 'approved', label: 'Approved' }],
-        access: { submitRoles: ['submitter'], reviewRoles: ['reviewer'] }, pageSize: 2
+        access: { submitRoles: ['submitter'], reviewRoles: ['reviewer'] }, pageSize: 2, queueFilters: true
       }] }
     ]
   };
@@ -24,6 +24,9 @@ test('workflow pagination applies after record permissions and preserves the pag
     rejected.pages[1].blocks[0].pageSize = pageSize;
     assert.throws(() => validateBlueprint(rejected, registry), /pageSize must be an integer/);
   }
+  const invalidFilters = structuredClone(app);
+  invalidFilters.pages[1].blocks[0].queueFilters = 'yes';
+  assert.throws(() => validateBlueprint(invalidFilters, registry), /queueFilters must be true or false/);
   const storage = createMemoryStorage();
   storage.save('workflow', 'desk', 'requests', [
     ['item-a', 'Own oldest', 'author-a'], ['item-b', 'Other oldest', 'author-b'],
@@ -64,4 +67,22 @@ test('workflow pagination applies after record permissions and preserves the pag
   assert.equal(post.status, 303);
   assert.equal(post.headers.get('location'), '/desk/queue?requests.page=2#workflow-requests.item-c');
   assert.match(await read('?requests.page=2', 'reviewer'), /Own middle<\/strong><span class="record-state">Approved/);
+
+  const filtered = await read('?requests.q=OWN&requests.state=submitted');
+  assert.match(filtered, /2 matching requests/);
+  assert.match(filtered, /Own newest[\s\S]*Own oldest/);
+  assert.doesNotMatch(filtered, /Own middle|Other newest|Other oldest|>Next<\/a>/);
+  const forbidden = await read('?requests.q=other');
+  assert.match(forbidden, /No requests match these filters/);
+  assert.doesNotMatch(forbidden, /Other newest|Other oldest/);
+  const queue = '?requests.q=own&requests.state=submitted';
+  const filteredReview = await fetch(base + '/desk/requests/item-e' + queue, {
+    method: 'POST', redirect: 'manual', headers: { origin: base, cookie: 'fixture-reviewer' },
+    body: new URLSearchParams({ current: 'submitted', next: 'approved', _sintheto_focus: 'record' })
+  });
+  assert.equal(filteredReview.headers.get('location'), '/desk/queue' + queue + '#workflow-filters-requests');
+  const after = await read(queue, 'reviewer');
+  assert.match(after, /1 matching request<\/p>/);
+  assert.match(after, /Own oldest/);
+  assert.doesNotMatch(after, /Own newest|Own middle/);
 });

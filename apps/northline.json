@@ -48,6 +48,8 @@
           "heading": "Purchase requests",
           "fieldLabel": "Purchase title",
           "initial": "intake",
+          "pageSize": 12,
+          "queueFilters": true,
           "textFields": [
             { "id": "team", "label": "Department", "required": true, "choices": ["Field Operations", "Facilities", "Technology", "Customer Support"] },
             { "id": "supplier", "label": "Supplier", "required": true }

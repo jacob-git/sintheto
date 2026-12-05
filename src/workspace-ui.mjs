@@ -78,6 +78,11 @@ export const appCss = `
 .entity-table td a{font-weight:620}
 .entity-pager,.workflow-pagination{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;color:var(--sin-muted);font-size:.83rem}
 .workflow-pagination{margin-top:.8rem}
+.workflow-filter-panel{margin:0 0 .75rem;padding:.85rem;border:1px solid var(--sin-border);border-radius:.75rem;background:var(--sin-canvas)}
+.workflow-filters{display:flex;align-items:end;gap:.65rem;flex-wrap:wrap;scroll-margin-top:1rem}
+.workflow-filters label{display:grid;gap:.3rem;flex:1 1 11rem;min-width:0;font-size:.86rem;font-weight:630}
+.workflow-filters a{align-self:center;font-size:.88rem}
+.app-body .workflow-result-count{margin:.55rem 0 0;font-size:.82rem}
 .browse-detail-pattern{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,.85fr);align-items:start;gap:1rem}
 .browse-detail-pattern>div{min-width:0}
 .entity-detail a{display:inline-block;margin-bottom:.5rem;font-size:.88rem}

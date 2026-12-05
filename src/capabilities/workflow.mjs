@@ -27,18 +27,56 @@ function describeRun(block, record, { t, date }) {
 }
 
 const pageKey = block => block.id + '.page';
+const searchKey = block => block.id + '.q';
+const stateKey = block => block.id + '.state';
+const queueAnchor = block => 'workflow-filters-' + block.id;
 const requestedPage = (block, query) => {
   const raw = query?.get(pageKey(block));
   return /^\d{1,6}$/.test(raw ?? '') && Number(raw) > 0 ? Number(raw) : 1;
 };
+function queueFilters(block, query) {
+  if (!block.queueFilters) return { term: '', state: '' };
+  const term = (query?.get(searchKey(block)) ?? '').trim().slice(0, 100);
+  const state = query?.get(stateKey(block));
+  return { term, state: block.states.some(entry => entry.id === state) ? state : '' };
+}
+function queueQuery(block, { term, state }, page) {
+  const params = new URLSearchParams();
+  if (term) params.set(searchKey(block), term);
+  if (state) params.set(stateKey(block), state);
+  if (block.pageSize && page > 1) params.set(pageKey(block), String(page));
+  return params.size ? '?' + params : '';
+}
+const matchesQueue = (record, { term, state }) => (!state || record.state === state) &&
+  (!term || record.text.toLowerCase().includes(term.toLowerCase()));
 export function workflowReturnQuery(block, query, isTransition) {
-  if (!block.pageSize || !isTransition) return '';
-  const page = requestedPage(block, query);
-  return page > 1 ? '?' + new URLSearchParams({ [pageKey(block)]: String(page) }) : '';
+  return isTransition ? queueQuery(block, queueFilters(block, query), requestedPage(block, query)) : '';
 }
 
-function pageRecords(block, records, { appId, pageId, query, locale }) {
-  if (!block.pageSize) return { rows: records, controls: '', actionQuery: '' };
+function filterForm(block, path, query, filters, count, { t, number }) {
+  if (!block.queueFilters) return '';
+  const controls = new Set([pageKey(block), searchKey(block), stateKey(block)]);
+  const retained = [...(query ?? [])].filter(([key]) => !controls.has(key));
+  const inputs = retained.map(([key, value]) => '<input type="hidden" name="' + esc(key) + '" value="' + esc(value) + '">').join('');
+  const remaining = new URLSearchParams(retained);
+  const clear = filters.term || filters.state ? '<a href="' + esc(path + (remaining.size ? '?' + remaining : '')) + '">' + esc(t('Clear filters')) + '</a>' : '';
+  const options = block.states.map(({ id, label }) => '<option value="' + id + '"' + (filters.state === id ? ' selected' : '') +
+    '>' + esc(t(label)) + '</option>').join('');
+  return '<div class="workflow-filter-panel"><form class="workflow-filters" id="' + queueAnchor(block) + '" tabindex="-1" ' +
+    'method="get" action="' + esc(path) + '" aria-label="' + esc(t('Filter requests')) + '">' + inputs +
+    '<label>' + esc(t('Search requests')) + ' <input type="search" name="' + searchKey(block) + '" maxlength="100" value="' + esc(filters.term) + '"></label>' +
+    '<label>' + esc(t('Status')) + ' <select name="' + stateKey(block) + '"><option value="">' + esc(t('All statuses')) + '</option>' + options + '</select></label>' +
+    '<button type="submit">' + esc(t('Apply filters')) + '</button>' + clear + '</form>' +
+    '<p class="workflow-result-count">' + esc(number(count) + ' ' + t(count === 1 ? 'matching request' : 'matching requests')) + '</p></div>';
+}
+
+function pageRecords(block, authorizedRecords, { appId, pageId, query, locale }) {
+  const filters = queueFilters(block, query);
+  const records = filters.term || filters.state ? authorizedRecords.filter(row => matchesQueue(row, filters)) : authorizedRecords;
+  const path = pagePath(appId, pageId);
+  const form = filterForm(block, path, query, filters, records.length, locale);
+  const empty = filters.term || filters.state ? 'No requests match these filters.' : 'No records yet.';
+  if (!block.pageSize) return { rows: records, form, empty, controls: '', actionQuery: queueQuery(block, filters, 1) };
   const { t, number } = locale;
   const last = Math.max(1, Math.ceil(records.length / block.pageSize));
   const active = Math.min(requestedPage(block, query), last);
@@ -48,14 +86,14 @@ function pageRecords(block, records, { appId, pageId, query, locale }) {
     const next = new URLSearchParams(query);
     if (page === 1) next.delete(pageKey(block));
     else next.set(pageKey(block), String(page));
-    return '<a href="' + esc(pagePath(appId, pageId) + (next.size ? '?' + next : '')) + '">' + esc(t(label)) + '</a>';
+    return '<a href="' + esc(path + (next.size ? '?' + next : '')) + '">' + esc(t(label)) + '</a>';
   };
   const controls = last === 1 ? '' : '<nav class="workflow-pagination" aria-label="' +
     esc(t(block.heading) + ' · ' + t('Pages')) + '">' +
     (active > 1 ? link(active - 1, 'Previous') : '') +
     '<span>' + esc(t('Page') + ' ' + number(active) + ' ' + t('of') + ' ' + number(last)) + '</span>' +
     (active < last ? link(active + 1, 'Next') : '') + '</nav>';
-  return { rows, controls, actionQuery: active > 1 ? '?' + new URLSearchParams({ [pageKey(block)]: String(active) }) : '' };
+  return { rows, form, empty, controls, actionQuery: queueQuery(block, filters, active) };
 }
 
 const focusControl = '<input type="hidden" name="_sintheto_focus" value="record">';
@@ -91,11 +129,12 @@ function renderIntake(block, route, { locale: { t }, entities, readEntity }, iss
 
 export const workflowCapability = {
   validate(block, at) {
-    shape(block, ['type', 'id', 'heading', 'fieldLabel', 'initial', 'states', 'numberFields', 'textFields', 'referenceFields', 'exclusiveActive', 'events', 'durable', 'access', 'pageSize'], at);
+    shape(block, ['type', 'id', 'heading', 'fieldLabel', 'initial', 'states', 'numberFields', 'textFields', 'referenceFields', 'exclusiveActive', 'events', 'durable', 'access', 'pageSize', 'queueFilters'], at);
     text(block.heading, at + '.heading');
     if (Object.hasOwn(block, 'pageSize') && (!Number.isInteger(block.pageSize) || block.pageSize < 1 || block.pageSize > 100)) {
       fail(at + ': pageSize must be an integer from 1 to 100');
     }
+    if (Object.hasOwn(block, 'queueFilters') && typeof block.queueFilters !== 'boolean') fail(at + ': queueFilters must be true or false');
     text(block.fieldLabel, at + '.fieldLabel'); list(block.states, at + '.states');
     const states = new Set();
     for (const state of block.states) {
@@ -157,17 +196,17 @@ export const workflowCapability = {
     }).join('');
     const intake = canSubmit(block, actor) ? renderIntake(block, route, context, intakeIssue) :
       '<p>Review-only view. This account cannot submit requests.</p>';
-    return '<section><h2>' + esc(t(block.heading)) + '</h2>' + notice + intake +
-      (rows ? '<ul class="workflow-rows">' + rows + '</ul>' : '<p class="empty-state">' + esc(t('No records yet.')) + '</p>') + result.controls + '</section>';
+    return '<section><h2>' + esc(t(block.heading)) + '</h2>' + notice + intake + result.form +
+      (rows ? '<ul class="workflow-rows">' + rows + '</ul>' : '<p class="empty-state">' + esc(t(result.empty)) + '</p>') + result.controls + '</section>';
   },
-  action(block, { segments, data, readRecords, saveRecords, readEntity, actor, now = Date.now }) {
+  action(block, { segments, data, query, readRecords, saveRecords, readEntity, actor, now = Date.now }) {
     // From read through save there is no await: one server process serializes these mutations.
     if (segments.length > 1) return { status: 404, message: 'Route not found.' };
     const [recordId] = segments;
     if (!recordId && !canSubmit(block, actor)) return { status: 403, message: 'This account cannot submit requests.' };
     if (recordId && block.access && !hasRole(actor, block.access.reviewRoles)) return { status: 403, message: 'This account cannot review requests.' };
     const rows = readRecords();
-    let savedId = recordId;
+    let saved;
     if (!recordId) {
       const value = data.get('text')?.trim();
       if (!value || value.length > 200) return { status: 422, message: 'Enter 1 to 200 characters.', field: 'text' };
@@ -188,7 +227,7 @@ export const workflowCapability = {
       const entered = enterDurableState(block, result.record, undefined, now());
       if (entered.error) return entered.error;
       rows.push(entered.record);
-      savedId = entered.record.id;
+      saved = entered.record;
     } else {
       const row = rows.find(record => record.id === recordId);
       if (!row) return { status: 404, message: 'Record not found.' };
@@ -214,9 +253,13 @@ export const workflowCapability = {
       if (block.access) {
         row.lastDecision = { actorId: actor.id, at: new Date(now()).toISOString(), from: current.id, to: row.state };
       }
+      saved = row;
     }
     saveRecords(rows);
-    if (data.get('_sintheto_focus') === 'record') return { focus: recordAnchor(block, savedId) };
+    if (data.get('_sintheto_focus') === 'record') {
+      const focus = recordId && !matchesQueue(saved, queueFilters(block, query)) ? queueAnchor(block) : recordAnchor(block, saved.id);
+      return { focus };
+    }
   },
   tick(block, { now, readRecords, saveRecords, writeReceipt }) {
     if (!block.durable) return;
