@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { createStudioDraftStore, StaleStudioSaveError } from './studio-drafts.mjs';
 import { createDemoIdentity, demoActors } from './demo-identity.mjs';
 import { appPages } from './application.mjs';
 import { loadStarter, loadStarterBlueprint, loadStarterCards } from './starter-templates.mjs';
@@ -68,7 +70,7 @@ function editableBlocks(app) {
     workflow: pages.flatMap(page => page.blocks).find(block => block.type === 'workflow')
   };
 }
-function studioPage(starterCards, draft, revision, error, goal = '', actor = null, provider = false) {
+function studioPage(starterCards, draft, revision, error, goal = '', actor = null, provider = false, local = null) {
   const version = '<input type="hidden" name="revision" value="' + revision + '">';
   const { content, workflow } = editableBlocks(draft);
   const editFields = (content ? '<label for="headline">Home headline</label><input id="headline" name="headline" required maxlength="200" value="' +
@@ -97,18 +99,37 @@ function studioPage(starterCards, draft, revision, error, goal = '', actor = nul
     '<button class="secondary" type="submit">Switch demo identity</button></form>' : '';
   const canPreview = !draft?.access || (draft.id === 'admin-operations' && actor);
   const openPreview = canPreview ? '<a class="button" href="/__sintheto/preview">Open preview</a>' : '';
+  const storageNotice = local ? 'Save the open draft locally before replacing it.' : 'Export it first to keep a copy.';
+  const savePanel = local && draft ? '<section class="card"><h2>Keep this draft</h2>' +
+    '<p role="status">' + (local.active ? 'Saved as <strong>' + esc(local.active.name) + '</strong> · revision ' + local.active.revision +
+      (local.dirty ? ' · Unsaved edits' : '') : 'Not saved locally') + '</p>' +
+    (local.active && local.dirty ? '<form method="post" action="' + route + '/save">' + version +
+      '<button type="submit">Save to this draft</button></form>' : '') +
+    '<form method="post" action="' + route + '/save-copy">' + version +
+    '<label for="draft-name">Draft name</label><input id="draft-name" name="name" maxlength="100" required value="' +
+    esc((local.active ? local.active.name + ' copy' : draft.title).slice(0, 100)) + '">' +
+    '<button class="secondary" type="submit">' + (local.active ? 'Save a copy' : 'Save draft locally') + '</button></form></section>' : '';
+  const savedList = local ? '<section class="card"><h2>Saved drafts</h2>' +
+    (local.error ? '<p role="alert" class="error">' + esc(local.error) + '</p>' : '') +
+    (local.drafts.length ? '<p class="hint">Opening a saved draft replaces the editor. Save any unsaved edits first.</p><ul>' +
+      local.drafts.map(entry => '<li><form method="post" action="' + route + '/open-draft">' + version +
+        '<input type="hidden" name="draftId" value="' + esc(entry.id) + '"><strong>' + esc(entry.name) +
+        '</strong> · <time datetime="' + esc(entry.updatedAt) + '">' + esc(entry.updatedAt.slice(0, 10)) +
+        '</time> · revision ' + entry.revision + ' <button class="secondary" type="submit" aria-label="Open saved draft ' +
+        esc(entry.name) + '">Open</button></form></li>').join('') + '</ul>' : '<p>No drafts saved in this workspace yet.</p>') +
+    '</section>' : '';
   const gallerySection = '<section class="starters" aria-labelledby="starter-title"><div class="starter-heading"><h2 id="starter-title">Start with a template</h2>' +
-    (draft ? '<p class="hint">Choosing a template replaces the open draft. Export it first to keep a copy.</p>' : '') +
+    (draft ? '<p class="hint">Choosing a template replaces the open draft. ' + storageNotice + '</p>' : '') +
     '</div><div class="starter-grid">' + gallery + '</div></section>';
   const drafts = '<div class="grid"><section class="card"><h2>Start a draft</h2><form method="post" action="' + route + '/draft">' +
     version + '<label for="goal">What do you want to build?</label><textarea id="goal" name="goal" required maxlength="2000" aria-describedby="examples">' +
     esc(goal) + '</textarea><p class="hint" id="examples">Try: Create an approval tracker called “Equipment Requests” for “Equipment needed”.</p>' +
-    (draft ? '<p class="hint">A new draft replaces this one. Export first to keep a copy.</p>' : '') +
+    (draft ? '<p class="hint">A new draft replaces this one. ' + storageNotice + '</p>' : '') +
     '<div class="actions"><button type="submit">Create draft offline</button>' +
     (provider ? '<button class="secondary" type="submit" formaction="' + route + '/model-draft" aria-describedby="model-note">Create with configured model</button>' : '') +
     '</div>' + (provider ? '<p class="hint" id="model-note">The model option sends this prompt and the runtime capabilities to your configured provider. Do not include secrets or private data.</p>' : '') +
     '</form><details><summary>Import a blueprint file</summary>' +
-    '<p class="hint">Import replaces the open draft. Export it first to keep a copy.</p>' +
+    '<p class="hint">Import replaces the open draft. ' + storageNotice + '</p>' +
     '<form method="post" enctype="multipart/form-data" action="' + route + '/import">' + version +
     '<label for="file">Blueprint file</label><input id="file" name="blueprint" type="file" accept=".json,application/json" required>' +
     '<button class="secondary" type="submit">Import draft</button></form></details></section>' +
@@ -118,7 +139,7 @@ function studioPage(starterCards, draft, revision, error, goal = '', actor = nul
       '<form method="post" action="' + route + '/edit">' + version + '<label for="title">App title</label>' +
       '<input id="title" name="title" required maxlength="200" value="' + esc(draft.title) + '">' +
       '<label for="design">App layout</label><select id="design" name="design">' + options + '</select>' +
-      editFields + '<button class="secondary" type="submit">Save edits</button></form>' :
+      editFields + '<button class="secondary" type="submit">' + (local ? 'Apply edits to preview' : 'Save edits') + '</button></form>' :
       '<h2>No draft yet</h2><p class="muted">Choose a template, write a prompt, or import a blueprint to get started.</p>') +
     '</section></div>';
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
@@ -127,7 +148,8 @@ function studioPage(starterCards, draft, revision, error, goal = '', actor = nul
     '<header class="intro"><h1>Build the app. <em>Keep the blueprint.</em></h1>' +
     '<p class="muted">Start with a working template, or describe what you need. Try it with sample data and export the blueprint when it’s ready.</p></header>' +
     (error ? '<p role="alert" class="error">' + esc(error) + '</p>' : '') +
-    (draft ? drafts + gallerySection : gallerySection + drafts) + '</main></body></html>';
+    (draft ? drafts + (local ? '<div class="grid">' + savePanel + savedList + '</div>' : '') + gallerySection :
+      savedList + gallerySection + drafts) + '</main></body></html>';
 }
 
 async function readStudioForm(req, upload) {
@@ -202,7 +224,7 @@ function modelAdapter(provider, timeoutMs) {
   };
 }
 
-export function createStudioServer({ propose, modelTimeoutMs = 30_000 } = {}) {
+export function createStudioServer({ propose, modelTimeoutMs = 30_000, draftDirectory } = {}) {
   if (propose !== undefined && typeof propose !== 'function') throw new TypeError('Studio propose must be a function');
   if (!Number.isInteger(modelTimeoutMs) || modelTimeoutMs < 1 || modelTimeoutMs > 120_000) {
     throw new RangeError('Studio model timeout must be between 1 and 120000 milliseconds');
@@ -210,14 +232,24 @@ export function createStudioServer({ propose, modelTimeoutMs = 30_000 } = {}) {
   const model = propose && modelAdapter(propose, modelTimeoutMs);
   let modelPending = false;
   const workspace = createPreviewWorkspace();
+  const savedDrafts = draftDirectory === undefined ? null : createStudioDraftStore(draftDirectory, workspace.registry);
+  const boot = savedDrafts ? randomUUID() + ':' : '';
   const demos = createDemoIdentity();
   let revision = 0;
   let starterFixtures = [];
+  let active = null;
+  let dirty = false;
   let gallery;
+  const editorVersion = () => boot + revision;
+  const localState = () => {
+    if (!savedDrafts) return null;
+    try { return { active, dirty, drafts: savedDrafts.list() }; }
+    catch (error) { return { active, dirty, drafts: [], error: error.message }; }
+  };
   return workspace.runtime(async (req, url) => {
     const screen = async (status, error, goal) => {
       const cards = await (gallery ??= loadStarterCards());
-      return { status, body: studioPage(cards, workspace.current(), revision, error, goal, demos.actor(req), Boolean(model)) };
+      return { status, body: studioPage(cards, workspace.current(), editorVersion(), error, goal, demos.actor(req), Boolean(model), localState()) };
     };
     const action = url.pathname.slice(route.length);
     if (req.method === 'GET') {
@@ -240,12 +272,14 @@ export function createStudioServer({ propose, modelTimeoutMs = 30_000 } = {}) {
       return screen(404, 'Studio page not found.');
     }
     if (req.headers.origin !== url.origin) return screen(403, 'Submit from the Studio page.');
-    if (!['/draft', '/model-draft', '/edit', '/import', '/template', '/actor'].includes(action)) return screen(404, 'Studio action not found.');
+    const storageActions = ['/save', '/save-copy', '/open-draft'];
+    if (!['/draft', '/model-draft', '/edit', '/import', '/template', '/actor',
+      ...(savedDrafts ? storageActions : [])].includes(action)) return screen(404, 'Studio action not found.');
     if (action === '/model-draft' && !model) return screen(404, 'No model provider is configured.');
     let goal;
     try {
       const form = await readStudioForm(req, action === '/import');
-      const version = String(revision);
+      const version = editorVersion();
       if (form.get('revision') !== version) return screen(409, 'This draft changed in another tab. Review the current draft before editing again.');
       const previous = workspace.current();
       if (action === '/actor') {
@@ -253,6 +287,23 @@ export function createStudioServer({ propose, modelTimeoutMs = 30_000 } = {}) {
         const cookie = demos.select(req, form.get('actor'));
         if (!cookie) return screen(422, 'Choose a demo identity.');
         return { status: 303, body: 'Demo identity selected.', headers: { location: route, 'set-cookie': cookie } };
+      }
+      if (storageActions.includes(action)) {
+        if (action === '/open-draft') {
+          const entry = savedDrafts.open(form.get('draftId'));
+          if (!entry) return screen(404, 'Saved draft not found.');
+          workspace.replace(entry.definition);
+          starterFixtures = [];
+          const { definition, ...head } = entry;
+          active = head;
+        } else {
+          if (!previous) return screen(404, 'Create or import a draft first.');
+          if (action === '/save' && !active) return screen(409, 'Save this as a new draft first.');
+          active = savedDrafts.save(previous, action === '/save' ? { active } : { name: form.get('name') });
+        }
+        dirty = false;
+        revision++;
+        return { status: 303, body: 'Saved draft ready.', headers: { location: route } };
       }
       let candidate;
       let fixtures = [];
@@ -285,11 +336,15 @@ export function createStudioServer({ propose, modelTimeoutMs = 30_000 } = {}) {
         try { candidate = JSON.parse(await upload.text()); }
         catch { throw new Error('The uploaded file is not valid JSON.'); }
       }
-      if (String(revision) !== version) return screen(409, 'This draft changed in another tab. Review the current draft before editing again.');
+      if (editorVersion() !== version) return screen(409, 'This draft changed in another tab. Review the current draft before editing again.');
       workspace.replace(candidate, previous && candidate?.id === previous.id ? previous : undefined, fixtures);
       starterFixtures = fixtures;
+      if (action !== '/edit') active = null;
+      dirty = true;
       revision++;
       return { status: 303, body: 'Draft ready.', headers: { location: route } };
-    } catch (error) { return screen(422, error.message, goal); }
+    } catch (error) {
+      return screen(error instanceof StaleStudioSaveError ? 409 : 422, error.message, goal);
+    }
   }, request => workspace.currentId() === 'admin-operations' ? demos.actor(request) : null);
 }

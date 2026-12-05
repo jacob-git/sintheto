@@ -20,17 +20,45 @@ From then on, the workflow runs in the browser:
 4. **Export blueprint** to download portable JSON. To resume, select
    **Import a blueprint file** and choose a previously exported file.
 
-Studio is a local, single-draft workspace. It stays offline, uses the
+Studio is a local workspace with one open draft at a time. It stays offline, uses the
 constrained local drafter, and handles only built-in capabilities. Imported
 blueprints are subject to the same validation as other preview drafts. Creating
 or importing replaces the open draft; editing resets the simulated data.
-Export before closing Studio or replacing a draft you want to keep. Export
+Without a draft directory, export before closing Studio or replacing a draft you want to keep. Export
 does not include sample records or publish the app.
 
 See [authoring](authoring.md) for the optional model handoff outside Studio
 and [preview](preview.md) for the simulation boundaries.
 
 Run the [prompt-to-preview benchmark](studio-benchmark.md) to measure the offline Studio path and reproduce the browser timing protocol.
+
+## Keep drafts locally
+
+Start Studio with a draft directory to opt in to persistent storage:
+
+```sh
+node src/cli.mjs studio --draft-dir ./drafts
+```
+
+1. Create or import a blueprint. Use **Apply edits to preview** after changing
+   fields; this updates the open draft, not the saved copy.
+2. Under **Keep this draft**, give it a name and select **Save draft locally**.
+   Use **Save to this draft** to save later edits or **Save a copy** for an
+   independent experiment. Each entry shows its latest saved revision.
+3. After a restart, select **Open** next to the named draft. Opening another
+   draft replaces the editor. Save or export work you want to keep first.
+
+Saved drafts contain the blueprint and local metadata only. Preview records,
+starter fixture state, and model prompt history are not saved. A copy keeps
+the blueprint's app ID; it is not a second deployable app with a new ID.
+A stale editor tab cannot replace the current draft. The workspace retains
+the latest saved revision per entry; it does not autosave or offer revision
+history yet.
+
+Use one Studio process per private draft directory and keep it on loopback.
+The store supports up to 30 saved drafts; it is not a shared team store.
+You can make a backup by copying the draft directory while Studio is stopped.
+The default CLI, without `--draft-dir`, still makes no local writes.
 
 ## Starter gallery and app layouts
 
