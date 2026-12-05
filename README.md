@@ -17,6 +17,7 @@ Open **http://127.0.0.1:3000/**. The workspace homepage explains how Sintheto us
 - **Sintheto Field Guide** (/website): a content site defined entirely in JSON.
 - **Equipment Requests** (/requests): submit a request, then approve or decline it.
 - **Equipment Review** (/review): navigate from a review list to an individual record.
+- **Community Directory** (/directory): search, filter, sort, page through, and edit typed records.
 - **Equipment Inventory** (/inventory): define typed equipment records and link requests to them.
 - **Volunteer Signups** (/volunteers): join the waitlist, confirm a signup, and check the volunteer in.
 
@@ -44,13 +45,13 @@ Open `/requests-table` and submit a request. The `table` block binds the workflo
 
 ## Add another app without touching the runtime
 
-Save this as `apps/directory.json` while the server is still running, then refresh:
+Save this as `apps/neighborhood.json` while the server is still running, then refresh:
 
 ```json
 {
   "version": 1,
-  "id": "directory",
-  "title": "Community Directory",
+  "id": "neighborhood",
+  "title": "Neighborhood Guide",
   "blocks": [
     {
       "type": "text",

@@ -35,7 +35,21 @@ See [equipment requests](../apps/requests.json) for a complete example.
 
 An entity has a unique `id`, a `label`, and 1–100 fields with unique `id` values, a `label`, a `type`, optional `required`, and (for scalar fields) an optional typed `default`. The field types are `text` (up to 500 trimmed characters), `number` (finite decimal values), `boolean`, and `reference`. A reference requires a `target` entity ID in the same app and stores the ID of an existing target record. Reference fields cannot have defaults. Missing optional fields without defaults are omitted rather than stored as null.
 
-The action at `POST /<app-id>/<form-id>` accepts field names from its entity config and validates types and references on the server. A valid create gets HTTP 303; invalid data gets 422. This prototype does not update or delete entity records. [Equipment Inventory](../apps/inventory.json) shows a request pointing to a record in the equipment catalog.
+The action at `POST /<app-id>/<form-id>` accepts field names from its entity config and validates types and references on the server. A valid create gets HTTP 303; invalid data gets 422. The optional editable list described below can update an entity record; deleting entity records is not supported. [Equipment Inventory](../apps/inventory.json) shows a request pointing to a record in the equipment catalog.
+
+## Entity lists and editing
+
+An `entity-list` takes a unique action `id`, `heading`, `entity`, and `columns` (field IDs). Optional fields:
+
+- `search`: scalar fields to search, case-insensitive substring match across any configured field.
+- `filters`: scalar fields to filter, case-insensitive exact match combined across configured filters.
+- `sort`: allowed scalar sort fields, ascending or descending. Numeric fields sort numerically. Missing values sort last.
+- `pageSize`: 1–100 rows per page (default 20).
+- `editable`: enables server-validated updates from the record detail form; omitted means read-only.
+
+The list shows the full record when a user selects **View**. Its controls are URL query parameters namespaced by block ID, e.g. `?entries.q=lee&entries.filter-active=true&entries.sort=name&entries.page=2`. Only fields enabled by the definition can be searched, filtered, or sorted. Reference fields may be displayed, but are not supported as search, filter, or sort keys in this version.
+
+An editable list accepts form-encoded updates at `POST /<app-id>/<list-id>/<record-id>`. The form replaces the record's field values after schema and reference validation; the ID is preserved. Missing optional fields are cleared or get their default. Invalid fields return 422 and do not write changes. Read-only lists and unknown records return 404 for writes. See the [Community Directory](../apps/directory.json).
 
 ## Pages and navigation
 

@@ -57,6 +57,7 @@ test('one live CLI hosts two samples, then loads a third with no restart or code
   await rm(join(apps, 'volunteers.json'));
   await rm(join(apps, 'review.json'));
   await rm(join(apps, 'inventory.json'));
+  await rm(join(apps, 'directory.json'));
   running = await start(apps, data);
 
   let approvedPath;
@@ -171,4 +172,66 @@ test('typed entity forms apply defaults and resolve references to existing recor
   assert.deepEqual(requests[0].values, { requester: 'Volunteer', item });
   page = await get(url, '/inventory/requests');
   assert.match(page.html, /Volunteer · Camera/);
+});
+
+test('the JSON directory searches, filters, sorts, paginates, looks up, and updates typed records', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'sintheto-directory-'));
+  const apps = join(root, 'apps'), data = join(root, 'data');
+  let running;
+  t.after(async () => { await running?.stop(); await rm(root, { recursive: true, force: true }); });
+  await cp('apps', apps, { recursive: true });
+  const readonlyPath = join(apps, 'directory-readonly.json');
+  const readonly = JSON.parse(await readFile(join(apps, 'directory.json'), 'utf8'));
+  readonly.id = 'directory-readonly';
+  readonly.pages[0].blocks.find(block => block.type === 'entity-list').editable = false;
+  await writeFile(readonlyPath, JSON.stringify(readonly));
+  running = await start(apps, data);
+  const { url } = running;
+  for (const [name, area, priority, active] of [
+    ['Ada Lane', 'North', '12', 'true'], ['Ben Day', 'South', '4', 'true'], ['Clara Lee', 'North', '19', 'false'],
+    ['Drew Park', 'North', '2', 'true'], ['Ezra Hall', 'South', '8', 'true'], ['Finn Bell', 'North', '11', 'true'],
+    ['Gia Stone', 'East', '6', 'false'], ['Hana Monroe', 'North', '10', 'true']
+  ]) {
+    assert.equal((await post(url, '/directory/create-entry', { name, area, priority, active })).status, 303);
+  }
+  const initial = (await get(url, '/directory')).html;
+  assert.match(initial, /8 matching records/);
+  assert.match(initial, /Page 1 of 3/);
+  assert.match(initial, /Ada Lane/);
+  assert.doesNotMatch(initial, /Hana Monroe/);
+  const p2 = (await get(url, '/directory?entries.page=2')).html;
+  assert.match(p2, /Page 2 of 3/);
+  assert.match(p2, /Drew Park/);
+  assert.doesNotMatch(p2, /Ada Lane/);
+  const p3 = (await get(url, '/directory?entries.page=999')).html;
+  assert.match(p3, /Page 3 of 3/);
+  assert.match(p3, /Hana Monroe/);
+  const queried = (await get(url, '/directory?entries.q=NORTH&entries.filter-active=true&entries.sort=priority&entries.order=desc')).html;
+  assert.match(queried, /4 matching records/);
+  assert.ok(queried.indexOf('Ada Lane') < queried.indexOf('Finn Bell'));
+  assert.ok(queried.indexOf('Finn Bell') < queried.indexOf('Hana Monroe'));
+  assert.doesNotMatch(queried, /Clara Lee/);
+  assert.equal((await get(url, '/directory?entries.sort=not-an-allowed-field')).status, 200);
+
+  const records = JSON.parse(await readFile(join(data, 'entities', 'directory.members.json'), 'utf8'));
+  const ida = records.find(row => row.values.name === 'Ada Lane').id;
+  const detail = (await get(url, '/directory?entries.record=' + ida)).html;
+  assert.match(detail, /Record details/);
+  assert.match(detail, /value="Ada Lane"/);
+  assert.match(detail, /value="true" selected/);
+  assert.equal((await post(url, '/directory/entries/' + ida, { name: 'Ada Updated', area: 'West', priority: 'wrong' })).status, 422);
+  assert.match((await get(url, '/directory?entries.record=' + ida)).html, /value="Ada Lane"/);
+  const changed = await post(url, '/directory/entries/' + ida, { name: 'Ada Updated', area: 'West', priority: '3', active: 'false' });
+  assert.deepEqual(changed, { status: 303, location: '/directory' });
+  const fresh = (await get(url, '/directory?entries.record=' + ida)).html;
+  assert.match(fresh, /value="Ada Updated"/);
+  assert.match(fresh, /value="West"/);
+  assert.match(fresh, /value="false" selected/);
+  assert.match((await get(url, '/directory?entries.q=updated')).html, /1 matching record/);
+  assert.equal((await post(url, '/directory/entries/not-found', { name: 'No', area: 'No' })).status, 404);
+  const createdReadonly = await post(url, '/directory-readonly/create-entry', { name: 'Read only', area: 'East' });
+  assert.equal(createdReadonly.status, 303);
+  const [ro] = JSON.parse(await readFile(join(data, 'entities', 'directory-readonly.members.json'), 'utf8'));
+  assert.equal((await post(url, '/directory-readonly/entries/' + ro.id, { name: 'No', area: 'No' })).status, 404);
+  assert.doesNotMatch((await get(url, '/directory-readonly?entries.record=' + ro.id)).html, /Save record/);
 });

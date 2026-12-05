@@ -84,9 +84,14 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
       const assertEntity = entityId => {
         if (!entities.has(entityId)) throw new Error('Unknown entity collection: ' + entityId);
       };
+      const entityCache = new Map();
       const entityAccess = {
         entities,
-        readEntity: entityId => { assertEntity(entityId); return entityStore.read(appId, entityId); }
+        readEntity: entityId => {
+          assertEntity(entityId);
+          if (!entityCache.has(entityId)) entityCache.set(entityId, entityStore.read(appId, entityId));
+          return entityCache.get(entityId);
+        }
       };
       if (req.method === 'GET') {
         const page = appPages(app).find(candidate => candidate.id === (blockId ?? 'home'));
@@ -97,10 +102,10 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
           if (actionSegments.length !== 1) return problem(res, 404, 'Record not found.');
           const record = readRecords(page.recordSource).find(item => item.id === recordId);
           if (!record) return problem(res, 404, 'Record not found.');
-          return respond(res, 200, render(app, page, registry, readRecords, record, entityAccess), appHeaders);
+          return respond(res, 200, render(app, page, registry, readRecords, record, { ...entityAccess, query: url.searchParams }), appHeaders);
         }
         if (actionSegments.length !== 0) return problem(res, 404, 'Page not found.');
-        return respond(res, 200, render(app, page, registry, readRecords, undefined, entityAccess), appHeaders);
+        return respond(res, 200, render(app, page, registry, readRecords, undefined, { ...entityAccess, query: url.searchParams }), appHeaders);
       }
       const match = appAction(app, registry, blockId);
       if (!match) return problem(res, 404, 'Route not found.');

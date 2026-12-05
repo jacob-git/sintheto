@@ -1,0 +1,63 @@
+import { randomUUID } from 'node:crypto';
+import { readEntityForm } from './entities.mjs';
+
+const limit = 1000;
+
+// All mutations go through the same synchronous read/validate/write path.
+// Storage is scoped by app in the caller.
+export function createEntityOperations({ entities, readEntity, saveEntity }) {
+  const definition = entityId => {
+    const entity = entities.get(entityId);
+    if (!entity) throw new Error('Unknown entity collection: ' + entityId);
+    return entity;
+  };
+  function create(entityId, form) {
+    const parsed = readEntityForm(definition(entityId), form, readEntity);
+    if (parsed.error) return { status: 422, message: parsed.error };
+    const rows = readEntity(entityId);
+    if (rows.length >= limit) return { status: 409, message: 'This local demo supports 1,000 records per entity.' };
+    const record = { id: randomUUID(), values: parsed.values };
+    saveEntity(entityId, [...rows, record]);
+    return { record };
+  }
+  function update(entityId, recordId, form) {
+    const entity = definition(entityId);
+    const rows = readEntity(entityId);
+    const index = rows.findIndex(row => row.id === recordId);
+    if (index === -1) return { status: 404, message: 'Record not found.' };
+    const parsed = readEntityForm(entity, form, readEntity);
+    if (parsed.error) return { status: 422, message: parsed.error };
+    const record = { ...rows[index], values: parsed.values };
+    rows[index] = record;
+    saveEntity(entityId, rows);
+    return { record };
+  }
+  function lookup(entityId, recordId) {
+    definition(entityId);
+    return readEntity(entityId).find(row => row.id === recordId);
+  }
+  return { create, update, lookup };
+}
+
+const normalize = value => String(value ?? '').toLowerCase();
+export function listEntityRecords(rows, { search, filters, sort, descending, page, pageSize }) {
+  const term = normalize(search.term);
+  const found = rows.filter(({ values }) =>
+    (!term || search.fields.some(key => normalize(values[key]).includes(term))) &&
+    [...filters].every(([key, value]) => normalize(values[key]) === normalize(value))
+  );
+  if (sort) found.sort((a, b) => {
+    const x = a.values[sort], y = b.values[sort];
+    if (x === undefined || y === undefined) {
+      if (x !== y) return x === undefined ? 1 : -1;
+      return a.id.localeCompare(b.id);
+    }
+    const compared = typeof x === 'number' && typeof y === 'number'
+      ? Math.sign(x - y)
+      : normalize(x).localeCompare(normalize(y), 'en');
+    return compared === 0 ? a.id.localeCompare(b.id) : descending ? -compared : compared;
+  });
+  const pages = Math.max(1, Math.ceil(found.length / pageSize));
+  const current = Math.min(pages, Math.max(1, page));
+  return { total: found.length, pages, current, rows: found.slice((current - 1) * pageSize, current * pageSize) };
+}
