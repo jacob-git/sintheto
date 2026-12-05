@@ -126,3 +126,9 @@ phrases and the optional external AI handoff, see [authoring](docs/authoring.md)
 Preview a draft with `node src/cli.mjs preview ./draft-apps/equipment.json`. The
 [review page](docs/preview.md) offers desktop and phone widths, a before/after
 comparison, and a simulated workflow separate from live records.
+
+### Browser-based Studio
+
+Run `node src/cli.mjs studio` once and open the printed local link. Create,
+edit, preview, import, and export apps in the browser without editing JSON.
+See [Studio](docs/studio.md) for the supported prompt shapes and limits.

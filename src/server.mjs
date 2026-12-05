@@ -36,7 +36,7 @@ async function form(req) {
   return new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
 }
 export function createAppServer({ directory, dataDirectory, registry = createBuiltinRegistry(), assets = new Map(), workflow = {}, theme, renderers, storage = createFileStorage(dataDirectory),
-  getDefinitions = () => loadApps(directory, registry), previewReview }) {
+  getDefinitions = () => loadApps(directory, registry), previewReview, studioRoutes }) {
   const activeTheme = createTheme(theme, registry);
   const presentation = createPresentation(renderers);
   const now = workflow.now ?? Date.now;
@@ -64,8 +64,14 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
         const type = url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript';
         return respond(res, 200, assets.get(url.pathname), { 'content-type': type + '; charset=utf-8' });
       }
+      if (studioRoutes && (url.pathname === '/__sintheto/studio' || url.pathname.startsWith('/__sintheto/studio/'))) {
+        const result = await studioRoutes(req, url);
+        return respond(res, result.status, result.body, result.headers);
+      }
       if (req.method === 'GET' && previewReview && url.pathname === '/__sintheto/preview') {
-        return respond(res, 200, previewReview(url.searchParams.get('device')), {
+        const preview = previewReview(url.searchParams.get('device'));
+        if (!preview) return problem(res, 404, 'Create or import a draft first.');
+        return respond(res, 200, preview, {
           'content-security-policy': headers['content-security-policy'] + "; frame-src 'self'"
         });
       }
@@ -116,6 +122,7 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
       }
       const data = await form(req);
       if (!data) return problem(res, 413, 'Form is too large.');
+      if (previewReview && definitions !== await getDefinitions()) return problem(res, 409, 'The active draft changed. Open the preview again.');
       const error = await action(block, {
         now,
         segments: actionSegments,

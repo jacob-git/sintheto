@@ -7,7 +7,7 @@
 - Start with the first unchecked item in **Next**, unless it is blocked. Move on when its acceptance check passes. Use the stable IDs in commits and discussions.
 - Update the checkbox and the **Current focus** line in the same change that completes the item. Keep wishlist items unchecked until verified. Split a task here if it gets too large.
 - Work on `main` unless the owner asks for a branch. Follow [AGENTS.md](AGENTS.md), especially approval before any third-party runtime dependency. Run `npm test` for runtime changes.
-- **Current focus: SIN-404, browser-based Studio.** Keep the default runtime dependency-free.
+- **Current focus: SIN-405, benchmark intent-to-preview time.** Keep the default runtime dependency-free.
 
 ## Product guardrails
 
@@ -68,7 +68,7 @@
 - [x] **SIN-402 Generate and edit definitions from a prompt.** Accept a goal and return a validated JSON draft or a patch to an existing definition. Treat unsupported features as missing capabilities, not a reason to invent code. **Done when:** supported requests produce valid files without hand edits and unsupported requests produce a useful explanation.
   - Verified offline website and workflow drafts, title edits with retained records, and a validated AI-provider response contract. The core does not call a live model by default.
 - [x] **SIN-403 Safe preview and review.** Provide sample data, a readable diff, and desktop/mobile preview before publishing. Approved actions with side effects stay disabled or simulated in preview by default. **Done when:** a user can compare drafts and click through a workflow without touching real data.
-- [ ] **SIN-404 Browser-based Studio.** Make authoring and preview available without a terminal or repo; support export/import for portability. **Done when:** a user can create, edit, preview, and export a definition without seeing JSON unless they choose to.
+- [x] **SIN-404 Browser-based Studio.** Make authoring and preview available without a terminal or repo; support export/import for portability. **Done when:** a user can create, edit, preview, and export a definition without seeing JSON unless they choose to.
 - [ ] **SIN-405 Benchmark the one- to two-minute goal.** Time a fresh prompt to a runnable preview after the platform is configured; record follow-up turns, manual edits, and unsupported requests. **Done when:** representative workflows reach preview in under two minutes without app-specific source code. Production approval time is separate.
 - [ ] **SIN-406 Live model integration for Studio.** Connect an explicitly configured provider to the authoring contract without making AI or credentials a runtime requirement. **Done when:** a live provider proposes a validated draft and explains a missing capability; no request is sent without host configuration.
 
