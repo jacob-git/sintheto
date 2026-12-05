@@ -46,7 +46,12 @@ export const appCss = `
 .app-body button:hover{box-shadow:inset 0 0 0 1px var(--sin-accent)}
 .app-body :is(.workflow-entry,.entity-entry,.entity-controls,.entity-detail form){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));align-items:end;gap:.8rem}
 .app-body :is(.workflow-entry,.entity-entry,.entity-controls,.entity-detail form) label{display:grid;gap:.3rem;min-width:0;color:var(--sin-text);font-size:.86rem;font-weight:630}
-.app-body .workflow-primary label{margin-bottom:.3rem}
+.app-body .workflow-entry label{margin-bottom:.3rem}
+.app-body form.workflow-entry{align-items:start}
+.workflow-entry button{align-self:end}
+.app-body .workflow-entry [aria-invalid="true"]{border-color:#bd5669}
+.workflow-field-error{display:block;margin-top:.3rem;color:var(--sin-text);font-size:.82rem;font-weight:650}
+.app-body .workflow-form-error{padding:.7rem .85rem;border:1px solid #bd5669;border-radius:.65rem;color:var(--sin-text);background:var(--sin-canvas)}
 .app-body :is(.workflow-entry,.entity-entry,.entity-controls,.entity-detail form) button{justify-self:start;background:var(--sin-accent);color:var(--sin-canvas)}
 .app-body .workflow-entry{margin:0 0 1.25rem}
 .workflow-entry+.empty-state,.entity-entry+.empty-state{margin-top:1rem}
@@ -59,6 +64,8 @@ export const appCss = `
 .workflow-rows .workflow-run{margin:.55rem 0 0;font-size:.82rem}
 .workflow-rows form{display:flex;align-items:center;flex-wrap:wrap;gap:.4rem .6rem;margin:.7rem 0 0}
 .workflow-rows form label{display:inline-flex;align-items:center;gap:.4rem;font-size:.84rem;color:var(--sin-text)}
+.workflow-rows form .workflow-field-error{flex-basis:100%;margin:0}
+.workflow-rows>li{scroll-margin-top:1rem}
 .empty-state{padding:.75rem .9rem;border:1px dashed var(--sin-border);border-radius:.7rem;background:var(--sin-canvas);font-size:.92rem}
 
 .entity-table{max-width:100%;overflow:auto;margin:.9rem 0;border:1px solid var(--sin-border);border-radius:.75rem}

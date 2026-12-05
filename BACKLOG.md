@@ -10,7 +10,7 @@ Use Northline Spend Desk as the first quality benchmark. Prove the same capabili
 
 ## How to work through this file
 
-- **Current focus is SIN-310, fix Northline's form recovery and keyboard navigation.** Start with the negative-amount submission and skip link in the [quality baseline](docs/northline-quality-baseline.md).
+- **Current focus is SIN-309, build consistent work surfaces and states.** Start with the shared review queue in the [quality baseline](docs/northline-quality-baseline.md).
 - **Independent work.** Runtime diagnostics are tracked under SIN-505c. SIN-406 awaits a configured provider for live verification.
 - Work one ticket at a time. Follow the sequence below, pull forward a named prerequisite when it blocks the current ticket, and use stable ticket IDs in changes and discussions.
 - Update the checkbox and current focus after verifying the acceptance check. Record the browser, test, fixture, or pilot evidence where the next person can find it. Split a ticket when it contains independently shippable work.
@@ -109,7 +109,7 @@ Use Northline Spend Desk as the first quality benchmark. Prove the same capabili
 - [ ] **SIN-308 Establish a shared visual system for the workspace, Studio, and generated apps.** Define typography, spacing, density, controls, navigation, and color roles, then apply them to the flagship surfaces. **Done when** the product feels consistent across Studio and both flagship apps, and an alternate brand theme preserves readability and behavior.
   - Shared styling now covers the homepage, Studio gallery and previews, bundled apps, and optional examples. Both flagships still need the full walkthrough in SIN-009.
 - [ ] **SIN-309 Build consistent work surfaces and states.** Define how dashboards, queues, tables, forms, record details, and timelines behave on wide and narrow screens. Cover empty, loading, error, conflict, permission, and success states where relevant. **Done when** the same patterns serve both flagships and users can get from a metric to the underlying records.
-- [ ] **SIN-310 Fix form recovery and keyboard navigation.** Return validation errors with submitted values and field-level feedback. Put the skip target at the content, restore useful focus after navigation, and make repeated actions understandable out of context. **Done when** a keyboard user can submit an invalid request, correct it, complete the review, and return to the correct queue position.
+- [x] **SIN-310 Fix form recovery and keyboard navigation.** Workflow errors keep submitted values and focus the affected field or message. The skip link reaches the content, repeated actions identify the record, and submissions and decisions return focus to that record. Verified the full Northline flow by keyboard, the inline error at 390 px, and page preservation in the paginated queue test.
 - [ ] **SIN-311 Verify real devices and assistive technology.** Extend SIN-304 with desktop browsers, iOS Safari, Android Chrome, keyboard-only navigation, and a screen reader for the flagship tasks. **Done when** the supported matrix has recorded results for focus, zoom, contrast, table alternatives, touch targets, and form errors.
 - [ ] **SIN-312 Complete localization across shared components.** Use stable message identifiers where English copy currently doubles as a translation key. Include validation, app chrome, date and number formats, and long strings. **Done when** a second locale completes a flagship task in the same blueprint with readable layouts and consistent values.
 

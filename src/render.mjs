@@ -28,6 +28,7 @@ export function index(definitions) {
 }
 export function render(app, current, registry, readRecords, record, entityAccess, theme = defaultTheme, locale = localize(app), presentation = defaultPresentation) {
   const { t } = locale;
+  const { formIssue, ...dataAccess } = entityAccess ?? {};
   const workflows = new Map();
   for (const appPage of appPages(app)) {
     for (const { block } of walkBlocks(appPage.blocks, registry)) {
@@ -39,10 +40,11 @@ export function render(app, current, registry, readRecords, record, entityAccess
     workflowStates: id => workflows.get(id)?.states ?? [],
     workflowDefinition: id => workflows.get(id),
     recordSource: current.recordSource,
-    appId: app.id, pageId: current.id, readRecords, record, registry, ...entityAccess,
+    appId: app.id, pageId: current.id, readRecords, record, registry, ...dataAccess,
     pageState: createPageState({ appId: app.id, page: current, query: entityAccess?.query ?? new URLSearchParams(), readEntity: entityAccess?.readEntity }),
     renderBlocks: blocks => blocks.map(block => {
-      const markup = registry.get(block.type).render(block, context);
+      const target = formIssue && block.type === 'workflow' && block.id === formIssue.blockId;
+      const markup = registry.get(block.type).render(block, target ? { ...context, formIssue } : context);
       const tokens = theme.componentTokens(block.type);
       return tokens ? '<div class="theme-component" style="' + tokenCss(tokens) + '">' + markup + '</div>' : markup;
     }).join('')

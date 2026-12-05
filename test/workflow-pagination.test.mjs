@@ -59,9 +59,9 @@ test('workflow pagination applies after record permissions and preserves the pag
   assert.match(second, /action="\/desk\/requests\/item-c\?requests\.page=2"/);
   const post = await fetch(base + '/desk/requests/item-c?requests.page=2', {
     method: 'POST', redirect: 'manual', headers: { origin: base, cookie: 'fixture-reviewer' },
-    body: new URLSearchParams({ current: 'submitted', next: 'approved' })
+    body: new URLSearchParams({ current: 'submitted', next: 'approved', _sintheto_focus: 'record' })
   });
   assert.equal(post.status, 303);
-  assert.equal(post.headers.get('location'), '/desk/queue?requests.page=2');
+  assert.equal(post.headers.get('location'), '/desk/queue?requests.page=2#workflow-requests.item-c');
   assert.match(await read('?requests.page=2', 'reviewer'), /Own middle<\/strong><span class="record-state">Approved/);
 });

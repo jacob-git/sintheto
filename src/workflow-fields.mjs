@@ -28,10 +28,10 @@ export function readWorkflowTextFields(block, data) {
   for (const field of block.textFields ?? []) {
     const raw = data.get(field.id)?.trim();
     if (!raw) {
-      if (field.required) return { error: field.label + ' is required.' };
+      if (field.required) return { field: field.id, error: field.label + ' is required.' };
       continue;
     }
-    if (raw.length > 100 || (field.choices && !field.choices.includes(raw))) return { error: field.label + ' must use an allowed value.' };
+    if (raw.length > 100 || (field.choices && !field.choices.includes(raw))) return { field: field.id, error: field.label + ' must use an allowed value.' };
     entries.push([field.id, raw]);
   }
   return { values: Object.fromEntries(entries) };
@@ -69,10 +69,10 @@ export function readWorkflowReferences(block, data, readEntity) {
   for (const field of block.referenceFields ?? []) {
     const raw = data.get(field.id)?.trim();
     if (!raw) {
-      if (field.required) return { error: field.label + ' is required.' };
+      if (field.required) return { field: field.id, error: field.label + ' is required.' };
       continue;
     }
-    if (!readEntity(field.target).some(row => row.id === raw)) return { error: field.label + ' must point to an existing record.' };
+    if (!readEntity(field.target).some(row => row.id === raw)) return { field: field.id, error: field.label + ' must point to an existing record.' };
     entries.push([field.id, raw]);
   }
   return { values: Object.fromEntries(entries) };

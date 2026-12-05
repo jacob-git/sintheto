@@ -314,7 +314,7 @@ test('workflow events validate, branch by thresholds, and leave rejected transit
   running = await start(apps, data);
   const { url } = running;
   assert.match((await get(url, '/')).html, /condition requires a declared number field/);
-  assert.match((await get(url, '/expenses')).html, /name="amount" type="number"/);
+  assert.match((await get(url, '/expenses')).html, /name="amount" required type="number"/);
   assert.equal((await post(url, '/expenses/approvals', { text: 'Invalid', amount: '-1' })).status, 422);
   assert.equal((await post(url, '/expenses/approvals', { text: 'Missing' })).status, 422);
   assert.equal((await post(url, '/expenses/approvals', { text: 'Desk lamp', amount: '45' })).status, 303);

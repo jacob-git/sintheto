@@ -115,29 +115,33 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
           return entityCache.get(entityId);
         }
       };
+      const workflowCache = new Map();
+      const readRecords = collection => {
+        if (!workflowCache.has(collection)) {
+          const block = appAction(app, appRegistry, collection)?.block;
+          workflowCache.set(collection, filterWorkflowRecords(block?.type === 'workflow' ? block : undefined,
+            storage.read('workflow', appId, collection), actor));
+        }
+        return workflowCache.get(collection);
+      };
+      const renderPage = (status, page, record, formIssue) => {
+        const locale = localize(app, req.headers['accept-language']);
+        const languageHeaders = { ...appHeaders, 'content-language': locale.lang, vary: 'Accept-Language' };
+        const context = { ...entityAccess, query: url.searchParams, formIssue };
+        return respond(res, status, render(app, page, appRegistry, readRecords, record, context, activeTheme, locale, presentation), languageHeaders);
+      };
       if (req.method === 'GET') {
         const page = appPages(app).find(candidate => candidate.id === (blockId ?? 'home'));
         if (!page) return problem(res, 404, 'Page not found.');
-        const locale = localize(app, req.headers['accept-language']);
-        const languageHeaders = { ...appHeaders, 'content-language': locale.lang, vary: 'Accept-Language' };
-        const workflowCache = new Map();
-        const readRecords = collection => {
-          if (!workflowCache.has(collection)) {
-            const block = appAction(app, appRegistry, collection)?.block;
-            workflowCache.set(collection, filterWorkflowRecords(block?.type === 'workflow' ? block : undefined,
-              storage.read('workflow', appId, collection), actor));
-          }
-          return workflowCache.get(collection);
-        };
         const [recordId] = actionSegments;
         if (page.recordSource) {
           if (actionSegments.length !== 1) return problem(res, 404, 'Record not found.');
           const record = readRecords(page.recordSource).find(item => item.id === recordId);
           if (!record) return problem(res, 404, 'Record not found.');
-          return respond(res, 200, render(app, page, appRegistry, readRecords, record, { ...entityAccess, query: url.searchParams }, activeTheme, locale, presentation), languageHeaders);
+          return renderPage(200, page, record);
         }
         if (actionSegments.length !== 0) return problem(res, 404, 'Page not found.');
-        return respond(res, 200, render(app, page, appRegistry, readRecords, undefined, { ...entityAccess, query: url.searchParams }, activeTheme, locale, presentation), languageHeaders);
+        return renderPage(200, page);
       }
       const match = appAction(app, appRegistry, blockId);
       if (!match) return problem(res, 404, 'Route not found.');
@@ -149,7 +153,7 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
       const data = await form(req);
       if (!data) return problem(res, 413, 'Form is too large.');
       if (previewReview && definitions !== await getDefinitions()) return problem(res, 409, 'The active draft changed. Open the preview again.');
-      const error = await action(block, {
+      const result = await action(block, {
         now,
         segments: actionSegments,
         data,
@@ -158,7 +162,12 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
         readRecords: () => storage.read('workflow', appId, blockId),
         saveRecords: rows => storage.save('workflow', appId, blockId, rows)
       });
-      if (error) return problem(res, error.status, error.message);
+      if (result?.status) {
+        if (block.type === 'workflow' && [409, 422].includes(result.status)) {
+          return renderPage(result.status, page, undefined, { blockId, recordId: actionSegments[0], data, error: result });
+        }
+        return problem(res, result.status, result.message);
+      }
       if (writeAudit) {
         try {
           await writeAudit({
@@ -169,7 +178,8 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
       }
       const search = block.type === 'entity-list' ? entityListReturnQuery(block, url.searchParams)
         : block.type === 'workflow' ? workflowReturnQuery(block, url.searchParams, actionSegments.length > 0) : '';
-      return redirect(res, pagePath(appId, page.id) + search, previewReview ? appHeaders : {});
+      const anchor = result?.focus ? '#' + encodeURIComponent(result.focus) : '';
+      return redirect(res, pagePath(appId, page.id) + search + anchor, previewReview ? appHeaders : {});
     } catch (error) {
       if ((error instanceof CollectionLimitError || error instanceof DefinitionLimitError) && !res.headersSent) return problem(res, 507, error.message);
       console.error('Sintheto:', error.message);

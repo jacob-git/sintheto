@@ -33,12 +33,12 @@ test('one showcase serves the Northline and Facilities flagship workflows with i
     assert.equal(response.status, 200);
     return response.text();
   };
-  const post = async (route, values) => {
+  const submit = async (route, values) => {
     const response = await fetch(origin + route, { method: 'POST', body: new URLSearchParams(values),
       headers: { origin }, redirect: 'manual' });
-    await response.text();
-    return response.status;
+    return { status: response.status, html: await response.text(), location: response.headers.get('location') };
   };
+  const post = async (route, values) => (await submit(route, values)).status;
   const home = await get('/');
   assert.match(home, /Explore flagship demos/);
   assert.match(home, /href="\/hospital-facilities">Open Facilities Desk/);
@@ -58,8 +58,18 @@ test('one showcase serves the Northline and Facilities flagship workflows with i
   assert.match(register, /Vehicle safety inspection kits/);
   assert.equal(await post('/northline/spend', { text: 'Invalid', team: 'Not an option', supplier: 'Synthetic', amount: '1' }), 422);
   const supplier = 'Example Supplier <test>';
+  const rejected = await submit('/northline/spend', { text: 'Inventory scanners', team: 'Technology', supplier, amount: '-5' });
+  assert.equal(rejected.status, 422);
+  assert.match(rejected.html, /<h1 id="main-content" tabindex="-1">Request queue<\/h1>/);
+  assert.match(rejected.html, /name="text"[^>]*value="Inventory scanners"/);
+  assert.match(rejected.html, /value="Technology" selected/);
+  assert.match(rejected.html, /name="supplier"[^>]*value="Example Supplier &lt;test&gt;"/);
+  assert.match(rejected.html, /name="amount" required aria-invalid="true" aria-describedby="field-spend\.amount-error" autofocus[^>]*value="-5"/);
+  assert.match(rejected.html, /id="field-spend\.amount-error">Estimated cost must be greater than \$0/);
   assert.equal(await post('/northline/spend', { text: 'Storage crates', team: 'Facilities', supplier, amount: '4999' }), 303);
-  assert.equal(await post('/northline/spend', { text: 'Inventory scanners', team: 'Technology', supplier, amount: '5000' }), 303);
+  const created = await submit('/northline/spend', { text: 'Inventory scanners', team: 'Technology', supplier, amount: '5000', _sintheto_focus: 'record' });
+  assert.equal(created.status, 303);
+  assert.match(created.location, /^\/northline\/requests#workflow-spend\.[0-9a-f-]{36}$/);
   const queue = await get('/northline/requests');
   assert.match(queue, /<strong>Storage crates<\/strong><span class="record-state">Standard review/);
   assert.match(queue, /<strong>Inventory scanners<\/strong><span class="record-state">Escalated review/);
@@ -67,8 +77,11 @@ test('one showcase serves the Northline and Facilities flagship workflows with i
   const link = details.match(/href="(\/northline\/purchase\/[0-9a-f-]{36})">Inventory scanners/)[1];
   const id = link.split('/').at(-1);
   assert.match(await get(link), /Example Supplier &lt;test&gt;/);
-  assert.equal(await post('/northline/spend/' + id, { current: 'escalated-review', next: 'approved' }), 422);
-  assert.equal(await post('/northline/spend/' + id, { current: 'escalated-review', next: 'approved', approved: 'yes' }), 303);
+  const noConfirmation = await submit('/northline/spend/' + id, { current: 'escalated-review', next: 'approved' });
+  assert.equal(noConfirmation.status, 422);
+  assert.match(noConfirmation.html, /aria-label="Confirm approval decision · Inventory scanners" aria-invalid="true"[^>]*autofocus/);
+  const approved = await submit('/northline/spend/' + id, { current: 'escalated-review', next: 'approved', approved: 'yes', _sintheto_focus: 'record' });
+  assert.deepEqual({ status: approved.status, location: approved.location }, { status: 303, location: created.location });
   assert.match(await get(link), /Status: Approved/);
   assert.match(await get('/northline'), /Approved spend<\/dt><dd>\$8,615\.00<\/dd>/);
 

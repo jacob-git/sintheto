@@ -32,7 +32,7 @@ test('hospital facilities ties one active repair to asset availability and requi
   assert.match(await get(studio), /Hospital Facilities Desk template/);
   assert.equal((await post(studio + '/template', { template: 'hospital-facilities', revision: 0 })).status, 303);
   assert.match(await get(app), /Open repair orders<\/dt><dd>2<\/dd>/);
-  assert.match(await get(app + '/queue'), /<select name="asset" required>/);
+  assert.match(await get(app + '/queue'), /<select id="field-repairs\.asset" name="asset" required>/);
   assert.match(await get(board), /TC-104[\s\S]*<td>Available<\/td>/);
   assert.match(await get(board), /entity-mobile-cards/);
   assert.doesNotMatch(await get(board + '&availability-board.availability=held'), /<td>Transport chair · TC-104<\/td>/);

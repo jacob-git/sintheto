@@ -98,7 +98,7 @@ A workflow may declare `numberFields` (`id`, `label`, optional `required`) and `
 - `if`: evaluate a condition and run `then` or optional `else` actions in order.
 - `set-state`: choose a declared state. On creation it can set the starting route; after a submitted transition it may only follow another edge already allowed by the state graph.
 
-Conditions are `state-is` or numeric `gt`, `gte`, `lt`, `lte`, and `eq` on a declared numeric field. An omitted numeric value does not match. Definitions may declare up to 50 rules and nest at most five levels. The scoped rules above do not run custom code, create external side effects, wait, or retry; the optional durable layer below handles wait and receipt execution. In [Expense Approval](../apps/expenses.json), amounts at or above 500 enter the manager-review state. That state is a routing example, not an authorization role.
+Conditions are `state-is` or numeric `gt`, `gte`, `lt`, `lte`, and `eq` on a declared numeric field. An omitted numeric value does not match. A failed numeric requirement on intake appears beside the affected field, with the submitted values still in the form. Definitions may declare up to 50 rules and nest at most five levels. The scoped rules above do not run custom code, create external side effects, wait, or retry; the optional durable layer below handles wait and receipt execution. In [Expense Approval](../apps/expenses.json), amounts at or above 500 enter the manager-review state. That state is a routing example, not an authorization role.
 
 ## Durable timer, approval, and receipt runs
 

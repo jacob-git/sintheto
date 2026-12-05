@@ -65,12 +65,12 @@ export function readWorkflowNumbers(block, data) {
   for (const field of block.numberFields ?? []) {
     const raw = data.get(field.id)?.trim();
     if (!raw) {
-      if (field.required) return { error: field.label + ' is required.' };
+      if (field.required) return { field: field.id, error: field.label + ' is required.' };
       continue;
     }
     const value = Number(raw);
     if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw) || !finite(value)) {
-      return { error: field.label + ' must be a finite number.' };
+      return { field: field.id, error: field.label + ' must be a finite number.' };
     }
     entries.push([field.id, value]);
   }
@@ -86,7 +86,9 @@ export function runWorkflowEvent(block, event, source) {
   }
   function run(actions) {
     for (const action of actions ?? []) {
-      if (action.type === 'require' && !matches(action.when)) return { status: 422, message: action.message };
+      if (action.type === 'require' && !matches(action.when)) {
+        return { status: 422, message: action.message, field: action.when.field };
+      }
       if (action.type === 'if') {
         const error = run(matches(action.when) ? action.then : action.else);
         if (error) return error;
