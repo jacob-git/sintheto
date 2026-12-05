@@ -5,21 +5,21 @@ import { readWorkflowNumbers, runWorkflowEvent, validateWorkflowRules } from '..
 
 import { enterDurableState, isApprovalState, tickDurableRecord, validateDurable } from '../workflow-durable.mjs';
 
-function describeRun(block, record) {
+function describeRun(block, record, { t, date }) {
   if (!record.run) return '';
   const pieces = [];
-  if (isApprovalState(block, record.state)) pieces.push('Awaiting human confirmation');
+  if (isApprovalState(block, record.state)) pieces.push(t('Awaiting human confirmation'));
   const timer = record.run.timer;
   if (timer) pieces.push(timer.status === 'waiting'
-    ? 'Timer due ' + new Date(timer.dueAt).toISOString()
-    : 'Timer blocked');
+    ? t('Timer due') + ' ' + date(timer.dueAt)
+    : t('Timer blocked'));
   for (const job of record.run.jobs) {
-    if (job.status === 'completed') pieces.push('Receipt written');
+    if (job.status === 'completed') pieces.push(t('Receipt written'));
     else if (job.status === 'failed') pieces.push('Receipt failed after ' + job.attempts + ' attempts');
     else if (job.attempts) pieces.push('Receipt retry pending (attempts: ' + job.attempts + ')');
-    else pieces.push('Receipt pending');
+    else pieces.push(t('Receipt pending'));
   }
-  return pieces.length ? '<p class="workflow-run">Run: ' + esc(pieces.join(' · ')) + '</p>' : '';
+  return pieces.length ? '<p class="workflow-run">' + esc(t('Run')) + ': ' + esc(pieces.join(' · ')) + '</p>' : '';
 }
 
 export const workflowCapability = {
@@ -43,10 +43,11 @@ export const workflowCapability = {
     validateWorkflowRules(block, at, states);
     validateDurable(block, at);
   },
-  render(block, { appId, readRecords }) {
+  render(block, { appId, readRecords, locale }) {
+    const { t, number } = locale;
     const route = '/' + appId + '/' + block.id;
     const numericInputs = (block.numberFields ?? []).map(field =>
-      '<label>' + esc(field.label) + ' <input name="' + field.id + '" type="number" step="any"' +
+      '<label>' + esc(t(field.label)) + ' <input name="' + field.id + '" type="number" step="any"' +
       (field.required ? ' required' : '') + '></label>'
     ).join('');
     const rows = readRecords(block.id).map(record => {
@@ -54,20 +55,20 @@ export const workflowCapability = {
       const timed = record.run?.timer?.status === 'waiting' ? record.run.timer.next : null;
       const actions = (current?.next ?? []).filter(next => next !== timed).map(next => {
         const label = block.states.find(state => state.id === next).label;
-        return '<button name="next" value="' + esc(next) + '">' + esc(label) + '</button>';
+        return '<button name="next" value="' + esc(next) + '">' + esc(t(label)) + '</button>';
       }).join('');
       const values = (block.numberFields ?? []).filter(field => record.values?.[field.id] !== undefined)
-        .map(field => '<span> · ' + esc(field.label) + ': ' + esc(record.values[field.id]) + '</span>').join('');
-      return '<li><strong>' + esc(record.text) + '</strong> <span>· ' + esc(current?.label ?? record.state) + '</span>' + values + describeRun(block, record) +
+        .map(field => '<span> · ' + esc(t(field.label)) + ': ' + esc(number(record.values[field.id])) + '</span>').join('');
+      return '<li><strong>' + esc(record.text) + '</strong> <span>· ' + esc(current ? t(current.label) : record.state) + '</span>' + values + describeRun(block, record, locale) +
         (actions ? '<form method="post" action="' + route + '/' + esc(record.id) + '"><input type="hidden" name="current" value="' +
           esc(record.state) + '">' + (isApprovalState(block, record.state)
-            ? '<label><input type="checkbox" name="approved" value="yes" required> Confirm approval decision</label>' : '') +
+            ? '<label><input type="checkbox" name="approved" value="yes" required> ' + esc(t('Confirm approval decision')) + '</label>' : '') +
           actions + '</form>' : '') + '</li>';
     }).join('');
-    return '<section><h2>' + esc(block.heading) + '</h2><form method="post" action="' + route + '">' +
-      '<label for="field-' + block.id + '">' + esc(block.fieldLabel) + '</label> <input id="field-' + block.id +
-      '" name="text" required maxlength="200">' + numericInputs + ' <button type="submit">Submit</button></form>' +
-      (rows ? '<ul>' + rows + '</ul>' : '<p>No records yet.</p>') + '</section>';
+    return '<section><h2>' + esc(t(block.heading)) + '</h2><form method="post" action="' + route + '">' +
+      '<label for="field-' + block.id + '">' + esc(t(block.fieldLabel)) + '</label> <input id="field-' + block.id +
+      '" name="text" required maxlength="200">' + numericInputs + ' <button type="submit">' + esc(t('Submit')) + '</button></form>' +
+      (rows ? '<ul>' + rows + '</ul>' : '<p>' + esc(t('No records yet.')) + '</p>') + '</section>';
   },
   action(block, { segments, data, readRecords, saveRecords, now = Date.now }) {
     // From read through save there is no await: one server process serializes these mutations.

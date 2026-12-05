@@ -17,6 +17,17 @@
       "maxLength": 200,
       "pattern": "\\S"
     },
+    "translations": {
+      "type": "object",
+      "maxProperties": 12,
+      "propertyNames": { "pattern": "^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,3}$" },
+      "additionalProperties": {
+        "type": "object",
+        "maxProperties": 300,
+        "propertyNames": { "minLength": 1, "maxLength": 4000, "pattern": "\\S" },
+        "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 4000, "pattern": "\\S" }
+      }
+    },
     "blocks": {
       "type": "array",
       "minItems": 1,

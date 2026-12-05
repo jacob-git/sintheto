@@ -2,6 +2,24 @@
   "version": 1,
   "id": "volunteers",
   "title": "Volunteer Signups",
+  "translations": {
+    "es": {
+      "Volunteer Signups": "Inscripciones de voluntariado",
+      "Help at the community fair": "Ayuda en la feria comunitaria",
+      "Enter your name and preferred assignment. Organizers can confirm, check in, or cancel signups.": "Escribe tu nombre y la tarea que prefieres. El equipo organizador puede confirmar, registrar la llegada o cancelar inscripciones.",
+      "Signup roster": "Lista de inscripciones",
+      "Name and assignment": "Nombre y tarea",
+      "Waitlisted": "En lista de espera",
+      "Confirmed": "Confirmada",
+      "Checked in": "Llegada registrada",
+      "Canceled": "Cancelada",
+      "Submit": "Enviar",
+      "No records yet.": "Aún no hay inscripciones.",
+      "Application": "Aplicación",
+      "All apps": "Todas las aplicaciones",
+      "Skip to content": "Ir al contenido"
+    }
+  },
   "blocks": [
     {
       "type": "text",

@@ -365,3 +365,64 @@ test('theme configuration accepts typed tokens and fails closed on unknown data'
     { components: { workflow: { canvas: '#222222' } } }, JSON.parse('{"tokens":{"__proto__":"#000000"}}')
   ]) assert.throws(() => createTheme(input, registry), /Theme|theme/);
 });
+
+test('one volunteer workflow renders in Spanish and English and shares records and actions', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'sintheto-locales-'));
+  const running = await start('apps', root, ['--theme', 'midnight']);
+  t.after(async () => { await running.stop(); await rm(root, { recursive: true, force: true }); });
+  const route = running.url + '/volunteers';
+  const spanish = () => fetch(route, { headers: { 'accept-language': 'en;q=0.5, es-MX;q=0.9' } });
+  const page = await spanish();
+  assert.equal(page.headers.get('content-language'), 'es');
+  assert.equal(page.headers.get('vary'), 'Accept-Language');
+  const html = await page.text();
+  assert.match(html, /<html lang="es"/);
+  assert.match(html, /<title>Inscripciones de voluntariado<\/title>/);
+  assert.match(html, /<a class="skip-link" href="#main-content">Ir al contenido<\/a><main id="main-content" tabindex="-1">/);
+  assert.match(html, /<label for="field-signups">Nombre y tarea<\/label> <input id="field-signups"/);
+  assert.match(html, /<button type="submit">Enviar<\/button>/);
+  assert.match(html, /Aún no hay inscripciones/);
+  assert.equal((await post(running.url, '/volunteers/signups', { text: 'Evening setup' })).status, 303);
+  const roster = await (await spanish()).text();
+  assert.match(roster, /Evening setup<\/strong> <span>· En lista de espera/);
+  assert.match(roster, /name="next" value="confirmed">Confirmada/);
+  const id = requestId(roster, 'volunteers', 'signups');
+  assert.equal((await post(running.url, '/volunteers/signups/' + id, { current: 'waitlisted', next: 'confirmed' })).status, 303);
+  const english = await fetch(route, { headers: { 'accept-language': 'es;q=0, fr' } });
+  assert.equal(english.headers.get('content-language'), 'en');
+  assert.match(await english.text(), /Evening setup<\/strong> <span>· Confirmed/);
+});
+
+test('translation dictionaries are validated and number display follows the negotiated locale', async () => {
+  const { validateTranslations, localize } = await import('../src/localization.mjs');
+  const translations = JSON.parse('{"es":{"Submit":"Enviar","__proto__":"literal"}}');
+  validateTranslations(translations);
+  const spanish = localize({ translations }, 'es-MX');
+  assert.equal(spanish.t('Submit'), 'Enviar');
+  assert.equal(spanish.t('Missing string'), 'Missing string');
+  assert.equal(spanish.t('constructor'), 'constructor');
+  assert.equal(spanish.number(12.5), '12,5');
+  assert.match(spanish.date(0), /1970.*UTC/);
+  for (const invalid of [null, { en: {} }, { 'not a locale': {} }, { es: { Submit: [] } }, { es: {}, ES: {} }]) {
+    assert.throws(() => validateTranslations(invalid), /translation/);
+  }
+});
+
+test('both built-in themes meet default text and keyboard focus contrast thresholds', async () => {
+  const { createTheme } = await import('../src/theme.mjs');
+  const luminance = color => [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16) / 255)
+    .map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+    .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+  for (const name of ['light', 'midnight']) {
+    const { tokens } = createTheme(name);
+    const ratio = (a, b) => {
+      const colors = [luminance(tokens[a]), luminance(tokens[b])].sort((a,b) => b-a);
+      return (colors[0] + 0.05) / (colors[1] + 0.05);
+    };
+    for (const [text, bg] of [
+      ['text', 'canvas'], ['text', 'surface'], ['text', 'accentSurface'],
+      ['muted', 'surface'], ['accent', 'surface'], ['accent', 'canvas'], ['accentText', 'accentSurface']
+    ]) assert.ok(ratio(text, bg) >= 4.5, name + ': ' + text + ' vs ' + bg);
+    for (const bg of ['canvas', 'surface', 'accentSurface']) assert.ok(ratio('focus', bg) >= 3, name + ': focus vs ' + bg);
+  }
+});

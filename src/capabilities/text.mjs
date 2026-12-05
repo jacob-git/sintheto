@@ -7,7 +7,7 @@ export const textCapability = {
     text(block.heading, at + '.heading');
     text(block.body, at + '.body', 4000);
   },
-  render(block) {
-    return '<section><h2>' + esc(block.heading) + '</h2><p>' + esc(block.body) + '</p></section>';
+  render(block, { locale: { t } }) {
+    return '<section><h2>' + esc(t(block.heading)) + '</h2><p>' + esc(t(block.body)) + '</p></section>';
   }
 };

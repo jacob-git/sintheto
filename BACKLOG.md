@@ -55,6 +55,7 @@
 - [x] **SIN-302 Desktop and mobile web from the same definition.** Use available width to select a desktop table and side pane or a phone card list and full-screen detail. **Done when:** filters, record IDs, and action inputs behave consistently in both views.
 - [x] **SIN-303 Bring your own design system.** Map registered components to an organization's styles or components and support design tokens. **Done when:** two distinct themes reuse the same app definition and behavior.
 - [ ] **SIN-304 Accessibility and internationalization.** Support keyboard use, focus, labels, contrast, locale-aware formats, and translatable text. **Done when:** the sample flows are usable with a keyboard and one sample supports a second locale without duplicating its workflow.
+  - Implemented: app language negotiation, Spanish Volunteer Signups, focus and skip links, and automated checks for built-in theme contrast. Remaining: verify representative flows with keyboard only in a browser.
 - [ ] **SIN-305 Role- or preference-aware presentation.** Let the same definition choose appropriate views without treating hidden UI as security. **Done when:** two roles see different options and the backend independently enforces actual permissions.
 - [ ] **SIN-306 Native rendering, only if justified.** Prove mobile Safari first. Evaluate a native renderer only when a workflow needs native capabilities that mobile web cannot supply. **Done when:** a native proof of concept shares the app definition and action contract with web.
 

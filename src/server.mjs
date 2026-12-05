@@ -4,6 +4,7 @@ import { createFileStorage } from './storage.mjs';
 import { appAction, appPages, pagePath, walkBlocks } from './application.mjs';
 import { entityCollection } from './entities.mjs';
 import { loadApps } from './definition.mjs';
+import { localize } from './localization.mjs';
 import { createTheme } from './theme.mjs';
 import { esc, index, page, render } from './render.mjs';
 
@@ -78,16 +79,18 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
       if (req.method === 'GET') {
         const page = appPages(app).find(candidate => candidate.id === (blockId ?? 'home'));
         if (!page) return problem(res, 404, 'Page not found.');
+        const locale = localize(app, req.headers['accept-language']);
+        const languageHeaders = { ...appHeaders, 'content-language': locale.lang, vary: 'Accept-Language' };
         const readRecords = collection => storage.read('workflow', appId, collection);
         const [recordId] = actionSegments;
         if (page.recordSource) {
           if (actionSegments.length !== 1) return problem(res, 404, 'Record not found.');
           const record = readRecords(page.recordSource).find(item => item.id === recordId);
           if (!record) return problem(res, 404, 'Record not found.');
-          return respond(res, 200, render(app, page, registry, readRecords, record, { ...entityAccess, query: url.searchParams }, presentation), appHeaders);
+          return respond(res, 200, render(app, page, registry, readRecords, record, { ...entityAccess, query: url.searchParams }, presentation, locale), languageHeaders);
         }
         if (actionSegments.length !== 0) return problem(res, 404, 'Page not found.');
-        return respond(res, 200, render(app, page, registry, readRecords, undefined, { ...entityAccess, query: url.searchParams }, presentation), appHeaders);
+        return respond(res, 200, render(app, page, registry, readRecords, undefined, { ...entityAccess, query: url.searchParams }, presentation, locale), languageHeaders);
       }
       const match = appAction(app, registry, blockId);
       if (!match) return problem(res, 404, 'Route not found.');
