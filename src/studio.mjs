@@ -46,7 +46,7 @@ function editableBlocks(app) {
     workflow: pages.flatMap(page => page.blocks).find(block => block.type === 'workflow')
   };
 }
-function studioPage(draft, revision, error, goal = '', actor = null) {
+function studioPage(draft, revision, error, goal = '', actor = null, provider = false) {
   const version = '<input type="hidden" name="revision" value="' + revision + '">';
   const { content, workflow } = editableBlocks(draft);
   const editFields = (content ? '<label for="headline">Home headline</label><input id="headline" name="headline" required maxlength="200" value="' +
@@ -81,7 +81,10 @@ function studioPage(draft, revision, error, goal = '', actor = null) {
     version + '<label for="goal">What do you want to build?</label><textarea id="goal" name="goal" required maxlength="2000" aria-describedby="examples">' +
     esc(goal) + '</textarea><p class="hint" id="examples">Try: Create an approval tracker called “Equipment Requests” for “Equipment needed”.</p>' +
     (draft ? '<p class="hint">A new draft replaces this one. Export first to keep a copy.</p>' : '') +
-    '<button type="submit">Create draft</button></form><details><summary>Import a blueprint file</summary>' +
+    '<div class="actions"><button type="submit">Create draft offline</button>' +
+    (provider ? '<button class="secondary" type="submit" formaction="' + route + '/model-draft" aria-describedby="model-note">Create with configured model</button>' : '') +
+    '</div>' + (provider ? '<p class="hint" id="model-note">The model option sends this prompt and the runtime capabilities to your configured provider. Do not include secrets or private data.</p>' : '') +
+    '</form><details><summary>Import a blueprint file</summary>' +
     '<p class="hint">Import replaces the current in-memory draft. Export it first if you want to keep it.</p>' +
     '<form method="post" enctype="multipart/form-data" action="' + route + '/import">' + version +
     '<label for="file">Blueprint file</label><input id="file" name="blueprint" type="file" accept=".json,application/json" required>' +
@@ -148,13 +151,41 @@ function editDraft(draft, form) {
   return draft;
 }
 
-export function createStudioServer() {
+function modelAdapter(provider, timeoutMs) {
+  return async request => {
+    const controller = new AbortController();
+    let timer;
+    try {
+      return await Promise.race([
+        Promise.resolve().then(() => provider(request, { signal: controller.signal })),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => {
+            reject(new Error('Model timeout'));
+            controller.abort();
+          }, timeoutMs);
+        })
+      ]);
+    } catch {
+      throw new Error('The configured model did not respond successfully. Try again or create a draft offline.');
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+}
+
+export function createStudioServer({ propose, modelTimeoutMs = 30_000 } = {}) {
+  if (propose !== undefined && typeof propose !== 'function') throw new TypeError('Studio propose must be a function');
+  if (!Number.isInteger(modelTimeoutMs) || modelTimeoutMs < 1 || modelTimeoutMs > 120_000) {
+    throw new RangeError('Studio model timeout must be between 1 and 120000 milliseconds');
+  }
+  const model = propose && modelAdapter(propose, modelTimeoutMs);
+  let modelPending = false;
   const workspace = createPreviewWorkspace();
   const demos = createDemoIdentity();
   let revision = 0;
   let starterFixtures = [];
   return workspace.runtime(async (req, url) => {
-    const screen = (status, error, goal) => ({ status, body: studioPage(workspace.current(), revision, error, goal, demos.actor(req)) });
+    const screen = (status, error, goal) => ({ status, body: studioPage(workspace.current(), revision, error, goal, demos.actor(req), Boolean(model)) });
     const action = url.pathname.slice(route.length);
     if (req.method === 'GET') {
       if (action === '') return screen(200);
@@ -169,7 +200,8 @@ export function createStudioServer() {
       return screen(404, 'Studio page not found.');
     }
     if (req.headers.origin !== url.origin) return screen(403, 'Submit from the Studio page.');
-    if (!['/draft', '/edit', '/import', '/template', '/actor'].includes(action)) return screen(404, 'Studio action not found.');
+    if (!['/draft', '/model-draft', '/edit', '/import', '/template', '/actor'].includes(action)) return screen(404, 'Studio action not found.');
+    if (action === '/model-draft' && !model) return screen(404, 'No model provider is configured.');
     let goal;
     try {
       const form = await readStudioForm(req, action === '/import');
@@ -184,9 +216,19 @@ export function createStudioServer() {
       }
       let candidate;
       let fixtures = [];
-      if (action === '/draft') {
-        goal = form.get('goal')?.replace(/[“”]/g, '"');
-        const result = await authorBlueprint({ goal, registry: workspace.registry });
+      if (action === '/draft' || action === '/model-draft') {
+        const useModel = action === '/model-draft';
+        goal = form.get('goal');
+        if (useModel && modelPending) return screen(409, 'A model draft is already being generated.', goal);
+        let result;
+        if (useModel) {
+          modelPending = true;
+          try {
+            result = await authorBlueprint({ goal, registry: workspace.registry, propose: model });
+          } finally { modelPending = false; }
+        } else {
+          result = await authorBlueprint({ goal: goal?.replace(/[“”]/g, '"'), registry: workspace.registry });
+        }
         if (result.kind === 'unsupported') return screen(422, result.reason, form.get('goal'));
         candidate = result.definition;
       } else if (action === '/edit') {

@@ -7,7 +7,7 @@
 - Start with the first unchecked item in **Next**, unless it is blocked. Move on when its acceptance check passes. Use the stable IDs in commits and discussions.
 - Update the checkbox and the **Current focus** line in the same change that completes the item. Keep wishlist items unchecked until verified. Split a task here if it gets too large.
 - Work on `main` unless the owner asks for a branch. Follow [AGENTS.md](AGENTS.md), especially approval before any third-party runtime dependency. Run `npm test` for runtime changes.
-- **Current focus: SIN-009, flagship browser quality gate; SIN-406 is the next independent Studio task.** Keep the default runtime dependency-free.
+- **Current focus: SIN-009, flagship browser quality gate; SIN-501 is the next independent task; SIN-406 awaits a configured provider for live verification.** Keep the default runtime dependency-free.
 
 ## Product guardrails
 
@@ -81,7 +81,8 @@
 - [x] **SIN-404 Browser-based Studio.** Make authoring and preview available without a terminal or repo; support export/import for portability. **Done when:** a user can create, edit, preview, and export a definition without seeing JSON unless they choose to.
 - [x] **SIN-405a Reproducible offline Studio benchmark.** Measure supported prompt-to-preview paths and an unsupported request over local HTTP with no blueprint edits. [Results and browser protocol](docs/studio-benchmark.md).
 - [ ] **SIN-405 Benchmark the one- to two-minute goal in the browser.** Time a fresh prompt to a runnable preview after the platform is configured; record follow-up turns, manual edits, and unsupported requests. **Done when:** representative workflows reach preview in under two minutes without app-specific source code. Production approval time is separate.
-- [ ] **SIN-406 Live model integration for Studio.** Connect an explicitly configured provider to the authoring contract without making AI or credentials a runtime requirement. **Done when:** a live provider proposes a validated draft and explains a missing capability; no request is sent without host configuration.
+- [x] **SIN-406a Wire Studio to a host-configured model adapter.** Provide explicit per-prompt opt-in, validation, a timeout, and stale-draft protection; verify with an in-process test provider.
+- [ ] **SIN-406 Verify Studio with a live model provider.** Connect an explicitly configured provider to the authoring contract without making AI or credentials a runtime requirement. **Done when:** a live provider proposes a validated draft and explains a missing capability; no request is sent without host configuration.
 
 ## Self-hosting, safety, and release
 

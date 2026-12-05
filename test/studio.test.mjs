@@ -111,3 +111,98 @@ test('Studio rejects imported source, disabled capabilities, and oversized files
     assert.match(html, /No draft yet/);
   }
 });
+
+async function modelStudio(t, options) {
+  const server = createStudioServer(options);
+  const ready = once(server, 'listening');
+  server.listen(0, '127.0.0.1');
+  await ready;
+  t.after(() => new Promise(resolve => {
+    server.close(resolve);
+    server.closeAllConnections();
+  }));
+  const base = 'http://127.0.0.1:' + server.address().port;
+  return {
+    get: path => fetch(base + path),
+    send: (action, goal, revision = '0', origin = base) => fetch(base + studio + action, {
+      method: 'POST', redirect: 'manual', headers: { origin },
+      body: new URLSearchParams({ revision, goal })
+    })
+  };
+}
+
+test('only an explicit Studio model action sends a goal and the catalog to a configured host', async t => {
+  const noProvider = await modelStudio(t);
+  assert.doesNotMatch(await (await noProvider.get(studio)).text(), /Create with configured model/);
+  assert.equal((await noProvider.send('/model-draft', 'Route incoming requests')).status, 404);
+
+  const calls = [];
+  const host = await modelStudio(t, { propose(request, { signal }) {
+    calls.push(request);
+    assert.equal(signal.aborted, false);
+    if (request.goal === 'Charge a credit card') return { kind: 'unsupported', reason: 'Payments are not installed.' };
+    if (request.goal === 'Invalid response') {
+      return { kind: 'draft', baseFingerprint: null, definition: { version: 1, id: 'broken', title: 'Broken', blocks: [{ type: 'not-installed' }] } };
+    }
+    return { kind: 'draft', baseFingerprint: null, definition: {
+      version: 1, id: 'community-board', title: 'Community Board',
+      blocks: [{ type: 'text', heading: 'Community Board', body: 'Repair workshop this Sunday.' }]
+    } };
+  } });
+  const home = await (await host.get(studio)).text();
+  assert.match(home, /Create with configured model/);
+  assert.match(home, /sends this prompt and the runtime capabilities/);
+  assert.equal((await host.send('/model-draft', 'Foreign call', '0', 'http://example.com')).status, 403);
+  assert.equal((await host.send('/draft', 'Create a website called "Club" with "Saturday"')).status, 303);
+  assert.equal(calls.length, 0);
+  assert.equal((await host.send('/model-draft', 'Draft a community events board')).status, 409);
+  assert.equal(calls.length, 0);
+  const missing = await host.send('/model-draft', 'Charge a credit card', '1');
+  assert.equal(missing.status, 422);
+  assert.match(await missing.text(), /Payments are not installed/);
+  const invalid = await host.send('/model-draft', 'Invalid response', '1');
+  assert.equal(invalid.status, 422);
+  assert.match(await invalid.text(), /unsupported block type/);
+  assert.equal((await host.get('/community-board')).status, 404);
+  assert.match(await (await host.get('/club')).text(), /Saturday/);
+  assert.equal((await host.send('/model-draft', 'Draft a community events board', '1')).status, 303);
+  assert.match(await (await host.get('/community-board')).text(), /Repair workshop this Sunday/);
+  assert.equal(calls.length, 3);
+  assert.deepEqual(calls.map(request => request.goal), ['Charge a credit card', 'Invalid response', 'Draft a community events board']);
+  assert.ok(calls.every(request => request.mode === 'create' && request.base === null && request.catalog.capabilities.some(x => x.type === 'text')));
+});
+
+test('Studio aborts slow model calls and does not show provider failure details', async t => {
+  let modelSignal;
+  const host = await modelStudio(t, { modelTimeoutMs: 25, propose(request, { signal }) {
+    modelSignal = signal;
+    if (request.goal === 'Failure') throw new Error('provider diagnostic containing a secret');
+    return new Promise(() => {});
+  } });
+  const timeout = await host.send('/model-draft', 'Too slow');
+  assert.equal(timeout.status, 422);
+  assert.equal(modelSignal.aborted, true);
+  assert.match(await timeout.text(), /did not respond successfully/);
+  const failure = await host.send('/model-draft', 'Failure');
+  assert.equal(failure.status, 422);
+  const html = await failure.text();
+  assert.doesNotMatch(html, /containing a secret/);
+  assert.match(html, /No draft yet/);
+  assert.equal((await host.send('/draft', 'Create a website called "Club" with "Saturday"')).status, 303);
+});
+
+test('an offline draft can supersede a model in progress without being overwritten', async t => {
+  const started = Promise.withResolvers();
+  const result = Promise.withResolvers();
+  const host = await modelStudio(t, { propose() { started.resolve(); return result.promise; } });
+  const model = host.send('/model-draft', 'Slow draft');
+  await started.promise;
+  assert.equal((await host.send('/model-draft', 'Another draft')).status, 409);
+  assert.equal((await host.send('/draft', 'Create a website called "Club" with "Saturday"')).status, 303);
+  result.resolve({ kind: 'draft', baseFingerprint: null, definition: {
+    version: 1, id: 'late', title: 'Late draft', blocks: [{ type: 'text', heading: 'Late', body: 'Too late' }]
+  } });
+  assert.equal((await model).status, 409);
+  assert.match(await (await host.get('/club')).text(), /Saturday/);
+  assert.equal((await host.get('/late')).status, 404);
+});

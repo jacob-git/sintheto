@@ -65,3 +65,35 @@ workflow that changes a live operational view without duplicating records.
 
 The [Admin Operations walkthrough](admin-operations.md) explains the
 fictional identity switcher and how requests are protected on the server.
+
+## Optional model authoring
+
+The standard Studio CLI stays offline. In a trusted Node host, configure
+`createStudioServer` with your own model adapter:
+
+```js
+import { createStudioServer } from './src/studio.mjs';
+import { propose } from './your-host-adapter.mjs';
+
+createStudioServer({ propose, modelTimeoutMs: 30_000 })
+  .listen(3002, '127.0.0.1');
+```
+
+Your adapter implements `propose(request, { signal })`, passes the abort signal
+to its service call, and returns a JSON object or JSON string using the
+[authoring response contract](authoring.md). Keep credentials in your host,
+not in an app blueprint or form. Bind Studio to loopback; the workspace
+is single-user and does not have production authentication.
+
+When configured, **Create with configured model** explicitly sends the
+prompt and installed capability catalog to the host adapter. It does not
+send the previous draft, its sample records, or local credentials. Creating
+offline, loading a template, editing, and previewing do not invoke the
+adapter. Use synthetic goals for testing. A provider can report an
+unsupported feature, and the runtime rejects invalid definitions instead
+of running unrecognized blocks or generated code. A failed or stale model
+response does not replace the current draft.
+
+The repository tests use a controlled stand-in for a model. End-to-end
+verification against a real provider requires a host adapter, credentials,
+and consent to send synthetic prompts to that provider.
