@@ -92,6 +92,9 @@ export function runWorkflowEvent(block, event, source) {
         if (error) return error;
       }
       if (action.type === 'set-state' && action.state !== record.state) {
+        if (block.durable?.approvalStates?.includes(record.state)) {
+          return { status: 409, message: 'A workflow rule cannot bypass a human approval state.' };
+        }
         if (event === 'transitioned' && !block.states.find(state => state.id === record.state)?.next?.includes(action.state)) {
           return { status: 409, message: 'A workflow rule requested a disallowed state transition.' };
         }

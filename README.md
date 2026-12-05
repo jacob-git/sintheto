@@ -18,6 +18,7 @@ Open **http://127.0.0.1:3000/**. The workspace homepage explains how Sintheto us
 - **Equipment Requests** (/requests): submit a request, then approve or decline it.
 - **Equipment Review** (/review): navigate from a review list to an individual record.
 - **Community Directory** (/directory): search, filter, sort, page through, and edit typed records. The Focus page shows a grid and an independent detail block synchronized by a shared selection.
+- **Device Onboarding** (/onboarding): confirm approval, restart during the timer, then see one durable local receipt.
 - **Expense Approval** (/expenses): validate an amount and route higher expenses to a separate review state.
 - **Equipment Inventory** (/inventory): define typed equipment records and link requests to them.
 - **Volunteer Signups** (/volunteers): join the waitlist, confirm a signup, and check the volunteer in.

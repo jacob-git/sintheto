@@ -35,7 +35,7 @@ export function validate(app, registry) {
     for (const { block, capability, at: blockAt } of walkBlocks(page.blocks, registry, hasPages ? at + '.blocks' : 'blocks')) {
       if (++blockCount > 500) fail('app exceeds 500 blocks');
       capability.validate(block, blockAt);
-      if (capability.action) {
+      if (capability.action || capability.tick) {
         if (page.recordSource) fail(blockAt + ': action blocks must be on regular pages');
         id(block.id, blockAt + '.id');
         if (actionIds.has(block.id)) fail(blockAt + ': duplicate action block id');

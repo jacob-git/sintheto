@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "id": "onboarding",
+  "title": "Device Onboarding",
+  "blocks": [
+    {
+      "type": "text",
+      "heading": "An approval that can wait",
+      "body": "Approve a sample request. After a short hold, Sintheto writes one local receipt. No message is sent externally."
+    },
+    {
+      "type": "workflow",
+      "id": "provision",
+      "heading": "Provision a demo device",
+      "fieldLabel": "Device label",
+      "initial": "approval",
+      "states": [
+        { "id": "approval", "label": "Awaiting approval", "next": ["hold", "declined"] },
+        { "id": "hold", "label": "Scheduled hold", "next": ["ready", "declined"] },
+        { "id": "ready", "label": "Ready" },
+        { "id": "declined", "label": "Declined" }
+      ],
+      "durable": {
+        "approvalStates": ["approval"],
+        "timers": [{ "state": "hold", "delayMs": 3000, "next": "ready" }],
+        "onEnter": [{
+          "state": "ready",
+          "action": "write-receipt",
+          "message": "Demo device is ready.",
+          "retry": { "maxAttempts": 3, "delayMs": 500 }
+        }]
+      }
+    }
+  ]
+}

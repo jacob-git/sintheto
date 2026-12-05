@@ -3,9 +3,28 @@ import { esc } from '../render.mjs';
 import { fail, id, list, shape, text } from '../validation.mjs';
 import { readWorkflowNumbers, runWorkflowEvent, validateWorkflowRules } from '../workflow-rules.mjs';
 
+import { enterDurableState, isApprovalState, tickDurableRecord, validateDurable } from '../workflow-durable.mjs';
+
+function describeRun(block, record) {
+  if (!record.run) return '';
+  const pieces = [];
+  if (isApprovalState(block, record.state)) pieces.push('Awaiting human confirmation');
+  const timer = record.run.timer;
+  if (timer) pieces.push(timer.status === 'waiting'
+    ? 'Timer due ' + new Date(timer.dueAt).toISOString()
+    : 'Timer blocked');
+  for (const job of record.run.jobs) {
+    if (job.status === 'completed') pieces.push('Receipt written');
+    else if (job.status === 'failed') pieces.push('Receipt failed after ' + job.attempts + ' attempts');
+    else if (job.attempts) pieces.push('Receipt retry pending (attempts: ' + job.attempts + ')');
+    else pieces.push('Receipt pending');
+  }
+  return pieces.length ? '<p class="workflow-run">Run: ' + esc(pieces.join(' · ')) + '</p>' : '';
+}
+
 export const workflowCapability = {
   validate(block, at) {
-    shape(block, ['type', 'id', 'heading', 'fieldLabel', 'initial', 'states', 'numberFields', 'events'], at);
+    shape(block, ['type', 'id', 'heading', 'fieldLabel', 'initial', 'states', 'numberFields', 'events', 'durable'], at);
     text(block.heading, at + '.heading');
     text(block.fieldLabel, at + '.fieldLabel'); list(block.states, at + '.states');
     const states = new Set();
@@ -22,6 +41,7 @@ export const workflowCapability = {
       for (const next of state.next ?? []) if (!states.has(next)) fail(at + ': unknown target state');
     }
     validateWorkflowRules(block, at, states);
+    validateDurable(block, at);
   },
   render(block, { appId, readRecords }) {
     const route = '/' + appId + '/' + block.id;
@@ -31,21 +51,25 @@ export const workflowCapability = {
     ).join('');
     const rows = readRecords(block.id).map(record => {
       const current = block.states.find(state => state.id === record.state);
-      const actions = (current?.next ?? []).map(next => {
+      const timed = record.run?.timer?.status === 'waiting' ? record.run.timer.next : null;
+      const actions = (current?.next ?? []).filter(next => next !== timed).map(next => {
         const label = block.states.find(state => state.id === next).label;
         return '<button name="next" value="' + esc(next) + '">' + esc(label) + '</button>';
       }).join('');
       const values = (block.numberFields ?? []).filter(field => record.values?.[field.id] !== undefined)
         .map(field => '<span> · ' + esc(field.label) + ': ' + esc(record.values[field.id]) + '</span>').join('');
-      return '<li><strong>' + esc(record.text) + '</strong> <span>· ' + esc(current?.label ?? record.state) + '</span>' + values +
-        (actions ? '<form method="post" action="' + route + '/' + esc(record.id) + '"><input type="hidden" name="current" value="' + esc(record.state) + '">' + actions + '</form>' : '') + '</li>';
+      return '<li><strong>' + esc(record.text) + '</strong> <span>· ' + esc(current?.label ?? record.state) + '</span>' + values + describeRun(block, record) +
+        (actions ? '<form method="post" action="' + route + '/' + esc(record.id) + '"><input type="hidden" name="current" value="' +
+          esc(record.state) + '">' + (isApprovalState(block, record.state)
+            ? '<label><input type="checkbox" name="approved" value="yes" required> Confirm approval decision</label>' : '') +
+          actions + '</form>' : '') + '</li>';
     }).join('');
     return '<section><h2>' + esc(block.heading) + '</h2><form method="post" action="' + route + '">' +
       '<label for="field-' + block.id + '">' + esc(block.fieldLabel) + '</label> <input id="field-' + block.id +
       '" name="text" required maxlength="200">' + numericInputs + ' <button type="submit">Submit</button></form>' +
       (rows ? '<ul>' + rows + '</ul>' : '<p>No records yet.</p>') + '</section>';
   },
-  action(block, { segments, data, readRecords, saveRecords }) {
+  action(block, { segments, data, readRecords, saveRecords, now = Date.now }) {
     // From read through save there is no await: one server process serializes these mutations.
     if (segments.length > 1) return { status: 404, message: 'Route not found.' };
     const [recordId] = segments;
@@ -60,7 +84,9 @@ export const workflowCapability = {
       if (Object.keys(numeric.values).length) newRow.values = numeric.values;
       const result = runWorkflowEvent(block, 'created', newRow);
       if (result.error) return result.error;
-      rows.push(result.record);
+      const entered = enterDurableState(block, result.record, undefined, now());
+      if (entered.error) return entered.error;
+      rows.push(entered.record);
     } else {
       const row = rows.find(record => record.id === recordId);
       if (!row) return { status: 404, message: 'Record not found.' };
@@ -69,10 +95,24 @@ export const workflowCapability = {
       if (data.get('current') !== row.state || !current?.next?.includes(next)) {
         return { status: 409, message: 'This transition is no longer available. Reload the app.' };
       }
+      if (row.run?.timer?.status === 'waiting' && row.run.timer.next === next) {
+        return { status: 409, message: 'This transition is scheduled by the timer.' };
+      }
+      if (isApprovalState(block, row.state) && data.get('approved') !== 'yes') {
+        return { status: 422, message: 'Confirm the approval decision first.' };
+      }
       const result = runWorkflowEvent(block, 'transitioned', { ...row, state: next });
       if (result.error) return result.error;
-      Object.assign(row, result.record);
+      const entered = enterDurableState(block, result.record, row.state, now());
+      if (entered.error) return entered.error;
+      Object.assign(row, entered.record);
     }
     saveRecords(rows);
+  },
+  tick(block, { now, readRecords, saveRecords, writeReceipt }) {
+    if (!block.durable) return;
+    const rows = readRecords();
+    const advanced = rows.map(row => tickDurableRecord(block, row, now, writeReceipt));
+    if (advanced.some((row, index) => row !== rows[index])) saveRecords(advanced);
   }
 };

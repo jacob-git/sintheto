@@ -11,7 +11,7 @@ test('CLI validation succeeds for the samples and exits nonzero for bad or empty
   t.after(() => rm(directory, { recursive: true, force: true }));
   const valid = run('validate', './apps');
   assert.equal(valid.status, 0, valid.stderr);
-  assert.match(valid.stdout, /Validated 7 app definitions/);
+  assert.match(valid.stdout, /Validated 8 app definitions/);
   assert.notEqual(run('validate', directory).status, 0);
   await writeFile(join(directory, 'invalid.json'), '{');
   const invalid = run('validate', directory);

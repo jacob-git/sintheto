@@ -3,7 +3,8 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { createBuiltinRegistry } from './capabilities/builtins.mjs';
 import { id } from './validation.mjs';
-import { appAction, appPages, pagePath } from './application.mjs';
+import { createReceiptWriter } from './receipts.mjs';
+import { appAction, appPages, pagePath, walkBlocks } from './application.mjs';
 import { entityCollection } from './entities.mjs';
 import { loadApps } from './definition.mjs';
 import { esc, index, page, render } from './render.mjs';
@@ -52,8 +53,11 @@ function collectionStore(directory) {
     }
   };
 }
-export function createAppServer({ directory, dataDirectory, registry = createBuiltinRegistry(), assets = new Map() }) {
+export function createAppServer({ directory, dataDirectory, registry = createBuiltinRegistry(), assets = new Map(), workflow = {} }) {
   const store = collectionStore(dataDirectory);
+  const now = workflow.now ?? Date.now;
+  const publishReceipt = createReceiptWriter(join(dataDirectory, 'receipts'));
+  const deliverReceipt = workflow.deliverReceipt ?? ((_receipt, persist) => persist());
   const entityStore = collectionStore(join(dataDirectory, 'entities'));
   const appHeaders = assets.size ? {
     'content-security-policy': headers['content-security-policy'] + "; script-src 'self'"
@@ -117,6 +121,7 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
       const data = await form(req);
       if (!data) return problem(res, 413, 'Form is too large.');
       const error = await action(block, {
+        now,
         segments: actionSegments,
         data,
         ...entityAccess,
@@ -131,6 +136,43 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
       if (!res.headersSent) problem(res, 500, 'Sintheto could not complete this request.');
       else res.end();
     }
+  });
+  let interval;
+  let scanning = false;
+  let stopped = false;
+  async function work() {
+    if (stopped || scanning) return;
+    scanning = true;
+    try {
+      const { apps } = await loadApps(directory, registry);
+      if (stopped) return;
+      const time = now();
+      for (const app of apps.values()) {
+        for (const page of appPages(app)) {
+          for (const { block, capability } of walkBlocks(page.blocks, registry)) {
+            if (!capability.tick) continue;
+            capability.tick(block, {
+              now: time,
+              readRecords: () => store.read(app.id, block.id),
+              saveRecords: rows => store.save(app.id, block.id, rows),
+              writeReceipt: receipt => deliverReceipt(receipt, () => publishReceipt(app.id, block.id, receipt))
+            });
+          }
+        }
+      }
+    } catch (error) {
+      console.error('Sintheto workflow worker:', error.message);
+    } finally { scanning = false; }
+  }
+  server.on('listening', () => {
+    stopped = false;
+    interval = setInterval(work, workflow.pollMs ?? 500);
+    interval.unref();
+    work();
+  });
+  server.on('close', () => {
+    stopped = true;
+    clearInterval(interval);
   });
   return server;
 }

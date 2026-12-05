@@ -10,7 +10,7 @@ export function createCapabilityRegistry() {
       if (typeof capability?.validate !== 'function' || typeof capability.render !== 'function') {
         throw new TypeError('A capability requires validate and render functions: ' + type);
       }
-      for (const method of ['action', 'children', 'validateLinks']) {
+      for (const method of ['action', 'children', 'validateLinks', 'tick']) {
         if (capability[method] !== undefined && typeof capability[method] !== 'function') {
           throw new TypeError('A capability ' + method + ' must be a function: ' + type);
         }
@@ -25,6 +25,7 @@ export function createCapabilityRegistry() {
         action: capability.action,
         children: capability.children,
         validateLinks: capability.validateLinks,
+        tick: capability.tick,
         scripts: Object.freeze([...scripts])
       }));
       return registry;
