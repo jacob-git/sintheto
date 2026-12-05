@@ -12,7 +12,8 @@ const maxStoreBytes = maxDrafts * ((1 + maxPriorRevisions) * (maxDefinitionBytes
 const keyPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const metadata = ({ id, name, revision, updatedAt }) => ({ id, name, revision, updatedAt });
 const snapshot = ({ revision, updatedAt, definition }) => ({ revision, updatedAt, definition });
-const timeline = entry => (entry.history ?? []).map(({ revision, updatedAt }) => ({ revision, updatedAt }));
+const timeline = entry => (entry.history ?? []).map(({ revision, updatedAt, definition }) =>
+  ({ revision, updatedAt, title: definition.title }));
 const copyDefinition = (definition, registry) => {
   const raw = JSON.stringify(definition);
   if (typeof raw !== 'string' || Buffer.byteLength(raw) > maxDefinitionBytes) throw new Error('A saved blueprint must be at most 128 KiB.');

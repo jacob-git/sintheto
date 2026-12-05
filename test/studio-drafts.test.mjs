@@ -36,8 +36,9 @@ async function start(root, directory, command = 'studio') {
       return r.text();
     };
     const version = async () => (await screen()).match(/name="revision" value="([^"]+)"/)[1];
-    const post = async (path, data, rev, origin = base) => fetch(base + route + path, { method: 'POST',
-      body: new URLSearchParams({ revision: rev ?? await version(), ...data }), redirect: 'manual', headers: { origin } });
+    const post = async (path, data, rev, origin = base, autosave = false) => fetch(base + route + path, { method: 'POST',
+      body: new URLSearchParams({ revision: rev ?? await version(), ...data }), redirect: 'manual',
+      headers: autosave ? { origin, 'x-sintheto-autosave': '1' } : { origin } });
     const current = async () => (await fetch(base + route + '/export')).json();
     return { base, close, screen, version, post, current };
   } catch (error) {
@@ -67,7 +68,14 @@ test('local Studio saves, copies, switches and restores definitions after restar
   const previewRecord = await fetch(studio.base + '/gear-desk/requests', { method: 'POST', redirect: 'manual',
     headers: { origin: studio.base }, body: new URLSearchParams({ text: 'Disposable sample row' }) });
   assert.equal(previewRecord.status, 303);
-  assert.equal((await studio.post('/edit', { title: 'Gear Desk Revised' })).status, 303);
+  const beforeAutosave = await studio.version();
+  const saved = await studio.post('/edit', { title: 'Gear Desk Revised' }, beforeAutosave, studio.base, true);
+  assert.equal(saved.status, 200);
+  assert.match(saved.headers.get('content-security-policy'), /script-src 'self'; connect-src 'self'/);
+  assert.match(await saved.text(), /All changes saved · Revision 2/);
+  assert.equal((await studio.post('/edit', { title: 'Stale autosave' }, beforeAutosave, studio.base, true)).status, 409);
+  assert.equal((await studio.post('/edit', { title: '' }, undefined, studio.base, true)).status, 422);
+  assert.equal((await studio.current()).title, 'Gear Desk Revised');
   assert.match(await studio.screen(), /Saved as <strong>Procurement &lt;draft&gt;<\/strong> · revision 2/);
   assert.match(await studio.screen(), /Restore revision 1/);
   const foreign = await studio.post('/edit', { title: 'Foreign edit' }, undefined, 'http://example.test');
@@ -80,7 +88,7 @@ test('local Studio saves, copies, switches and restores definitions after restar
   const beforeRestart = await studio.version();
   const path = join(store, 'studio-drafts.json');
   const bytes = await readFile(path, 'utf8');
-  assert.doesNotMatch(bytes, /Unsaved Experiment|Disposable sample row|"goal"|Requested gear.*Create an approval tracker/);
+  assert.doesNotMatch(bytes, /Unsaved Experiment|Stale autosave|Disposable sample row|"goal"|Requested gear.*Create an approval tracker/);
   const storeBody = JSON.parse(bytes);
   assert.equal(storeBody.drafts.length, 2);
   const [original, copy] = storeBody.drafts;

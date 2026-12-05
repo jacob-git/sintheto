@@ -52,20 +52,25 @@ node src/cli.mjs studio --draft-dir ./drafts
 1. Create or import a blueprint. **Apply edits to preview** updates an
    unnamed draft without writing it to disk.
 2. In **Keep this draft**, give it a name and select **Save draft locally**.
-   From then on, **Apply and save revision** validates the submitted edits
-   and saves them without a second step. Identical edits create no new
-   saved revision. Use **Save a copy** for an independent experiment.
-3. After a restart, open the named draft from **Saved drafts**. In **Recent
-   revisions**, select **Restore** to bring back an earlier version as a
-   new revision. The previous version remains available within the
-   five-revision limit (current plus four older snapshots).
+   Studio saves valid changes after a brief pause and shows the saved
+   revision. Choose **Save changes** to save immediately or **Save a copy**
+   for an independent experiment.
+3. After a restart, open the named draft from **Saved drafts**. In
+   **Revision history**, select **Restore** to bring back an earlier
+   version as a new revision. Studio keeps the current version and up to
+   four earlier snapshots.
 
 Saved drafts contain the blueprint and local metadata only. Preview records,
-starter fixture state, and model prompt history are not saved. A copy keeps
-the blueprint's app ID; it is not a second deployable app with a new ID.
-A stale editor tab cannot replace a newer saved draft. If you submit from
-a stale tab, Studio shows the rejected values so you can recover them
-manually. Text you type but never submit is not saved.
+starter fixture state, and model prompt history are excluded. A copy keeps
+the blueprint's app ID.
+
+If the draft changed in another tab, Studio stops autosave in the older
+editor. Choose **Reload and review** to compare your pending changes with the
+latest saved values. Choose **Load recovered edits**, review the fields, and
+select **Save changes** when you're ready. Pending fields are kept in the
+current browser tab. The saved revisions are kept in the draft directory.
+If another draft is open after reloading, reopen the original named draft
+to see its pending edits.
 
 Use one Studio process per private draft directory and keep it on loopback.
 The store supports up to 30 saved drafts; it is not a shared team store.

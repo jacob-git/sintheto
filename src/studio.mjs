@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { createStudioDraftStore, StaleStudioSaveError } from './studio-drafts.mjs';
 import { createDemoIdentity, demoActors } from './demo-identity.mjs';
 import { appPages, previewPath, studioPath as route, studioPreviewPath } from './application.mjs';
@@ -13,6 +14,7 @@ import { esc } from './render.mjs';
 import { text } from './validation.mjs';
 
 const blueprints = route + '/blueprints';
+const editorScript = readFileSync(new URL('./studio-editor.mjs', import.meta.url), 'utf8');
 const css = `
   :root{color-scheme:light;${tokenCss(lightPalette)};--studio-gutter:clamp(1rem,4vw,3rem)}
   *{box-sizing:border-box}
@@ -39,11 +41,8 @@ const css = `
   textarea{min-height:5.4rem;resize:vertical}
   button,.button{display:inline-flex;align-items:center;min-height:2.65rem;padding:.5rem .85rem;border:1px solid var(--sin-accent);border-radius:.65rem;background:var(--sin-accent);color:white;font:inherit;font-size:.9rem;font-weight:670;cursor:pointer;text-decoration:none}
   button:hover,.button:hover{box-shadow:inset 0 0 0 1px currentColor}
+  button[hidden]{display:none}
   .secondary{color:var(--sin-accent-text);background:var(--sin-surface);border-color:var(--sin-input-border)}
-  .revision-history ul{list-style:none;padding:0}
-  .revision-history li{border-bottom:1px solid var(--sin-border);padding:.45rem 0}
-  .revision-history li form{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
-  .revision-history time{color:var(--sin-muted);font-size:.85rem}
   .actions{display:flex;flex-wrap:wrap;gap:.5rem;margin:.65rem 0 1.2rem}
   a{color:var(--sin-accent-text)}:focus-visible{outline:2px solid var(--sin-focus);outline-offset:3px}
   .starter-heading{margin:0 0 1rem}
@@ -63,6 +62,12 @@ const css = `
   .starter-link{font-size:.88rem;font-weight:650;text-underline-offset:.2em}
   details{margin-top:1rem}summary{cursor:pointer}
   .error{padding:.8rem 1rem;border:1px solid #be8869;border-radius:.65rem;background:#fff3e9;color:#662d18}
+  .save-status{margin:.65rem 0;color:var(--sin-muted);font-size:.92rem}
+  .revisions{margin:.65rem 0 0;padding:0;list-style:none}
+  .revision{display:flex;align-items:center;justify-content:space-between;gap:.65rem;flex-wrap:wrap;padding:.55rem 0;border-top:1px solid var(--sin-border)}
+  .revision span{overflow-wrap:anywhere}
+  .recovery{margin-top:.75rem;padding:.75rem;border:1px solid var(--sin-input-border);border-radius:.65rem}
+  .recovery dl{margin:.6rem 0}.recovery dd{margin:0 0 .6rem;white-space:pre-wrap;overflow-wrap:anywhere}
   @media(max-width:450px){.bar div{min-height:3.75rem}.mode{display:none}}
 `;
 const designs = [['', 'Standard'], ['workspace', 'Operations workspace'], ['editorial', 'Editorial site']];
@@ -104,23 +109,25 @@ function studioPage(starterCards, draft, revision, error, goal = '', actor = nul
   const canPreview = !draft?.access || (draft.id === 'admin-operations' && actor);
   const openPreview = canPreview ?
     '<a class="button" href="' + (showcase ? studioPreviewPath : previewPath) + '">Open preview</a>' : '';
-  const storageNotice = local?.active ? 'Your applied edits are saved. Unsubmitted changes will be lost.' :
-    local ? 'Save the open draft locally before replacing it.' : 'Export it first to keep a copy.';
+  const storageNotice = local?.active ? 'You can reopen the saved draft later.' :
+    local ? 'Name and save this draft to keep it.' : 'Export it first to keep a copy.';
+  const history = local?.history ?? [];
+  const revisions = history.length ? '<details id="revision-history"><summary>Revision history</summary>' +
+    '<p class="hint">Restoring creates a new saved revision.</p><ol class="revisions">' + history.map(item =>
+      '<li class="revision"><span><strong>Revision ' + item.revision + '</strong><br>' + esc(item.title) +
+      '<br><time class="hint" datetime="' + esc(item.updatedAt) + '">' + esc(item.updatedAt.slice(0, 16).replace('T', ' ') + ' UTC') + '</time></span>' +
+      '<form method="post" action="' + route + '/restore-revision">' + version +
+      '<input type="hidden" name="restoreRevision" value="' + item.revision + '">' +
+      '<button class="secondary" type="submit" aria-label="Restore revision ' + item.revision + '">Restore</button></form></li>'
+    ).join('') + '</ol></details>' : '';
   const savePanel = local && draft ? '<section class="card"><h2>Keep this draft</h2>' +
-    '<p role="status">' + (local.active ? 'Saved as <strong>' + esc(local.active.name) + '</strong> · revision ' + local.active.revision :
-      'Not saved locally') + '</p>' +
-    (local.changed ? '<p role="alert">This saved draft changed. Reopen it before editing again.</p>' : '') +
-    (local.history.length ? '<details class="revision-history"><summary>Recent revisions</summary><p class="hint">Restoring creates a new revision. The current version stays in history.</p><ul>' +
-      local.history.map(item => '<li><form method="post" action="' + route + '/restore-revision">' + version +
-        '<input type="hidden" name="restoreRevision" value="' + item.revision + '"><strong>Revision ' + item.revision +
-        '</strong> · <time datetime="' + esc(item.updatedAt) + '">' + esc(item.updatedAt.slice(0, 10)) +
-        '</time> <button class="secondary" type="submit" aria-label="Restore revision ' + item.revision + '">Restore</button></form></li>').join('') +
-      '</ul></details>' : '') +
+    '<p id="studio-saved-label">' + (local.active ? 'Saved as <strong>' + esc(local.active.name) + '</strong> · revision ' + local.active.revision :
+      'Name this draft to turn on autosave.') + '</p><div id="studio-revisions">' + revisions + '</div>' +
     '<form method="post" action="' + route + '/save-copy">' + version +
     '<label for="draft-name">Draft name</label><input id="draft-name" name="name" maxlength="100" required value="' +
     esc((local.active ? local.active.name + ' copy' : draft.title).slice(0, 100)) + '">' +
     '<button class="secondary" type="submit">' + (local.active ? 'Save a copy' : 'Save draft locally') + '</button></form></section>' : '';
-  const savedList = local ? '<section class="card"><h2>Saved drafts</h2>' +
+  const savedList = local ? '<section class="card" id="studio-saved-list"><h2>Saved drafts</h2>' +
     (local.error ? '<p role="alert" class="error">' + esc(local.error) + '</p>' : '') +
     (local.drafts.length ? '<p class="hint">Opening a saved draft replaces the editor. Save any unsaved edits first.</p><ul>' +
       local.drafts.map(entry => '<li><form method="post" action="' + route + '/open-draft">' + version +
@@ -145,12 +152,23 @@ function studioPage(starterCards, draft, revision, error, goal = '', actor = nul
     '<label for="file">Blueprint file</label><input id="file" name="blueprint" type="file" accept=".json,application/json" required>' +
     '<button class="secondary" type="submit">Import draft</button></form></details></section>' +
     '<section class="card"><p class="card-title">Current draft</p>' +
-    (draft ? '<h2>' + esc(draft.title) + '</h2><div class="actions">' + openPreview +
+    (draft ? '<h2' + (local?.active ? ' id="studio-draft-title"' : '') + '>' + esc(draft.title) + '</h2><div class="actions">' + openPreview +
       '<a class="button secondary" href="' + route + '/export">Export blueprint</a></div>' + roles +
-      '<form method="post" action="' + route + '/edit">' + version + '<label for="title">App title</label>' +
+      '<form method="post" action="' + route + '/edit"' + (local?.active ?
+        ' id="studio-editor" data-draft="' + esc(local.active.id) + '"' : '') + '>' + version + '<label for="title">App title</label>' +
       '<input id="title" name="title" required maxlength="200" value="' + esc(draft.title) + '">' +
       '<label for="design">App layout</label><select id="design" name="design">' + options + '</select>' +
-      editFields + '<button class="secondary" type="submit">' + (local?.active ? 'Apply and save revision' : local ? 'Apply edits to preview' : 'Save edits') + '</button></form>' :
+      editFields + '<button class="secondary" type="submit">' + (local?.active ? 'Save changes' :
+        local ? 'Apply edits to preview' : 'Save edits') + '</button></form>' +
+      (local?.active ? '<p id="studio-save-status" class="save-status" role="status">' +
+        (local.changed ? 'A newer revision is saved. Reopen this draft to continue.' :
+          'All changes saved · Revision ' + local.active.revision) + '</p>' +
+        '<button id="studio-reload" class="secondary" type="button" hidden>Reload and review</button>' +
+        '<section class="recovery" id="studio-recovery" hidden aria-labelledby="studio-recovery-title">' +
+        '<h3 id="studio-recovery-title">Unsaved edits from this tab</h3><p>Review these values before loading them into the editor.</p>' +
+        '<dl id="studio-recovery-values"></dl><div class="actions">' +
+        '<button id="studio-recover" class="secondary" type="button">Load recovered edits</button>' +
+        '<button id="studio-discard" class="secondary" type="button">Discard recovered edits</button></div></section>' : '') :
       '<h2>No draft yet</h2><p class="muted">Choose a template, write a prompt, or import a blueprint to get started.</p>') +
     '</section></div>';
   const recoveryPanel = recovery.length ? '<section class="card" aria-label="Edits not saved"><h2>Edits not saved</h2>' +
@@ -164,9 +182,9 @@ function studioPage(starterCards, draft, revision, error, goal = '', actor = nul
     '</div></header><main>' +
     '<header class="intro"><h1>Build the app. <em>Keep the blueprint.</em></h1>' +
     '<p class="muted">Start with a working template, or describe what you need. Try it with sample data and export the blueprint when it’s ready.</p></header>' +
-    (error ? '<p role="alert" class="error">' + esc(error) + '</p>' : '') + recoveryPanel +
+    (error ? '<p id="studio-error" role="alert" class="error">' + esc(error) + '</p>' : '') + recoveryPanel +
     (draft ? drafts + (local ? '<div class="grid">' + savePanel + savedList + '</div>' : '') + gallerySection :
-      savedList + gallerySection + drafts) + '</main></body></html>';
+      savedList + gallerySection + drafts) + '</main>' + (local?.active ? '<script type="module" src="' + route + '/editor.js"></script>' : '') + '</body></html>';
 }
 
 async function readStudioForm(req, upload) {
@@ -274,11 +292,13 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory } = {}
     const screen = async (status, error, goal, recovery) => {
       const cards = await (gallery ??= loadStarterCards());
       return { status, body: studioPage(cards, workspace.current(), editorVersion(), error, goal,
-        demos.actor(req), Boolean(model), localState(), Boolean(server), recovery) };
+        demos.actor(req), Boolean(model), localState(), Boolean(server), recovery), autosave: Boolean(active) };
     };
     const action = url.pathname.slice(route.length);
     if (req.method === 'GET') {
       if (action === '') return screen(200);
+      if (action === '/editor.js' && savedDrafts) return { status: 200, body: editorScript,
+        headers: { 'content-type': 'text/javascript; charset=utf-8' } };
       if (action === '/export') {
         const draft = workspace.current();
         if (!draft) return screen(404, 'Create or import a draft first.');
@@ -292,7 +312,7 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory } = {}
         if (match.download) return blueprintDownload(definition);
         return { ...blueprintPage(definition, workspace.registry, {
           href: url.pathname, back: route + '#starter-title', backLabel: 'Studio templates'
-        }), blueprint: true };
+        }), allowScript: true };
       }
       return screen(404, 'Studio page not found.');
     }
@@ -302,10 +322,11 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory } = {}
       ...(savedDrafts ? storageActions : [])].includes(action)) return screen(404, 'Studio action not found.');
     if (action === '/model-draft' && !model) return screen(404, 'No model provider is configured.');
     let goal;
+    const autosave = action === '/edit' && req.headers['x-sintheto-autosave'] === '1';
     let recovery = [];
     try {
       const form = await readStudioForm(req, action === '/import');
-      if (savedDrafts && action === '/edit') {
+      if (savedDrafts && action === '/edit' && !autosave) {
         recovery = [['App title', 'title', 200], ['Home headline', 'headline', 200], ['Page text', 'copy', 4000],
           ['Request field label', 'fieldLabel', 200], ['App layout', 'design', 50]]
           .filter(([, field]) => form.has(field)).map(([label, field, limit]) => [label, form.get(field).slice(0, limit)]);
@@ -329,10 +350,10 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory } = {}
           const { definition, ...head } = entry;
           active = head;
         } else if (action === '/restore-revision') {
-          if (!previous || !active) return screen(409, 'Open the saved draft first.');
-          const raw = form.get('restoreRevision');
-          if (!/^\d{1,16}$/.test(raw ?? '')) return screen(422, 'Choose a revision from the list.');
-          const entry = savedDrafts.restore(active, Number(raw));
+          if (!previous || !active) return screen(409, 'Open a saved draft before restoring a revision.');
+          const number = form.get('restoreRevision');
+          if (!/^\d{1,16}$/.test(number ?? '')) return screen(422, 'Choose a revision from the list.');
+          const entry = savedDrafts.restore(active, Number(number));
           if (!entry) return screen(404, 'That revision is no longer retained.');
           workspace.replace(entry.definition, previous, starterFixtures);
           const { definition, ...head } = entry;
@@ -378,11 +399,15 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory } = {}
       }
       if (editorVersion() !== version) return screen(409, 'This draft changed in another tab. Review the current draft before editing again.');
       const nextHead = action === '/edit' && active ? savedDrafts.save(candidate, { active }) : null;
+      const ready = { status: 303, body: 'Draft ready.', headers: { location: route } };
+      if (nextHead && nextHead.revision === active.revision) {
+        return autosave ? screen(200) : ready;
+      }
       workspace.replace(candidate, previous && candidate?.id === previous.id ? previous : undefined, fixtures);
       starterFixtures = fixtures;
       active = nextHead;
       revision++;
-      return { status: 303, body: 'Draft ready.', headers: { location: route } };
+      return autosave ? screen(200) : ready;
     } catch (error) {
       return screen(error instanceof StaleStudioSaveError ? 409 : 422, error.message, goal, recovery);
     }

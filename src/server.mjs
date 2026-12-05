@@ -79,7 +79,8 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
   const problem = (res, status, message) => sendProblem(res, status, message, previewReview ? appHeaders : {});
   const sharedDefinitions = new Map(sharedBlueprints.map(app => [app.id, fingerprint(app)]));
   const shared = app => sharedDefinitions.has(app.id) && sharedDefinitions.get(app.id) === fingerprint(app);
-  const blueprintHeaders = { 'content-security-policy': headers['content-security-policy'] + "; script-src 'self'" };
+  const scriptHeaders = { 'content-security-policy': headers['content-security-policy'] + "; script-src 'self'" };
+  const studioEditorHeaders = { 'content-security-policy': scriptHeaders['content-security-policy'] + "; connect-src 'self'" };
   const showcaseStudio = mountStudio?.(server);
   let pending = 0;
   const handleRequest = async (req, res) => {
@@ -128,7 +129,8 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
         if (showcaseStudio) return await showcaseStudio(req, res);
         if (studioRoutes) {
           const result = await studioRoutes(req, url);
-          return respond(res, result.status, result.body, result.blueprint ? blueprintHeaders : result.headers);
+          const responseHeaders = result.autosave ? studioEditorHeaders : result.allowScript ? scriptHeaders : result.headers;
+          return respond(res, result.status, result.body, responseHeaders);
         }
       }
       if (req.method === 'GET' && url.pathname === '/__sintheto/catalog') {
@@ -149,7 +151,7 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
         const result = match.download ? blueprintDownload(app) : blueprintPage(app, registryForApp(app.id), {
           href: url.pathname, back: '/#apps', backLabel: 'All apps', open: '/' + app.id
         });
-        return respond(res, result.status, result.body, match.download ? result.headers : blueprintHeaders);
+        return respond(res, result.status, result.body, match.download ? result.headers : scriptHeaders);
       }
       const [appId, blockId, ...actionSegments] = segments;
       const app = definitions.apps.get(appId);
