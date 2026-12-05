@@ -1,0 +1,102 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+
+async function start(directory, dataDirectory) {
+  const child = spawn(process.execPath, ['src/cli.mjs', 'serve', directory, '--port', '0', '--data-dir', dataDirectory], {
+    stdio: ['ignore', 'pipe', 'inherit']
+  });
+  const shutdown = async () => {
+    if (child.exitCode === null && child.signalCode === null) {
+      const exited = once(child, 'exit');
+      child.kill();
+      await exited;
+    }
+  };
+  const { promise, resolve, reject } = Promise.withResolvers();
+  const timer = setTimeout(() => reject(new Error('CLI did not start')), 5000);
+  let output = '';
+  child.stdout.on('data', chunk => {
+    output += chunk;
+    const url = output.match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
+    if (url) resolve(url);
+  });
+  child.once('error', reject);
+  child.once('exit', code => reject(new Error('CLI exited before listening: ' + code)));
+  try { return { url: await promise, stop: shutdown }; }
+  catch (error) { await shutdown(); throw error; }
+  finally { clearTimeout(timer); }
+}
+const get = async (base, path) => {
+  const response = await fetch(base + path);
+  return { status: response.status, html: await response.text() };
+};
+const post = async (base, path, values, origin = base) => {
+  const response = await fetch(base + path, {
+    method: 'POST', body: new URLSearchParams(values), redirect: 'manual', headers: { origin }
+  });
+  await response.text();
+  return { status: response.status, location: response.headers.get('location') };
+};
+const requestId = (html, app, workflow) => {
+  const match = html.match(new RegExp('action="/' + app + '/' + workflow + '/([0-9a-f-]{36})"'));
+  assert.ok(match, 'rendered workflow form includes the new record');
+  return match[1];
+};
+
+test('one live CLI hosts two samples, then loads a third with no restart or code changes', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'sintheto-'));
+  const apps = join(root, 'apps'), data = join(root, 'data');
+  let running;
+  t.after(async () => { await running?.stop(); await rm(root, { recursive: true, force: true }); });
+  await cp('apps', apps, { recursive: true });
+  running = await start(apps, data);
+
+  let approvedPath;
+  await t.test('renders both sample definitions', async () => {
+    const index = await get(running.url, '/');
+    assert.equal(index.status, 200);
+    assert.match(index.html, /href="\/website"/);
+    assert.match(index.html, /href="\/requests"/);
+    assert.match((await get(running.url, '/website')).html, /The blueprint is the app/);
+  });
+  await t.test('submits a request and applies only legal transitions', async () => {
+    const submitted = await post(running.url, '/requests/equipment', { text: 'Projector <portable>' });
+    assert.deepEqual(submitted, { status: 303, location: '/requests' });
+    const { html } = await get(running.url, '/requests');
+    assert.match(html, /Projector &lt;portable&gt;/);
+    const id = requestId(html, 'requests', 'equipment');
+    approvedPath = '/requests/equipment/' + id;
+    const allowed = await post(running.url, approvedPath, { current: 'submitted', next: 'approved' });
+    assert.equal(allowed.status, 303);
+    assert.match((await get(running.url, '/requests')).html, /Projector &lt;portable&gt;<\/strong> <span>· Approved/);
+    const forbidden = await post(running.url, approvedPath, { current: 'approved', next: 'declined' });
+    assert.equal(forbidden.status, 409);
+  });
+  await t.test('loads a third YAML that reuses the workflow block', async () => {
+    let yaml = await readFile(join(apps, 'requests.yaml'), 'utf8');
+    yaml = yaml.replace('id: requests', 'id: volunteers').replace('Equipment Requests', 'Volunteer Requests');
+    await writeFile(join(apps, 'volunteers.yaml'), yaml);
+    assert.match((await get(running.url, '/')).html, /href="\/volunteers"/);
+    assert.match((await get(running.url, '/volunteers')).html, /No records yet/);
+    const result = await post(running.url, '/volunteers/equipment', { text: 'Saturday helper' });
+    assert.equal(result.status, 303);
+    assert.match((await get(running.url, '/volunteers')).html, /Saturday helper/);
+    assert.doesNotMatch((await get(running.url, '/requests')).html, /Saturday helper/);
+  });
+  await t.test('skips invalid definitions without taking down the other apps', async () => {
+    await writeFile(join(apps, 'invalid.yaml'), 'version: 1\nid: invalid\ntitle: Invalid\nblocks:\n  - type: nonexistent\n');
+    assert.match((await get(running.url, '/')).html, /unsupported block type/);
+    assert.equal((await get(running.url, '/invalid')).status, 404);
+    assert.equal((await get(running.url, '/website')).status, 200);
+  });
+  await t.test('loads the saved status on restart', async () => {
+    await running.stop();
+    running = await start(apps, data);
+    assert.match((await get(running.url, '/requests')).html, /Projector &lt;portable&gt;<\/strong> <span>· Approved/);
+  });
+});

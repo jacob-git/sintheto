@@ -1,0 +1,11 @@
+{
+  "name": "@pallattu/sintheto",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Run declarative apps from YAML without per-app source code.",
+  "type": "module",
+  "bin": { "sintheto": "src/cli.mjs" },
+  "engines": { "node": ">=22" },
+  "scripts": { "start": "node src/cli.mjs serve ./apps", "test": "node --test" },
+  "dependencies": { "yaml": "2.9.1" }
+}
