@@ -3,6 +3,7 @@ import { join } from 'node:path';
 
 import { fail, id, list, shape, text } from './validation.mjs';
 
+import { validateSelections } from './page-state.mjs';
 import { validateEntities } from './entities.mjs';
 import { appPages, walkBlocks } from './application.mjs';
 
@@ -21,7 +22,7 @@ export function validate(app, registry) {
   let blockCount = 0;
   for (const [i, page] of appPages(app).entries()) {
     const at = hasPages ? 'pages[' + i + ']' : 'app';
-    shape(page, ['id', 'title', 'blocks', 'recordSource'], at);
+    shape(page, ['id', 'title', 'blocks', 'recordSource', 'selections'], at);
     id(page.id, at + '.id'); text(page.title, at + '.title');
     if (pages.has(page.id)) fail(at + ': duplicate page id');
     pages.set(page.id, page);
@@ -29,6 +30,7 @@ export function validate(app, registry) {
       id(page.recordSource, at + '.recordSource');
       if (page.id === 'home') fail(at + ': home cannot be a record page');
     }
+    const selections = validateSelections(page, entities, at);
     list(page.blocks, at + '.blocks');
     for (const { block, capability, at: blockAt } of walkBlocks(page.blocks, registry, hasPages ? at + '.blocks' : 'blocks')) {
       if (++blockCount > 500) fail('app exceeds 500 blocks');
@@ -40,14 +42,14 @@ export function validate(app, registry) {
         actionIds.add(block.id);
       }
       if (block.type === 'workflow') workflows.set(block.id, block);
-      if (capability.validateLinks) links.push({ block, capability, page, at: blockAt });
+      if (capability.validateLinks) links.push({ block, capability, page, selections, at: blockAt });
     }
   }
   if (!pages.has('home')) fail('app.pages requires a home page');
   for (const page of pages.values()) {
     if (page.recordSource && !workflows.has(page.recordSource)) fail('unknown recordSource on page ' + page.id);
   }
-  for (const { block, capability, page, at } of links) capability.validateLinks(block, { page, pages, workflows, entities, at });
+  for (const { block, capability, page, selections, at } of links) capability.validateLinks(block, { page, pages, workflows, entities, selections, at });
   return app;
 }
 

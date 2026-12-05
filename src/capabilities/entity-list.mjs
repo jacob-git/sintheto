@@ -16,7 +16,7 @@ const queryKey = (block, key) => block.id + '.' + key;
 
 export const entityListCapability = {
   validate(block, at) {
-    shape(block, ['type', 'id', 'heading', 'entity', 'columns', 'search', 'filters', 'sort', 'pageSize', 'editable'], at);
+    shape(block, ['type', 'id', 'heading', 'entity', 'columns', 'search', 'filters', 'sort', 'pageSize', 'editable', 'selection'], at);
     text(block.heading, at + '.heading');
     id(block.entity, at + '.entity');
     keyList(block.columns, at + '.columns');
@@ -24,11 +24,18 @@ export const entityListCapability = {
     if (block.pageSize !== undefined && (!Number.isInteger(block.pageSize) || block.pageSize < 1 || block.pageSize > 100)) {
       fail(at + ': pageSize must be an integer from 1 to 100');
     }
+    if (Object.hasOwn(block, 'selection')) {
+      id(block.selection, at + '.selection');
+      if (block.editable) fail(at + ': a selection-bound list delegates details and cannot edit');
+    }
     if (block.editable !== undefined && typeof block.editable !== 'boolean') fail(at + ': editable must be true or false');
   },
-  validateLinks(block, { entities, at }) {
+  validateLinks(block, { entities, selections, at }) {
     const entity = entities.get(block.entity);
     if (!entity) fail(at + ': entity must be declared in this app');
+    if (block.selection && selections.get(block.selection)?.entity !== block.entity) {
+      fail(at + ': list must bind a selection for the same entity on this page');
+    }
     const fields = new Map(entity.fields.map(field => [field.id, field]));
     for (const key of ['columns', ...optionalLists]) {
       for (const column of block[key] ?? []) {
@@ -88,17 +95,22 @@ export const entityListCapability = {
         '<option value="desc"' + selected(descending, true) + '>Descending</option></select></label>' : ''
     ].join('');
     const ts = columns.map(field => '<th scope="col">' + esc(field.label) + '</th>').join('');
-    const body = results.rows.map(row => '<tr>' + columns.map(field => '<td>' +
-      entityDisplayValue(field, row.values[field.id], context) + '</td>').join('') +
-      '<td><a href="' + link({ record: row.id }) + '" aria-label="View record ' +
-      esc(row.values[columns[0].id] ?? row.id) + '">View</a></td></tr>').join('');
-    const found = current('record') ? createEntityOperations(context).lookup(entity.id, limit('record', 60)) : null;
+    const selectedId = block.selection ? context.pageState.read(block.selection).id : null;
+    const body = results.rows.map(row => {
+      const active = row.id === selectedId;
+      const href = block.selection ? esc(context.pageState.href(block.selection, row.id)) : link({ record: row.id });
+      return '<tr' + (active ? ' data-selected' : '') + '>' + columns.map(field => '<td>' +
+        entityDisplayValue(field, row.values[field.id], context) + '</td>').join('') +
+        '<td><a href="' + href + '"' + (active ? ' aria-current="true"' : '') + ' aria-label="View record ' +
+        esc(row.values[columns[0].id] ?? row.id) + '">' + (active ? 'Selected' : 'View') + '</a></td></tr>';
+    }).join('');
+    const found = !block.selection && current('record') ? createEntityOperations(context).lookup(entity.id, limit('record', 60)) : null;
     const detail = found ? '<section class="entity-detail"><h3>Record details</h3><a href="' + link({ record: '' }) +
       '">Close details</a><dl>' + entity.fields.map(field => '<dt>' + esc(field.label) + '</dt><dd>' +
       entityDisplayValue(field, found.values[field.id], context) + '</dd>').join('') + '</dl>' +
       (block.editable ? '<form method="post" action="/' + appId + '/' + block.id + '/' + esc(found.id) + '">' +
         renderEntityFields(entity, context, found.values) + '<button type="submit">Save record</button></form>' : '') + '</section>' :
-      current('record') ? '<p>That record was not found.</p>' : '';
+      !block.selection && current('record') ? '<p>That record was not found.</p>' : '';
     const pager = '<nav class="entity-pager" aria-label="' + esc(block.heading) + ' pagination">' +
       (results.current > 1 ? '<a href="' + link({ page: results.current - 1 }) + '">Previous page</a>' : '') +
       '<span>Page ' + results.current + ' of ' + results.pages + '</span>' +

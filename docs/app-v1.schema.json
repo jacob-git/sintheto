@@ -169,6 +169,9 @@
         },
         {
           "$ref": "#/$defs/entityListBlock"
+        },
+        {
+          "$ref": "#/$defs/entityDetailBlock"
         }
       ]
     },
@@ -195,6 +198,14 @@
         },
         "recordSource": {
           "$ref": "#/$defs/id"
+        },
+        "selections": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/pageSelection"
+          }
         }
       },
       "required": [
@@ -528,6 +539,57 @@
         },
         "editable": {
           "type": "boolean"
+        },
+        "selection": {
+          "$ref": "#/$defs/id"
+        }
+      }
+    },
+    "pageSelection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "entity"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "entity": {
+          "$ref": "#/$defs/id"
+        }
+      }
+    },
+    "entityDetailBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "heading",
+        "selection"
+      ],
+      "properties": {
+        "type": {
+          "const": "entity-detail"
+        },
+        "heading": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "\\S"
+        },
+        "selection": {
+          "$ref": "#/$defs/id"
+        },
+        "fields": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/id"
+          }
         }
       }
     }

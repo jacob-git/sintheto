@@ -235,3 +235,43 @@ test('the JSON directory searches, filters, sorts, paginates, looks up, and upda
   assert.equal((await post(url, '/directory-readonly/entries/' + ro.id, { name: 'No', area: 'No' })).status, 404);
   assert.doesNotMatch((await get(url, '/directory-readonly?entries.record=' + ro.id)).html, /Save record/);
 });
+
+test('the directory grid and separate detail capability share typed page selection', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'sintheto-selection-'));
+  const apps = join(root, 'apps'), data = join(root, 'data');
+  let running;
+  t.after(async () => { await running?.stop(); await rm(root, { recursive: true, force: true }); });
+  await cp('apps', apps, { recursive: true });
+  const invalid = JSON.parse(await readFile(join(apps, 'directory.json')));
+  invalid.id = 'missing-selection';
+  invalid.pages.find(page => page.id === 'focus').selections[0].id = 'different-binding';
+  await writeFile(join(apps, 'invalid-binding.json'), JSON.stringify(invalid));
+  running = await start(apps, data);
+  const { url } = running;
+  for (const name of ['Alex North', 'Blair North']) {
+    assert.equal((await post(url, '/directory/create-entry', { name, area: 'North' })).status, 303);
+  }
+  assert.match((await get(url, '/')).html, /list must bind a selection for the same entity/);
+  const route = '/directory/focus?focus-list.q=North';
+  const unselected = (await get(url, route)).html;
+  assert.match(unselected, /Select a record to see its details/);
+  assert.doesNotMatch(unselected, /<tr data-selected>/);
+  const linkFor = (html, label) => {
+    const link = html.match(new RegExp('href="([^"]+)"[^>]*aria-label="View record ' + label + '"'));
+    assert.ok(link, label + ' has a selection link');
+    return link[1].replaceAll('&amp;', '&');
+  };
+  const chosenAlex = linkFor(unselected, 'Alex North');
+  assert.match(chosenAlex, /focus-list\.q=North/);
+  assert.match(chosenAlex, /selection%3Amember=/);
+  const alex = (await get(url, chosenAlex)).html;
+  assert.match(alex, /<tr data-selected><td>Alex North/);
+  assert.match(alex, /<dt>Name<\/dt><dd>Alex North<\/dd>/);
+  const blair = (await get(url, linkFor(alex, 'Blair North'))).html;
+  assert.match(blair, /<tr data-selected><td>Blair North/);
+  assert.match(blair, /<dt>Name<\/dt><dd>Blair North<\/dd>/);
+  assert.doesNotMatch(blair, /<dt>Name<\/dt><dd>Alex North<\/dd>/);
+  const cleared = blair.match(/href="([^"]+)">Clear selection/)[1].replaceAll('&amp;', '&');
+  assert.equal(cleared, route);
+  assert.match((await get(url, cleared)).html, /Select a record to see its details/);
+});

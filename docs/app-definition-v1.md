@@ -55,6 +55,14 @@ An editable list accepts form-encoded updates at `POST /<app-id>/<list-id>/<reco
 
 Every page has a unique slug `id`, `title`, and `blocks`. In a multi-page app, `home` is required and maps to `/<app-id>`; other regular pages are linked at `/<app-id>/<page-id>`. A detail page has a `recordSource` pointing to a workflow. It maps to `/<app-id>/<page-id>/<record-id>` and is reached from a list rather than the top navigation. Detail pages are read-only. Missing pages or records return 404. See [Equipment Review](../apps/review.json) for a list, queue, and separate detail route.
 
+## Page selection bindings
+
+A page may declare `selections`, a list of `{ "id": "...", "entity": "..." }` bindings. Each ID is unique on the page and each entity must be declared in the app. A list with `selection` picks a binding for its **own** entity and writes a selected record ID into the URL. It highlights the selected row and delegates details to another block, so it cannot use `editable: true` in this mode.
+
+A separate `entity-detail` block takes `heading`, `selection`, and optional `fields`. It reads the same typed binding and displays the record, regardless of which list selected it. The runtime validates references, resolves the selected record only from that app's entity, and preserves list filters when the selection changes or clears. An absent or invalid ID leaves the detail panel empty. This works on refresh and with a shared local URL, without wiring one component to another or requiring client-side code.
+
+See the **Directory focus** page in [the directory example](../apps/directory.json).
+
 ## Action bindings and errors
 
 The runtime generates HTML forms from the workflow config:

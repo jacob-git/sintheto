@@ -17,7 +17,7 @@ Open **http://127.0.0.1:3000/**. The workspace homepage explains how Sintheto us
 - **Sintheto Field Guide** (/website): a content site defined entirely in JSON.
 - **Equipment Requests** (/requests): submit a request, then approve or decline it.
 - **Equipment Review** (/review): navigate from a review list to an individual record.
-- **Community Directory** (/directory): search, filter, sort, page through, and edit typed records.
+- **Community Directory** (/directory): search, filter, sort, page through, and edit typed records. The Focus page shows a grid and an independent detail block synchronized by a shared selection.
 - **Equipment Inventory** (/inventory): define typed equipment records and link requests to them.
 - **Volunteer Signups** (/volunteers): join the waitlist, confirm a signup, and check the volunteer in.
 

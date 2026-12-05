@@ -2,34 +2,131 @@
   "version": 1,
   "id": "directory",
   "title": "Community Directory",
-  "entities": [{
-    "id": "members",
-    "label": "Directory entries",
-    "fields": [
-      { "id": "name", "label": "Name", "type": "text", "required": true },
-      { "id": "area", "label": "Area", "type": "text", "required": true },
-      { "id": "priority", "label": "Priority", "type": "number", "default": 1 },
-      { "id": "active", "label": "Active", "type": "boolean", "default": true }
-    ]
-  }],
+  "entities": [
+    {
+      "id": "members",
+      "label": "Directory entries",
+      "fields": [
+        {
+          "id": "name",
+          "label": "Name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "id": "area",
+          "label": "Area",
+          "type": "text",
+          "required": true
+        },
+        {
+          "id": "priority",
+          "label": "Priority",
+          "type": "number",
+          "default": 1
+        },
+        {
+          "id": "active",
+          "label": "Active",
+          "type": "boolean",
+          "default": true
+        }
+      ]
+    }
+  ],
   "pages": [
-    { "id": "home", "title": "Community Directory", "blocks": [
-      { "type": "text", "heading": "Find a directory entry", "body": "Search names or areas, filter, and sort the results. Open a record to review or edit it." },
-      {
-        "type": "entity-list",
-        "id": "entries",
-        "heading": "Directory entries",
-        "entity": "members",
-        "columns": ["name", "area", "priority", "active"],
-        "search": ["name", "area"],
-        "filters": ["area", "active"],
-        "sort": ["name", "priority"],
-        "pageSize": 3,
-        "editable": true
-      }
-    ] },
-    { "id": "add", "title": "Add a directory entry", "blocks": [
-      { "type": "entity-form", "id": "create-entry", "heading": "Add a member", "entity": "members" }
-    ] }
+    {
+      "id": "home",
+      "title": "Community Directory",
+      "blocks": [
+        {
+          "type": "text",
+          "heading": "Find a directory entry",
+          "body": "Search names or areas, filter, and sort the results. Open a record to review or edit it."
+        },
+        {
+          "type": "entity-list",
+          "id": "entries",
+          "heading": "Directory entries",
+          "entity": "members",
+          "columns": [
+            "name",
+            "area",
+            "priority",
+            "active"
+          ],
+          "search": [
+            "name",
+            "area"
+          ],
+          "filters": [
+            "area",
+            "active"
+          ],
+          "sort": [
+            "name",
+            "priority"
+          ],
+          "pageSize": 3,
+          "editable": true
+        }
+      ]
+    },
+    {
+      "id": "add",
+      "title": "Add a directory entry",
+      "blocks": [
+        {
+          "type": "entity-form",
+          "id": "create-entry",
+          "heading": "Add a member",
+          "entity": "members"
+        }
+      ]
+    },
+    {
+      "id": "focus",
+      "title": "Directory focus",
+      "selections": [
+        {
+          "id": "member",
+          "entity": "members"
+        }
+      ],
+      "blocks": [
+        {
+          "type": "layout",
+          "mode": "regions",
+          "blocks": [
+            {
+              "type": "entity-list",
+              "id": "focus-list",
+              "heading": "Choose a directory entry",
+              "entity": "members",
+              "columns": [
+                "name",
+                "area"
+              ],
+              "search": [
+                "name",
+                "area"
+              ],
+              "pageSize": 5,
+              "selection": "member"
+            },
+            {
+              "type": "entity-detail",
+              "heading": "Selected member",
+              "selection": "member",
+              "fields": [
+                "name",
+                "area",
+                "active"
+              ]
+            }
+          ]
+        }
+      ]
+    }
   ]
 }

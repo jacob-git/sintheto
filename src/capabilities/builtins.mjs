@@ -2,6 +2,7 @@ import { createCapabilityRegistry } from '../registry.mjs';
 import { textCapability } from './text.mjs';
 import { workflowCapability } from './workflow.mjs';
 
+import { entityDetailCapability } from './entity-detail.mjs';
 import { entityListCapability } from './entity-list.mjs';
 import { entityFormCapability } from './entity-form.mjs';
 import { layoutCapability } from './layout.mjs';
@@ -13,6 +14,7 @@ export function createBuiltinRegistry() {
     .register('workflow', workflowCapability)
     .register('entity-form', entityFormCapability)
     .register('entity-list', entityListCapability)
+    .register('entity-detail', entityDetailCapability)
     .register('layout', layoutCapability)
     .register('records', recordsCapability)
     .register('record', recordCapability);
