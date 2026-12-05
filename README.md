@@ -40,14 +40,18 @@ Save this as `apps/directory.json` while the server is still running, then refre
 
 The index reads the folder at request time, so there is no rebuild or restart. For definitions from the earlier prototype, convert YAML to JSON and retain the same app and workflow IDs to keep local records. YAML files are no longer loaded. You can add a `workflow` block to the same app; see [requests.json](apps/requests.json) for the format. Unknown block types and invalid state transitions in definitions are rejected. An invalid file does not hide other valid apps.
 
+## Runtime capabilities
+
+The host registers executable capabilities in code. A JSON definition can only name an already registered block. The built-in `text` and `workflow` blocks use the same [registry](src/registry.mjs) as extensions; each provides validation and rendering, and only action-capable blocks receive POST dispatch. See the [extension test](test/registry.test.mjs) for a complete example.
+
 ## Verification
 
 ```sh
 npm test
 ```
 
-The tests start the actual CLI, add a third definition during execution, submit and transition a record, confirm persistence after restart, and check that an invalid definition is skipped.
+The tests start the actual CLI, add a third definition during execution, submit and transition a record, confirm persistence after restart, check that an invalid definition is skipped, and register and exercise new capabilities without changing the core.
 
 ## Scope
 
-This is a local, single-process demo, not a hosted platform. It binds to the loopback interface and has no user accounts, authentication, permissions by role, or tenant isolation. Do not expose it to a network or use real sensitive records. Keep app and workflow IDs stable; definitions can change live, but existing records are not migrated when a state or ID is removed. The next milestone is to separate the capability registry from the built-in blocks and prove a third app can reuse existing behavior in a different combination. AI authoring comes after the app contract is proven.
+This is a local, single-process demo, not a hosted platform. It binds to the loopback interface and has no user accounts, authentication, permissions by role, or tenant isolation. Do not expose it to a network or use real sensitive records. Keep app and workflow IDs stable; definitions can change live, but existing records are not migrated when a state or ID is removed. See [BACKLOG.md](BACKLOG.md) for the next milestones: documenting the definition contract and proving reuse in a third sample app. AI authoring comes after the app contract is proven.

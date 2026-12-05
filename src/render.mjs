@@ -10,23 +10,8 @@ export function index({ apps, errors }) {
   return page('Sintheto', '<h1>Sintheto</h1><p>The blueprint is the app.</p>' +
     (links ? '<ul>' + links + '</ul>' : '<p>Add a JSON definition to the apps directory.</p>') + warnings);
 }
-export function render(app, recordsFor) {
-  const blocks = app.blocks.map(block => {
-    if (block.type === 'text') return '<section><h2>' + esc(block.heading) + '</h2><p>' + esc(block.body) + '</p></section>';
-    const route = '/' + app.id + '/' + block.id;
-    const rows = recordsFor(block.id).map(record => {
-      const current = block.states.find(state => state.id === record.state);
-      const actions = (current?.next ?? []).map(next => {
-        const label = block.states.find(state => state.id === next).label;
-        return '<button name="next" value="' + esc(next) + '">' + esc(label) + '</button>';
-      }).join('');
-      return '<li><strong>' + esc(record.text) + '</strong> <span>· ' + esc(current?.label ?? record.state) + '</span>' +
-        (actions ? '<form method="post" action="' + route + '/' + esc(record.id) + '"><input type="hidden" name="current" value="' + esc(record.state) + '">' + actions + '</form>' : '') + '</li>';
-    }).join('');
-    return '<section><h2>' + esc(block.heading) + '</h2><form method="post" action="' + route + '">' +
-      '<label for="field-' + block.id + '">' + esc(block.fieldLabel) + '</label> <input id="field-' + block.id +
-      '" name="text" required maxlength="200"> <button type="submit">Submit</button></form>' +
-      (rows ? '<ul>' + rows + '</ul>' : '<p>No records yet.</p>') + '</section>';
-  }).join('');
+export function render(app, registry, readRecords) {
+  const context = { appId: app.id, readRecords };
+  const blocks = app.blocks.map(block => registry.get(block.type).render(block, context)).join('');
   return page(app.title, '<nav><a href="/">All apps</a></nav><h1>' + esc(app.title) + '</h1>' + blocks);
 }

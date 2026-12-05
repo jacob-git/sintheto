@@ -7,7 +7,7 @@
 - Start with the first unchecked item in **Next**, unless it is blocked. Move on when its acceptance check passes. Use the stable IDs in commits and discussions.
 - Update the checkbox and the **Current focus** line in the same change that completes the item. Keep wishlist items unchecked until verified. Split a task here if it gets too large.
 - Work on `main` unless the owner asks for a branch. Follow [AGENTS.md](AGENTS.md), especially approval before any third-party runtime dependency. Run `npm test` for runtime changes.
-- **Current focus: SIN-101, extract the capability registry.** Then do SIN-102 and SIN-103 before starting AI authoring.
+- **Current focus: SIN-102, publish the version 1 definition contract.** Then do SIN-103 before starting AI authoring.
 
 ## Product guardrails
 
@@ -28,7 +28,7 @@
 
 ## Next: make composition real
 
-- [ ] **SIN-101 Extract a capability registry.** Register the current `text` and `workflow` blocks outside the core routing and loading logic. Each capability owns its configuration validation and rendering; only capabilities with actions expose a server handler. **Done when:** both current apps and tests still work, and adding a test capability requires registration but no edits to the loader, router, or dispatch loop.
+- [x] **SIN-101 Extract a capability registry.** Register the current `text` and `workflow` blocks outside the core routing and loading logic. Each capability owns its configuration validation and rendering; only capabilities with actions expose a server handler. **Done when:** both current apps and tests still work, and adding a test capability requires registration but no edits to the loader, router, or dispatch loop.
 - [ ] **SIN-102 Publish the version 1 definition contract.** Document IDs, blocks, configuration, action bindings, and error behavior; provide a machine-readable schema or catalog without introducing a runtime dependency. **Done when:** an author can see accepted fields and extension points, and tests distinguish invalid JSON, unknown capabilities, invalid transition targets, and duplicate IDs.
 - [ ] **SIN-103 Ship a third, meaningfully different demo.** Add a volunteer signup or review queue that combines existing content and workflow capabilities with its own states and labels. **Done when:** the sample is only JSON, runs next to the other two without restarting, and stores its records separately.
 - [ ] **SIN-104 Add routes and reusable layout composition.** Add navigable pages and reusable stacks, regions, and sections, without requiring custom HTML per app. **Done when:** a two-page app with a list and detail route runs from a definition.
