@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { createTenantServer } from '../src/tenant.mjs';
+import { mockCatalogPack } from '../src/packs/mock-catalog.mjs';
+
+const sessions = new Map([
+  ['alpha-test-session', { tenantId: 'alpha', actor: { id: 'same-user-id', roles: ['member'] } }],
+  ['beta-test-session', { tenantId: 'beta', actor: { id: 'same-user-id', roles: ['member'] } }]
+]);
+const authenticate = req => sessions.get(req.headers.cookie?.match(/^session=(.+)$/)?.[1]);
+
+const app = (id, title) => ({
+  id, title, version: 1, blocks: [
+    { type: 'workflow', id: 'requests', heading: 'Requests', fieldLabel: 'Request', initial: 'submitted',
+      states: [{ id: 'submitted', label: 'Submitted' }] }
+  ]
+});
+
+async function listen(t, server) {
+  const ready = once(server, 'listening');
+  server.listen(0, '127.0.0.1');
+  await ready;
+  t.after(() => new Promise(resolve => {
+    server.close(resolve);
+    server.closeAllConnections();
+  }));
+  const base = 'http://127.0.0.1:' + server.address().port;
+  return (path, { session, data, headers = {} } = {}) => fetch(base + path, {
+    headers: { ...(session ? { cookie: 'session=' + session + '-test-session' } : {}), ...headers,
+      ...(data ? { origin: base } : {}) },
+    ...(data ? { method: 'POST', redirect: 'manual', body: new URLSearchParams(data) } : {})
+  });
+}
+
+test('dedicated tenant runtimes separate definitions, capabilities and records with the same IDs', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'sintheto-tenant-'));
+  t.after(() => rm(root, { force: true, recursive: true }));
+  const alpha = await listen(t, createTenantServer({ root, tenantId: 'alpha', authenticate, configure(registry, tenantId) {
+    assert.equal(tenantId, 'alpha');
+    registry.installPack(mockCatalogPack, ['fixtures:read']);
+    return { assets: new Map([['/__sintheto/alpha-only.mjs', 'export default "alpha module";']]) };
+  } }));
+  const beta = await listen(t, createTenantServer({ root, tenantId: 'beta', authenticate }));
+  for (const tenant of ['alpha', 'beta']) {
+    await writeFile(join(root, tenant, 'apps', 'desk.json'), JSON.stringify(app('desk', tenant + ' workspace')));
+  }
+  await writeFile(join(root, 'alpha', 'apps', 'private.json'), JSON.stringify(app('private-desk', 'Alpha only work')));
+  const submit = (request, session, text, route = 'desk') =>
+    request('/' + route + '/requests', { session, data: { text } });
+  assert.equal((await submit(alpha, 'alpha', 'Alpha synthetic record')).status, 303);
+  assert.equal((await submit(alpha, 'alpha', 'Other app synthetic record', 'private-desk')).status, 303);
+  assert.equal((await submit(beta, 'beta', 'Beta synthetic record')).status, 303);
+  for (const [request, tenant, own, other] of [
+    [alpha, 'alpha', 'Alpha synthetic record', 'Beta synthetic record'],
+    [beta, 'beta', 'Beta synthetic record', 'Alpha synthetic record']
+  ]) {
+    const response = await request('/desk', { session: tenant });
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    assert.ok(html.includes(tenant + ' workspace'));
+    assert.ok(html.includes(own));
+    assert.ok(!html.includes(other));
+    assert.doesNotMatch(html, /Other app synthetic record/);
+  }
+  assert.equal((await beta('/private-desk', { session: 'beta' })).status, 404);
+  assert.equal((await alpha('/private-desk', { session: 'beta' })).status, 401);
+  assert.equal((await submit(beta, 'alpha', 'Rejected cross-tenant write')).status, 401);
+  assert.equal((await alpha('/__sintheto/catalog', { headers: { 'x-tenant-id': 'alpha' } })).status, 401);
+  assert.equal((await alpha('/__sintheto/alpha-only.mjs', { session: 'beta' })).status, 401);
+  assert.equal((await alpha('/__sintheto/alpha-only.mjs', { session: 'alpha' })).status, 200);
+  const catalog = async (request, session) => (await (await request('/__sintheto/catalog', { session })).json()).packs;
+  assert.equal((await catalog(alpha, 'alpha')).length, 1);
+  assert.deepEqual(await catalog(beta, 'beta'), []);
+});
+
+test('tenant provisioning requires host membership and rejects aliased directories', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'sintheto-tenant-path-'));
+  t.after(() => rm(root, { force: true, recursive: true }));
+  assert.throws(() => createTenantServer({ root, tenantId: 'alpha' }), /membership resolver/);
+  assert.throws(() => createTenantServer({ root, tenantId: '../alpha', authenticate }), /lowercase slug/);
+  createTenantServer({ root, tenantId: 'alpha', authenticate });
+  await symlink(join(root, 'alpha'), join(root, 'beta'), 'dir');
+  assert.throws(() => createTenantServer({ root, tenantId: 'beta', authenticate }), /not symbolic links/);
+});

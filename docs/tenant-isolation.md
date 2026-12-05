@@ -1,0 +1,44 @@
+# Dedicated tenant runtimes
+
+A trusted host can embed one Sintheto listener per provisioned tenant:
+
+```js
+import { createTenantServer } from './src/tenant.mjs';
+
+const server = createTenantServer({
+  root: './tenant-data',
+  tenantId: 'acme',
+  // Resolve your own verified session; never trust a tenant claim from a
+  // request header or form. Return null if it has no workspace membership.
+  authenticate: (request, tenantId) => resolveHostMembership(request, tenantId),
+  configure(registry, tenantId) {
+    // Install only host-approved capabilities here.
+    // Construct adapters with credentials for this tenant alone.
+  }
+});
+
+server.listen(3000, '127.0.0.1');
+```
+
+The host resolver must return `{ tenantId, actor: { id, roles } }`. It
+must verify the caller's session and that the caller belongs to that
+specific tenant. The runtime rejects anonymous callers and membership
+for a different tenant even when an app's own definition is public.
+The gate also applies to the index, catalog, and local capability assets.
+
+For each tenant, put definitions in `tenant-data/<tenant-id>/apps/`.
+Workflow, entity, and receipt data stays under
+`tenant-data/<tenant-id>/records/`. Identical app IDs in different
+tenant roots are independent, and collections are scoped to the app.
+Every dedicated listener gets its own registry and background workflow
+worker. The host decides which capabilities and credentials to configure.
+The runtime does not read tenant hints directly from HTTP and does not
+expose a registration or tenant-switching endpoint.
+
+The operator must control the directories, provisioning, listeners, and
+credential adapters. Do not give tenant authors filesystem access. This
+isolates configured application resources; it does not sandbox trusted
+plug-in JavaScript, separate operating-system privileges, isolate resource
+use in a shared process, or restrict a tenant-wide connector to specific
+apps. App-specific connector authorization, definition and storage
+quotas, hard execution limits, and production sign-in are separate work.

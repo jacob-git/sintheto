@@ -38,7 +38,7 @@ async function form(req) {
   return new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
 }
 export function createAppServer({ directory, dataDirectory, registry = createBuiltinRegistry(), assets = new Map(), workflow = {}, theme, renderers, storage = createFileStorage(dataDirectory),
-  getDefinitions = () => loadApps(directory, registry), previewReview, studioRoutes, authenticate }) {
+  getDefinitions = () => loadApps(directory, registry), previewReview, studioRoutes, authenticate, requireIdentity = false }) {
   const activeTheme = createTheme(theme, registry);
   const presentation = createPresentation(renderers);
   const now = workflow.now ?? Date.now;
@@ -62,11 +62,13 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
       }
       const url = new URL(req.url, 'http://' + host);
       if (url.origin !== 'http://' + host) return problem(res, 400, 'Invalid request URL.');
-      if (req.method === 'GET' && assets.has(url.pathname)) {
+      const isAsset = req.method === 'GET' && assets.has(url.pathname);
+      const actor = authenticate && (!isAsset || requireIdentity) ? checkedActor(await authenticate(req)) : null;
+      if (requireIdentity && !actor) return problem(res, 401, 'Sign in to this workspace.');
+      if (isAsset) {
         const type = url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript';
         return respond(res, 200, assets.get(url.pathname), { 'content-type': type + '; charset=utf-8' });
       }
-      const actor = authenticate ? checkedActor(await authenticate(req)) : null;
       if (studioRoutes && (url.pathname === '/__sintheto/studio' || url.pathname.startsWith('/__sintheto/studio/'))) {
         const result = await studioRoutes(req, url);
         return respond(res, result.status, result.body, result.headers);
