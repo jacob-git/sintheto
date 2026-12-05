@@ -98,3 +98,9 @@ The host, not the definition, registers a capability with `registry.register(typ
 ## Optional Pallattu table
 
 When the host explicitly enables the Pallattu table pack, a `table` block takes `heading`, `data` (the ID of a workflow in the same app), and `columns` (an ordered list of objects with `key` and `label`). The pilot supports unique keys from `id`, `text`, and `state`. The server provides a plain HTML fallback and serves the pinned table module locally. No scripts, package names, or asset paths are accepted from app definitions. This block is not part of the built-in editor schema.
+
+## Optional mock catalog pack
+
+Start with `node src/cli.mjs serve ./examples/mock-catalog/apps --mock-catalog`. Two JSON apps use the same `demo-catalog` connector, but select different catalogs and output columns. No package installation, network access, or secret is needed. Its `connector-table` block takes `heading`, `connector`, `operation`, `input`, and `columns`. The input fields and allowed output columns are checked before the app loads. The runtime validates returned rows before display. Malformed or failed output shows an unavailable state rather than partial or unvalidated data.
+
+A host installs a pack with `registry.installPack({ id, version, capabilities, connectors }, allowedPermissions)`. Versions are exact, an install grants nothing by itself, and names are scoped to the host registry. The mock only gets the explicit `fixtures:read` grant. Connector operations declare typed input fields and typed output row fields; this first contract supports synchronous read operations. Permission declarations are host policy checks, not a sandbox for arbitrary plug-in code. App JSON cannot install packs or request extra permissions. See [mock catalog source](../src/packs/mock-catalog.mjs) for the pack contract.

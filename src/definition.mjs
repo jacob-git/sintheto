@@ -49,7 +49,7 @@ export function validate(app, registry) {
   for (const page of pages.values()) {
     if (page.recordSource && !workflows.has(page.recordSource)) fail('unknown recordSource on page ' + page.id);
   }
-  for (const { block, capability, page, selections, at } of links) capability.validateLinks(block, { page, pages, workflows, entities, selections, at });
+  for (const { block, capability, page, selections, at } of links) capability.validateLinks(block, { page, pages, workflows, entities, selections, registry, at });
   return app;
 }
 

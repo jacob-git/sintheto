@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "id": "supplies-catalog",
+  "title": "Supplies Catalog",
+  "blocks": [{
+    "type": "connector-table",
+    "heading": "Supplies availability",
+    "connector": "demo-catalog",
+    "operation": "list",
+    "input": { "catalog": "supplies" },
+    "columns": ["item", "available"]
+  }]
+}

@@ -7,7 +7,7 @@
 - Start with the first unchecked item in **Next**, unless it is blocked. Move on when its acceptance check passes. Use the stable IDs in commits and discussions.
 - Update the checkbox and the **Current focus** line in the same change that completes the item. Keep wishlist items unchecked until verified. Split a task here if it gets too large.
 - Work on `main` unless the owner asks for a branch. Follow [AGENTS.md](AGENTS.md), especially approval before any third-party runtime dependency. Run `npm test` for runtime changes.
-- **Current focus: SIN-206, add connectors and versioned capability packs.** Begin with a local mock. Keep the default runtime dependency-free.
+- **Current focus: SIN-207, define storage provider and migration boundaries.** Keep the default runtime dependency-free.
 
 ## Product guardrails
 
@@ -44,7 +44,7 @@
 - [x] **SIN-203 Data bindings and shared page state.** Define typed bindings and a shared selected-record ID without direct module-to-module imports. **Done when:** a grid and an independently registered detail view stay synchronized.
 - [x] **SIN-204 Richer workflow primitives.** Add reusable conditions, validation, scoped event triggers, and bounded sequences of named actions. **Done when:** a request above a threshold follows a different path without a custom script.
 - [x] **SIN-205 Durable workflow execution.** Add human approval steps, timers, retries, idempotency for side effects, and visible run state. **Done when:** an in-flight approval or delay survives restart and a retry does not send a duplicate notification.
-- [ ] **SIN-206 Connectors and capability packs.** Register versioned packs with typed inputs and outputs, declared permissions, and clear failure behavior. Start with one approved example integration or a mock. **Done when:** two apps reuse one installed capability pack without a core edit or app-specific code.
+- [x] **SIN-206 Connectors and capability packs.** Register versioned packs with typed inputs and outputs, declared permissions, and clear failure behavior. Start with one approved example integration or a mock. **Done when:** two apps reuse one installed capability pack without a core edit or app-specific code.
 - [ ] **SIN-207 Storage providers and migrations.** Define the boundary between app logic and storage. Evaluate a production-capable store only when needed. **Done when:** backups and restore are tested and a definition upgrade can preserve records and in-flight workflows.
 - [ ] **SIN-208 Add the optional Pallattu chart adapter.** Reuse the table pack's host-defined, locally served module pattern and bind vetted data to `@pallattu/charts`. **Done when:** a definition can add a chart to a page without affecting the default install.
 - [ ] **SIN-209 Add the optional Pallattu Deck adapter.** Embed a full `@pallattu/deck` dashboard in view mode where needed. **Done when:** approved datasets and a dashboard definition work as one block with version-pinned first-party libraries and no app code.

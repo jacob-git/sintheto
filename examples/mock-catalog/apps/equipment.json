@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "id": "equipment-catalog",
+  "title": "Equipment Catalog",
+  "blocks": [{
+    "type": "connector-table",
+    "heading": "Equipment availability",
+    "connector": "demo-catalog",
+    "operation": "list",
+    "input": { "catalog": "equipment" },
+    "columns": ["item", "units", "available"]
+  }]
+}

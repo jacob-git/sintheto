@@ -45,6 +45,10 @@ node src/cli.mjs serve ./examples/pallattu-table/apps --pallattu-table
 
 Open `/requests-table` and submit a request. The `table` block binds the workflow's saved records, enhances a server-rendered fallback with Pallattu Table, and loads its modules locally. It is disabled unless the host sets the flag. See [the example definition](examples/pallattu-table/apps/requests.json) and [the table contract](docs/app-definition-v1.md#optional-pallattu-table).
 
+## Optional mock connector pack
+
+Run `node src/cli.mjs serve ./examples/mock-catalog/apps --mock-catalog` to try two catalogs built from one versioned, permissioned connector. The examples use local fixture data and no external service.
+
 ## Add another app without touching the runtime
 
 Save this as `apps/neighborhood.json` while the server is still running, then refresh:

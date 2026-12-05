@@ -19,7 +19,7 @@ export function index(definitions) {
 }
 export function render(app, current, registry, readRecords, record, entityAccess) {
   const context = {
-    appId: app.id, pageId: current.id, readRecords, record, ...entityAccess,
+    appId: app.id, pageId: current.id, readRecords, record, registry, ...entityAccess,
     pageState: createPageState({ appId: app.id, page: current, query: entityAccess?.query ?? new URLSearchParams(), readEntity: entityAccess?.readEntity }),
     renderBlocks: blocks => blocks.map(block => registry.get(block.type).render(block, context)).join('')
   };
