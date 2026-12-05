@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { resolve } from 'node:path';
-import { stat } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { backupStorage, migrateStorage, restoreStorage } from './storage-snapshot.mjs';
 import { createAppServer } from './server.mjs';
@@ -11,14 +11,17 @@ import { registerPallattuDeck } from './capabilities/pallattu-deck.mjs';
 import { registerPallattuChart } from './capabilities/pallattu-chart.mjs';
 import { registerPallattuTable } from './capabilities/pallattu-table.mjs';
 
-const usage = 'Usage: sintheto serve [apps-directory] [--port 3000] [--data-dir ./.sintheto]\n       sintheto validate [apps-directory]\n       Add --pallattu-table to enable the optional Pallattu table pack.\n       Add --mock-catalog to enable the local mock connector.\n       Add --pallattu-charts to enable the optional chart pack.\n       Add --pallattu-deck to enable the optional view-only dashboard pack.\n       sintheto backup <snapshot.json> [--data-dir ./.sintheto]\n       sintheto restore <snapshot.json> --data-dir <new-directory>\n       sintheto migrate <snapshot.json> --plan <plan.json> --output <new-snapshot.json>';
+const usage = 'Usage: sintheto serve [apps-directory] [--port 3000] [--data-dir ./.sintheto] [--theme midnight | --theme-file theme.json]\n       sintheto validate [apps-directory]\n       Add --pallattu-table to enable the optional Pallattu table pack.\n       Add --mock-catalog to enable the local mock connector.\n       Add --pallattu-charts to enable the optional chart pack.\n       Add --pallattu-deck to enable the optional view-only dashboard pack.\n       sintheto backup <snapshot.json> [--data-dir ./.sintheto]\n       sintheto restore <snapshot.json> --data-dir <new-directory>\n       sintheto migrate <snapshot.json> --plan <plan.json> --output <new-snapshot.json>';
 async function run() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { plan: { type: 'string' }, output: { type: 'string' }, port: { type: 'string' }, 'data-dir': { type: 'string' }, help: { type: 'boolean', short: 'h' }, 'pallattu-table': { type: 'boolean' }, 'pallattu-charts': { type: 'boolean' }, 'pallattu-deck': { type: 'boolean' }, 'mock-catalog': { type: 'boolean' } }
+    options: { theme: { type: 'string' }, 'theme-file': { type: 'string' }, plan: { type: 'string' }, output: { type: 'string' }, port: { type: 'string' }, 'data-dir': { type: 'string' }, help: { type: 'boolean', short: 'h' }, 'pallattu-table': { type: 'boolean' }, 'pallattu-charts': { type: 'boolean' }, 'pallattu-deck': { type: 'boolean' }, 'mock-catalog': { type: 'boolean' } }
   });
   if (values.help) { console.log(usage); return; }
   const [command, input] = positionals;
+  const [preset, themeFile] = [values.theme, values['theme-file']];
+  if ((preset !== undefined || themeFile !== undefined) &&
+    (command !== 'serve' || (preset !== undefined && themeFile !== undefined))) throw new Error(usage);
   if (['backup', 'restore', 'migrate'].includes(command)) {
     if (!input || positionals.length !== 2 || values.port !== undefined || values['mock-catalog'] || values['pallattu-table'] || values['pallattu-charts'] || values['pallattu-deck']) {
       throw new Error(usage);
@@ -61,7 +64,8 @@ async function run() {
   const dataDirectory = resolve(values['data-dir'] ?? './.sintheto');
   const rawPort = values.port ?? '3000';
   if (!/^\d+$/.test(rawPort) || Number(rawPort) > 65535) throw new Error('Choose a port from 0 to 65535.');
-  const server = createAppServer({ directory, dataDirectory, registry, assets });
+  const theme = themeFile === undefined ? preset : JSON.parse(await readFile(resolve(themeFile), 'utf8'));
+  const server = createAppServer({ directory, dataDirectory, registry, assets, theme });
   server.once('error', error => { console.error('Sintheto:', error.message); process.exitCode = 1; });
   server.listen(Number(rawPort), '127.0.0.1', () => {
     console.log('Sintheto is running at http://127.0.0.1:' + server.address().port);

@@ -1,0 +1,15 @@
+{
+  "base": "midnight",
+  "tokens": {
+    "accent": "#95e7da",
+    "focus": "#c4fff6"
+  },
+  "components": {
+    "workflow": {
+      "surface": "#202941",
+      "accentSurface": "#284657",
+      "accentText": "#f4fcff",
+      "radius": 20
+    }
+  }
+}

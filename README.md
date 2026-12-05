@@ -104,3 +104,9 @@ See [offline storage operations](docs/storage.md) for checksummed backups, resto
 ## Scope
 
 This is a local, single-process demo, not a hosted platform. It binds to the loopback interface and has no user accounts, authentication, permissions by role, or tenant isolation. Do not expose it to a network or use real sensitive records. Keep app and workflow IDs stable. Use an offline migration for supported state renames; the runtime does not automatically migrate records when definitions change. See [BACKLOG.md](BACKLOG.md) for upcoming work. AI authoring comes after the app contract is proven.
+
+### Design-system themes
+
+Run the same app definitions with `--theme midnight` or a host theme file such as
+`--theme-file examples/midnight-theme.json`. Theme tokens can restyle individual
+registered capabilities without changing the app JSON or workflow. See [themes](docs/themes.md).

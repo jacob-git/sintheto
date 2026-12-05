@@ -6,8 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-async function start(directory, dataDirectory) {
-  const child = spawn(process.execPath, ['src/cli.mjs', 'serve', directory, '--port', '0', '--data-dir', dataDirectory], {
+async function start(directory, dataDirectory, flags = []) {
+  const child = spawn(process.execPath, ['src/cli.mjs', 'serve', directory, '--port', '0', '--data-dir', dataDirectory, ...flags], {
     stdio: ['ignore', 'pipe', 'inherit']
   });
   const shutdown = async () => {
@@ -328,4 +328,40 @@ test('workflow events validate, branch by thresholds, and leave rejected transit
   const rejected = await post(url, '/guarded-expenses/approvals/' + protectedRow.id, { current: 'manager-review', next: 'approved' });
   assert.equal(rejected.status, 422);
   assert.equal(JSON.parse(await readFile(guardedPath, 'utf8'))[0].state, 'manager-review');
+});
+
+test('host themes restyle the same JSON app and capability without changing saved state or actions', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'sintheto-theme-'));
+  const data = join(root, 'data');
+  let running;
+  t.after(async () => { await running?.stop(); await rm(root, { recursive: true, force: true }); });
+  running = await start('apps', data);
+  const submitted = await post(running.url, '/requests/equipment', { text: 'Same app, same record' });
+  assert.equal(submitted.status, 303);
+  const light = (await get(running.url, '/requests')).html;
+  assert.match(light, /style="color-scheme:light;--sin-canvas:#f2f5f5/);
+  const id = requestId(light, 'requests', 'equipment');
+  await running.stop();
+  running = await start('apps', data, ['--theme-file', 'examples/midnight-theme.json']);
+  const dark = (await get(running.url, '/requests')).html;
+  assert.match(dark, /style="color-scheme:dark;--sin-canvas:#101525/);
+  assert.match(dark, /class="theme-component" style="--sin-surface:#202941;--sin-accent-surface:#284657;--sin-accent-text:#f4fcff;--sin-radius:20px"/);
+  assert.equal(requestId(dark, 'requests', 'equipment'), id);
+  const action = '/requests/equipment/' + id;
+  assert.equal((await post(running.url, action, { current: 'submitted', next: 'approved' })).status, 303);
+  assert.match((await get(running.url, '/requests')).html, /Same app, same record<\/strong> <span>· Approved/);
+  assert.equal((await post(running.url, action, { current: 'approved', next: 'declined' })).status, 409);
+});
+
+test('theme configuration accepts typed tokens and fails closed on unknown data', async () => {
+  const { createTheme, tokenCss } = await import('../src/theme.mjs');
+  const { createBuiltinRegistry } = await import('../src/capabilities/builtins.mjs');
+  const registry = createBuiltinRegistry();
+  assert.equal(createTheme('midnight').scheme, 'dark');
+  assert.equal(tokenCss(createTheme({ tokens: { radius: 0 } }).tokens).endsWith('--sin-radius:0px'), true);
+  for (const input of [
+    'unknown', { base: null }, { tokens: null }, { style: 'red' }, { tokens: { radius: '4px' } },
+    { tokens: { text: '#222222; background:red' } }, { components: { missing: {} } },
+    { components: { workflow: { canvas: '#222222' } } }, JSON.parse('{"tokens":{"__proto__":"#000000"}}')
+  ]) assert.throws(() => createTheme(input, registry), /Theme|theme/);
 });

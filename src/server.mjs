@@ -4,6 +4,7 @@ import { createFileStorage } from './storage.mjs';
 import { appAction, appPages, pagePath, walkBlocks } from './application.mjs';
 import { entityCollection } from './entities.mjs';
 import { loadApps } from './definition.mjs';
+import { createTheme } from './theme.mjs';
 import { esc, index, page, render } from './render.mjs';
 
 const headers = {
@@ -31,7 +32,8 @@ async function form(req) {
   }
   return new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
 }
-export function createAppServer({ directory, dataDirectory, registry = createBuiltinRegistry(), assets = new Map(), workflow = {}, storage = createFileStorage(dataDirectory) }) {
+export function createAppServer({ directory, dataDirectory, registry = createBuiltinRegistry(), assets = new Map(), workflow = {}, theme, storage = createFileStorage(dataDirectory) }) {
+  const presentation = createTheme(theme, registry);
   const now = workflow.now ?? Date.now;
   const deliverReceipt = workflow.deliverReceipt ?? ((_receipt, persist) => persist());
   const appHeaders = assets.size ? {
@@ -82,10 +84,10 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
           if (actionSegments.length !== 1) return problem(res, 404, 'Record not found.');
           const record = readRecords(page.recordSource).find(item => item.id === recordId);
           if (!record) return problem(res, 404, 'Record not found.');
-          return respond(res, 200, render(app, page, registry, readRecords, record, { ...entityAccess, query: url.searchParams }), appHeaders);
+          return respond(res, 200, render(app, page, registry, readRecords, record, { ...entityAccess, query: url.searchParams }, presentation), appHeaders);
         }
         if (actionSegments.length !== 0) return problem(res, 404, 'Page not found.');
-        return respond(res, 200, render(app, page, registry, readRecords, undefined, { ...entityAccess, query: url.searchParams }), appHeaders);
+        return respond(res, 200, render(app, page, registry, readRecords, undefined, { ...entityAccess, query: url.searchParams }, presentation), appHeaders);
       }
       const match = appAction(app, registry, blockId);
       if (!match) return problem(res, 404, 'Route not found.');
