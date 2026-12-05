@@ -2,10 +2,8 @@ import { createEntityOperations } from '../entity-operations.mjs';
 import { esc } from '../render.mjs';
 import { fail, id, shape, text } from '../validation.mjs';
 
-export function recordLabel(row, entity) {
-  const label = entity.fields.find(field => field.type === 'text' && row.values[field.id]);
-  return label ? row.values[label.id] : row.id;
-}
+import { recordLabel } from '../entities.mjs';
+export { recordLabel };
 
 function control(field, { entities, readEntity }, value) {
   const shared = ' name="' + field.id + '"';

@@ -149,3 +149,17 @@ for the related records and, for optional relationships, an Unassigned
 option. An `operations-overview` may use `entitySource` instead of workflow
 `source` to count records. Entity metrics can include
 `where: { "field": "volunteer", "presence": "missing" }` or `"present"`.
+
+### Workflow references and derived availability
+
+Workflow `referenceFields` are named, labeled links to declared entities.
+Set `required: true` to require a valid linked record for new submissions.
+`exclusiveActive: { "field": "asset", "states": ["reported", "in-repair"] }`
+enforces one active workflow record per value of that required reference.
+This policy is not compatible with automatic workflow timers in v1.
+
+An entity-list can declare
+`availability: { "source": "repairs", "label": "Availability", "ready": "Available", "held": "On hold" }`.
+The source workflow's exclusive reference must target the list's entity.
+The runtime computes the label and filter from active records. A read-only
+list may use `presentation: "adaptive"` for cards on phones and a desktop table.

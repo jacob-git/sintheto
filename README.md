@@ -141,5 +141,5 @@ described by [one JSON blueprint](apps/northline.json). Follow the
 [showcase walkthrough](docs/showcase.md) to try a request from intake to decision.
 
 Studio includes working starters for purchase approvals, service desk,
-asset register, team resources, and church ministry scheduling. Change the layout independently of the
+asset register, team resources, church ministry scheduling, and hospital facilities. Change the layout independently of the
 app's data and workflow. See the [starter gallery](docs/studio.md#starter-gallery-and-app-layouts).

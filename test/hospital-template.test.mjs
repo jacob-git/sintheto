@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import test from 'node:test';
+import { createStudioServer } from '../src/studio.mjs';
+import { loadStarter } from '../src/starter-templates.mjs';
+import { validate } from '../src/definition.mjs';
+import { createBuiltinRegistry } from '../src/capabilities/builtins.mjs';
+
+const studio = '/__sintheto/studio';
+const app = '/hospital-facilities';
+const asset = '50000000-0000-4000-8000-000000000001';
+const board = app + '/equipment?availability-board.q=TC-104';
+
+test('hospital facilities ties one active repair to asset availability and requires explicit return review', async t => {
+  const server = createStudioServer();
+  const ready = once(server, 'listening');
+  server.listen(0, '127.0.0.1');
+  await ready;
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const get = async path => {
+    const response = await fetch(origin + path);
+    assert.equal(response.status, 200);
+    return response.text();
+  };
+  const post = async (path, fields) => {
+    const response = await fetch(origin + path, { method: 'POST', headers: { origin },
+      body: new URLSearchParams(fields), redirect: 'manual' });
+    return { status: response.status, html: await response.text() };
+  };
+
+  assert.match(await get(studio), /Hospital Facilities Desk template/);
+  assert.equal((await post(studio + '/template', { template: 'hospital-facilities', revision: 0 })).status, 303);
+  assert.match(await get(app), /Open repair orders<\/dt><dd>2<\/dd>/);
+  assert.match(await get(app + '/queue'), /<select name="asset" required>/);
+  assert.match(await get(board), /TC-104[\s\S]*<td>Available<\/td>/);
+  assert.match(await get(board), /entity-mobile-cards/);
+  assert.doesNotMatch(await get(board + '&availability-board.availability=held'), /<td>Transport chair · TC-104<\/td>/);
+  const report = { text: 'TC-104: Loose push handle', asset, unit: 'North Pavilion', priority: 'Routine' };
+  assert.equal((await post(app + '/repairs', { ...report, asset: 'not-in-the-register' })).status, 422);
+  assert.equal((await post(app + '/repairs', report)).status, 303);
+  const dupe = await post(app + '/repairs', { ...report, text: 'Duplicate work order' });
+  assert.equal(dupe.status, 409);
+  assert.match(dupe.html, /already has an active work item/);
+  assert.match(await get(app), /Open repair orders<\/dt><dd>3<\/dd>/);
+  const held = await get(board + '&availability-board.availability=held');
+  assert.match(held, /<td>On hold<\/td>/);
+  assert.match(held, /<dt>Availability<\/dt><dd>On hold<\/dd>/);
+  assert.match(await get(board + '&availability-board.record=' + asset), /<dt>Availability<\/dt><dd>On hold<\/dd>/);
+  assert.match(await get(board + '&availability-board.availability=ready'), /No records match/);
+  const history = await get(app + '/history');
+  const item = history.match(/href="(\/hospital-facilities\/work-order\/[0-9a-f-]{36})">TC-104: Loose push handle/)[1];
+  const action = app + '/repairs/' + item.split('/').at(-1);
+  const details = await get(item);
+  assert.match(details, /Status: Reported/);
+  assert.match(details, /<dt>Equipment<\/dt><dd>Transport chair · TC-104<\/dd>/);
+  assert.equal((await post(action, { current: 'reported', next: 'released', approved: 'yes' })).status, 409);
+  for (const [current, next] of [['reported', 'triaged'], ['triaged', 'in-repair'], ['in-repair', 'release-review']]) {
+    assert.equal((await post(action, { current, next })).status, 303);
+    assert.match(await get(board), /<td>On hold<\/td>/);
+  }
+  assert.equal((await post(action, { current: 'release-review', next: 'released' })).status, 422);
+  assert.match(await get(board), /<td>On hold<\/td>/);
+  assert.equal((await post(action, { current: 'release-review', next: 'released', approved: 'yes' })).status, 303);
+  assert.match(await get(board + '&availability-board.availability=ready'), /<td>Available<\/td>/);
+  assert.match(await get(item), /Status: Returned to service/);
+  assert.match(await get(app), /Open repair orders<\/dt><dd>2<\/dd>/);
+  assert.match(await get(app), /Returns recorded<\/dt><dd>2<\/dd>/);
+  assert.equal((await post(app + '/repairs', { ...report, text: 'TC-104: A new fault on a later shift' })).status, 303);
+
+  const exported = await get(studio + '/export');
+  assert.equal(JSON.parse(exported).id, 'hospital-facilities');
+  assert.doesNotMatch(exported, /Loose push handle|TC-108/);
+});
+
+test('availability must point to an exclusive workflow on the same registered entity', async () => {
+  const registry = createBuiltinRegistry();
+  const draft = (await loadStarter('hospital-facilities')).definition;
+  const source = draft.pages.find(page => page.id === 'queue').blocks.find(block => block.type === 'workflow');
+  const board = draft.pages.find(page => page.id === 'equipment').blocks.find(block => block.type === 'entity-list');
+  board.availability.source = 'wrong';
+  assert.throws(() => validate(draft, registry), /availability requires a workflow/);
+  board.availability.source = source.id;
+  source.referenceFields[0].target = 'unknown';
+  assert.throws(() => validate(draft, registry), /same entity|declared entity/);
+});

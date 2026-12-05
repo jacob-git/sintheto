@@ -14,6 +14,11 @@ const validValue = (type, value) => ({
   time: () => typeof value === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)
 })[type]?.() ?? false;
 
+export function recordLabel(row, entity) {
+  const label = entity.fields.find(field => field.type === 'text' && row.values[field.id]);
+  return label ? row.values[label.id] : row.id;
+}
+
 export const entityCollection = app => new Map((app.entities ?? []).map(entity => [entity.id, entity]));
 
 export function validateEntities(app) {

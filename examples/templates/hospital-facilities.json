@@ -1,0 +1,102 @@
+{
+  "version": 1,
+  "id": "hospital-facilities",
+  "title": "Hospital Facilities Desk",
+  "presentation": "workspace",
+  "entities": [
+    {
+      "id": "equipment", "label": "Equipment",
+      "unique": [["tag"]],
+      "fields": [
+        { "id": "name", "label": "Equipment name", "type": "text", "required": true },
+        { "id": "tag", "label": "Asset tag", "type": "text", "required": true },
+        { "id": "unit", "label": "Assigned unit", "type": "text", "required": true },
+        { "id": "location", "label": "Storage or staging area", "type": "text", "required": true }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "id": "home", "title": "Facilities overview",
+      "blocks": [
+        {
+          "type": "operations-overview", "eyebrow": "HOSPITAL OPERATIONS · EQUIPMENT",
+          "heading": "Keep unavailable equipment out of circulation.",
+          "body": "Report a fault against an asset. The equipment board reflects the open work order immediately and stays on hold until a return to service is recorded.",
+          "source": "repairs",
+          "links": [
+            { "page": "equipment", "label": "Check equipment availability" },
+            { "page": "queue", "label": "Report or review a fault" }
+          ],
+          "metrics": [
+            { "label": "Open repair orders", "states": ["reported", "triaged", "in-repair", "release-review"] },
+            { "label": "Awaiting release review", "states": ["release-review"] },
+            { "label": "Returns recorded", "states": ["released"] }
+          ]
+        },
+        {
+          "type": "content-page", "heading": "One record of what happened",
+          "body": "The work order is the source of equipment availability. No one manually updates a separate status flag after a repair.",
+          "sections": [
+            { "heading": "01 / Report the fault", "body": "Choose the asset by tag. Enter equipment and location information only. Keep patient records out of this starter." },
+            { "heading": "02 / Track the repair", "body": "Facilities can move a reported fault through triage, repair, and release review. Duplicate open work orders for the same asset are rejected." },
+            { "heading": "03 / Record the return", "body": "Confirm that the release review was recorded and close the work order. This demo does not inspect, certify, or control physical equipment." }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "equipment", "title": "Equipment availability",
+      "blocks": [
+        { "type": "text", "heading": "Find equipment by unit or tag", "body": "Filter to assets on hold when checking repairs. An available status means there is no open repair in this demonstration, not a clinical or safety clearance." },
+        {
+          "type": "entity-list", "id": "availability-board", "entity": "equipment", "heading": "Equipment board",
+          "columns": ["name", "tag", "unit", "location"], "search": ["name", "tag", "unit"], "filters": ["unit"],
+          "sort": ["tag", "name"], "pageSize": 10, "presentation": "adaptive",
+          "availability": { "source": "repairs", "label": "Availability", "ready": "Available", "held": "On hold" }
+        }
+      ]
+    },
+    {
+      "id": "queue", "title": "Repair queue",
+      "blocks": [
+        { "type": "text", "heading": "Equipment faults only", "body": "Enter an asset, a brief fault description, and the reporting unit. Do not enter names, identifiers, or other patient information." },
+        {
+          "type": "workflow", "id": "repairs", "heading": "Report and track an equipment fault", "fieldLabel": "Fault summary",
+          "initial": "reported",
+          "referenceFields": [{ "id": "asset", "label": "Equipment", "target": "equipment", "required": true }],
+          "textFields": [
+            { "id": "unit", "label": "Reporting unit", "required": true },
+            { "id": "priority", "label": "Facilities priority", "required": true, "choices": ["Routine", "Priority"] }
+          ],
+          "exclusiveActive": { "field": "asset", "states": ["reported", "triaged", "in-repair", "release-review"] },
+          "states": [
+            { "id": "reported", "label": "Reported", "next": ["triaged"] },
+            { "id": "triaged", "label": "Triaged", "next": ["in-repair"] },
+            { "id": "in-repair", "label": "In repair", "next": ["release-review"] },
+            { "id": "release-review", "label": "Awaiting release review", "next": ["released", "in-repair"] },
+            { "id": "released", "label": "Returned to service" }
+          ],
+          "durable": { "approvalStates": ["release-review"] }
+        }
+      ]
+    },
+    {
+      "id": "history", "title": "Work order register",
+      "blocks": [
+        { "type": "records", "heading": "Repair history", "source": "repairs", "detailPage": "work-order", "columns": ["asset", "unit", "priority"] }
+      ]
+    },
+    {
+      "id": "work-order", "title": "Work order details", "recordSource": "repairs",
+      "blocks": [{ "type": "record", "heading": "Work order", "columns": ["asset", "unit", "priority"] }]
+    },
+    {
+      "id": "inventory", "title": "Add equipment",
+      "blocks": [
+        { "type": "form", "id": "add-equipment", "heading": "Register a new piece of equipment", "entity": "equipment",
+          "intro": "Use a unique asset tag. This records inventory details only; it does not verify that the equipment is safe to use." }
+      ]
+    }
+  ]
+}

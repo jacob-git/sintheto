@@ -1,0 +1,14 @@
+[
+  { "scope": "entity", "collection": "equipment", "rows": [
+    { "id": "50000000-0000-4000-8000-000000000001", "values": { "name": "Transport chair · TC-104", "tag": "TC-104", "unit": "North Pavilion", "location": "Equipment alcove A" } },
+    { "id": "50000000-0000-4000-8000-000000000002", "values": { "name": "Supply trolley · ST-217", "tag": "ST-217", "unit": "Central Stores", "location": "Stores staging bay" } },
+    { "id": "50000000-0000-4000-8000-000000000003", "values": { "name": "Transport chair · TC-108", "tag": "TC-108", "unit": "North Pavilion", "location": "Workshop intake" } },
+    { "id": "50000000-0000-4000-8000-000000000004", "values": { "name": "Linen cart · LC-042", "tag": "LC-042", "unit": "South Pavilion", "location": "Facilities review bay" } },
+    { "id": "50000000-0000-4000-8000-000000000005", "values": { "name": "Box trolley · BT-053", "tag": "BT-053", "unit": "Central Stores", "location": "Receiving dock" } }
+  ] },
+  { "scope": "workflow", "collection": "repairs", "rows": [
+    { "id": "51000000-0000-4000-8000-000000000001", "text": "TC-108: Loose frame handle", "state": "in-repair", "values": { "asset": "50000000-0000-4000-8000-000000000003", "unit": "North Pavilion", "priority": "Priority" } },
+    { "id": "51000000-0000-4000-8000-000000000002", "text": "LC-042: Worn caster", "state": "release-review", "values": { "asset": "50000000-0000-4000-8000-000000000004", "unit": "South Pavilion", "priority": "Routine" } },
+    { "id": "51000000-0000-4000-8000-000000000003", "text": "BT-053: Damaged handle grip", "state": "released", "values": { "asset": "50000000-0000-4000-8000-000000000005", "unit": "Central Stores", "priority": "Routine" } }
+  ] }
+]

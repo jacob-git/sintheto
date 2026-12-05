@@ -30,7 +30,8 @@ export const recordsCapability = {
       fail(at + ': detailPage must point to a record page with the same source');
     }
   },
-  render(block, { appId, readRecords, workflowDefinition, locale }) {
+  render(block, context) {
+    const { appId, readRecords, workflowDefinition, locale } = context;
     const saved = readRecords(block.source);
     if (block.columns && saved.length) {
       const workflow = workflowDefinition(block.source);
@@ -41,11 +42,11 @@ export const recordsCapability = {
       const body = sorted.map(record =>
         '<tr><td><a href="' + href(record) + '">' + esc(record.text) + '</a></td><td>' +
         esc(stateLabel(record)) + '</td>' +
-        fields.map(field => '<td>' + esc(workflowValue(field, record.values?.[field.id], locale)) + '</td>').join('') + '</tr>'
+        fields.map(field => '<td>' + esc(workflowValue(field, record.values?.[field.id], context)) + '</td>').join('') + '</tr>'
       ).join('');
       const cards = sorted.map(record => '<li><a href="' + href(record) + '">' + esc(record.text) +
         '</a><p>' + esc(stateLabel(record)) + '</p><dl>' + fields.map(field => '<div><dt>' + esc(locale.t(field.label)) +
-          '</dt><dd>' + esc(workflowValue(field, record.values?.[field.id], locale)) + '</dd></div>').join('') + '</dl></li>').join('');
+          '</dt><dd>' + esc(workflowValue(field, record.values?.[field.id], context)) + '</dd></div>').join('') + '</dl></li>').join('');
       return '<section><h2>' + esc(block.heading) + '</h2><div class="entity-table workflow-register-table"><table><caption>' +
         esc(block.heading) + ' · newest first</caption><thead><tr><th scope="col">Request</th><th scope="col">Status</th>' +
         fields.map(field => '<th scope="col">' + esc(locale.t(field.label)) + '</th>').join('') +
@@ -69,12 +70,13 @@ export const recordCapability = {
     if (!page.recordSource) fail(at + ': a record block requires a record page');
     requireColumns(block, workflows.get(page.recordSource), at);
   },
-  render(block, { record, workflowDefinition, recordSource, locale }) {
+  render(block, context) {
+    const { record, workflowDefinition, recordSource, locale } = context;
     const workflow = workflowDefinition?.(recordSource);
     if (block.columns && workflow) {
       const state = workflow.states.find(entry => entry.id === record.state)?.label ?? record.state;
       const facts = selectFields(block, workflow).map(field => '<div><dt>' + esc(locale.t(field.label)) + '</dt><dd>' +
-        esc(workflowValue(field, record.values?.[field.id], locale)) + '</dd></div>').join('');
+        esc(workflowValue(field, record.values?.[field.id], context)) + '</dd></div>').join('');
       return '<section><p>Status: ' + esc(locale.t(state)) + '</p><h2>' + esc(record.text) +
         '</h2><dl class="record-facts">' + facts + '</dl></section>';
     }

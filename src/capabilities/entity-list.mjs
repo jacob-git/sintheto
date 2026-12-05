@@ -17,7 +17,7 @@ const selected = (left, right) => left === right ? ' selected' : '';
 const queryKey = (block, key) => block.id + '.' + key;
 export function entityListReturnQuery(block, query) {
   const keys = [block.search ? 'q' : null, ...((block.filters ?? []).map(field => 'filter-' + field)),
-    ...(block.sort ? ['sort', 'order'] : []), 'page'].filter(Boolean);
+    ...(block.sort ? ['sort', 'order'] : []), ...(block.availability ? ['availability'] : []), 'page'].filter(Boolean);
   const result = new URLSearchParams();
   for (const key of keys) {
     const name = queryKey(block, key);
@@ -44,7 +44,7 @@ const tableHelpers = Object.freeze({ escape: esc, renderRecordLink: recordLink }
 
 export const entityListCapability = {
   validate(block, at) {
-    shape(block, ['type', 'id', 'heading', 'entity', 'columns', 'search', 'filters', 'sort', 'pageSize', 'editable', 'selection', 'presentation'], at);
+    shape(block, ['type', 'id', 'heading', 'entity', 'columns', 'search', 'filters', 'sort', 'pageSize', 'editable', 'selection', 'presentation', 'availability'], at);
     text(block.heading, at + '.heading');
     id(block.entity, at + '.entity');
     keyList(block.columns, at + '.columns');
@@ -57,14 +57,25 @@ export const entityListCapability = {
       if (block.editable) fail(at + ': a selection-bound list delegates details and cannot edit');
     }
     if (Object.hasOwn(block, 'presentation') && block.presentation !== 'adaptive') fail(at + ': unsupported list presentation');
-    if (block.presentation === 'adaptive' && !block.selection) fail(at + ': adaptive lists require a shared selection');
+    if (block.presentation === 'adaptive' && block.editable) fail(at + ': adaptive lists cannot edit');
+    if (Object.hasOwn(block, 'availability')) {
+      const config = block.availability;
+      shape(config, ['source', 'label', 'ready', 'held'], at + '.availability');
+      id(config.source, at + '.availability.source');
+      for (const key of ['label', 'ready', 'held']) text(config[key], at + '.availability.' + key);
+    }
     if (block.editable !== undefined && typeof block.editable !== 'boolean') fail(at + ': editable must be true or false');
   },
-  validateLinks(block, { entities, selections, at }) {
+  validateLinks(block, { entities, selections, workflows, at }) {
     const entity = entities.get(block.entity);
     if (!entity) fail(at + ': entity must be declared in this app');
     if (block.selection && selections.get(block.selection)?.entity !== block.entity) {
       fail(at + ': list must bind a selection for the same entity on this page');
+    }
+    if (block.availability) {
+      const workflow = workflows.get(block.availability.source);
+      const ref = workflow?.referenceFields?.find(field => field.id === workflow.exclusiveActive?.field);
+      if (ref?.target !== block.entity) fail(at + ': availability requires a workflow with exclusiveActive for the same entity');
     }
     const fields = new Map(entity.fields.map(field => [field.id, field]));
     for (const key of ['columns', ...optionalLists]) {
@@ -95,7 +106,18 @@ export const entityListCapability = {
     }
     const rawPage = current('page');
     const page = /^\d{1,7}$/.test(rawPage) ? Number(rawPage) : 1;
-    const rows = context.readEntity(entity.id);
+    const status = block.availability;
+    const active = new Set();
+    if (status) {
+      const policy = context.workflowDefinition(status.source).exclusiveActive;
+      for (const record of context.readRecords(status.source)) {
+        if (policy.states.includes(record.state)) active.add(record.values?.[policy.field]);
+      }
+    }
+    const state = row => active.has(row.id) ? 'held' : 'ready';
+    const availability = status && ['held', 'ready'].includes(current('availability')) ? current('availability') : '';
+    const rows = context.readEntity(entity.id).filter(row => !availability || state(row) === availability);
+
     const results = listEntityRecords(rows, {
       search: { term, fields: block.search ?? [] }, filters, sort, descending, page, pageSize: block.pageSize ?? 20
     });
@@ -131,6 +153,9 @@ export const entityListCapability = {
         }
         return '<label>' + label + '<input name="' + name('filter-' + key) + '" value="' + esc(value) + '" maxlength="100"></label>';
       }),
+      status ? '<label>Filter by ' + esc(status.label) + '<select name="' + name('availability') + '"><option value="">All</option>' +
+        ['ready', 'held'].map(key => '<option value="' + key + '"' + selected(availability, key) + '>' + esc(status[key]) + '</option>').join('') +
+        '</select></label>' : '',
       block.sort ? '<label>Sort by <select name="' + name('sort') + '"><option value="">As entered</option>' +
         block.sort.map(key => '<option value="' + key + '"' + selected(sort, key) + '>' + esc(fields.get(key).label) + '</option>').join('') +
         '</select></label><label>Order <select name="' + name('order') + '"><option value="asc">Ascending</option>' +
@@ -139,22 +164,25 @@ export const entityListCapability = {
     const selectedId = block.selection ? context.pageState.read(block.selection).id : null;
     const visibleRows = results.rows.map(row => Object.freeze({
       selected: row.id === selectedId,
-      cells: Object.freeze(columns.map(field => entityDisplayText(field, row.values[field.id], context))),
+      cells: Object.freeze([...columns.map(field => entityDisplayText(field, row.values[field.id], context)),
+        ...(status ? [status[state(row)]] : [])]),
       href: block.selection ? context.pageState.href(block.selection, row.id) : hrefFor({ record: row.id }),
       linkLabel: 'View record ' + (row.values[columns[0].id] ?? row.id)
     }));
+    const headers = [...columns.map(field => field.label), ...(status ? [status.label] : [])];
     const table = visibleRows.length ? (context.presentation ?? defaultPresentation).render('entityTableV1', defaultTable,
-      Object.freeze({ caption: block.heading, headers: Object.freeze(columns.map(field => field.label)),
+      Object.freeze({ caption: block.heading, headers: Object.freeze(headers),
         rows: Object.freeze(visibleRows) }), tableHelpers) : '';
     const mobile = block.presentation === 'adaptive' && visibleRows.length ?
       '<ul class="entity-mobile-cards" aria-label="' + esc(block.heading) + '">' + visibleRows.map(row =>
-        '<li' + (row.selected ? ' data-selected' : '') + '><dl>' + columns.map((field, i) =>
-          '<dt>' + esc(field.label) + '</dt><dd>' + esc(row.cells[i]) + '</dd>').join('') +
+        '<li' + (row.selected ? ' data-selected' : '') + '><dl>' + headers.map((label, i) =>
+          '<dt>' + esc(label) + '</dt><dd>' + esc(row.cells[i]) + '</dd>').join('') +
         '</dl>' + recordLink(row) + '</li>').join('') + '</ul>' : '';
     const found = !block.selection && current('record') ? createEntityOperations(context).lookup(entity.id, limit('record', 60)) : null;
     const detail = found ? '<section class="entity-detail"><h3>Record details</h3><a href="' + link({ record: '' }) +
       '">Close details</a><dl>' + entity.fields.map(field => '<dt>' + esc(field.label) + '</dt><dd>' +
-      entityDisplayValue(field, found.values[field.id], context) + '</dd>').join('') + '</dl>' +
+      entityDisplayValue(field, found.values[field.id], context) + '</dd>').join('') +
+      (status ? '<dt>' + esc(status.label) + '</dt><dd>' + esc(status[state(found)]) + '</dd>' : '') + '</dl>' +
       (block.editable ? '<form method="post" action="/' + appId + '/' + block.id + '/' + esc(found.id) + esc(entityListReturnQuery(block, query)) + '">' +
         renderEntityFields(entity, context, found.values) + '<button type="submit">Save record</button></form>' : '') + '</section>' :
       !block.selection && current('record') ? '<p>That record was not found.</p>' : '';

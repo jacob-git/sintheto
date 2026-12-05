@@ -41,6 +41,7 @@ Choose **Start with a template** to load a validated blueprint:
 | Asset register | A searchable, filterable equipment catalog with a responsive detail pane and typed location relationships. |
 | Team resource hub | An editorial onboarding and reference site with multiple pages and no workflow requirement. |
 | Church Ministry Hub | A service schedule, coordinator roster, coverage counts, and a phone-friendly volunteer assignment view. |
+| Hospital Facilities Desk | An equipment availability board, repair queue, and work-order history using fictional operational data only. |
 
 Sample records are added only to the local preview, not exported. Starting
 from a template replaces the open draft. You can edit the app title, home
@@ -55,3 +56,6 @@ and it starts without preview fixtures.
 
 See the [Ministry Hub walkthrough](ministry-hub.md) for an example of two
 different views operating on the same schedule.
+
+See the [Hospital Facilities walkthrough](hospital-facilities.md) for a
+workflow that changes a live operational view without duplicating records.

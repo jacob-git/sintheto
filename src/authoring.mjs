@@ -67,6 +67,11 @@ function preserveEditIdentity(base, candidate, registry) {
       if (!after || after.type !== block.type || after.entity !== block.entity) {
         throw new Error('An edit cannot remove, move, or rebind action ' + block.id);
       }
+      for (const field of block.type === 'workflow' ? block.referenceFields ?? [] : []) {
+        if (!after.referenceFields?.some(nextField => nextField.id === field.id && nextField.target === field.target)) {
+          throw new Error('An edit cannot remove or rebind workflow reference ' + field.id + ' without migration');
+        }
+      }
       for (const state of block.type === 'workflow' ? block.states : []) {
         if (!after.states.some(nextState => nextState.id === state.id)) throw new Error('An edit cannot remove workflow state ' + state.id + ' without migration');
       }

@@ -13,6 +13,9 @@ const entries = [
   { id: 'church-ministry', name: 'Church Ministry Hub', tag: 'Scheduling workspace', kind: 'data',
     detail: 'Plan services, fill serving slots, and give volunteers a quick assignment view.',
     file: '../examples/templates/church-ministry.json', fixtures: '../examples/templates/church-ministry-fixtures.json' },
+  { id: 'hospital-facilities', name: 'Hospital Facilities Desk', tag: 'Equipment operations', kind: 'workflow',
+    detail: 'Keep the equipment board in sync with fault reports, repairs, and releases.',
+    file: '../examples/templates/hospital-facilities.json', fixtures: '../examples/templates/hospital-facilities-fixtures.json' },
   { id: 'resource-hub', name: 'Team resource hub', tag: 'Editorial site', kind: 'content',
     detail: 'Give people a clear home for onboarding, guides, and working agreements.',
     file: '../examples/templates/resource-hub.json' }

@@ -1,3 +1,4 @@
+import { recordLabel } from './entities.mjs';
 import { fail, id, list, shape, text } from './validation.mjs';
 
 export function validateWorkflowTextFields(block, at) {
@@ -36,9 +37,65 @@ export function readWorkflowTextFields(block, data) {
   return { values: Object.fromEntries(entries) };
 }
 
-export const workflowFields = block => [...(block?.textFields ?? []), ...(block?.numberFields ?? [])];
+export function validateWorkflowReferences(block, at, states) {
+  if (Object.hasOwn(block, 'referenceFields')) {
+    list(block.referenceFields, at + '.referenceFields');
+    if (block.referenceFields.length > 8) fail(at + ': at most 8 workflow reference fields');
+    const used = new Set(['text', 'current', 'next', 'approved', ...workflowFields(block, false).map(field => field.id)]);
+    for (const field of block.referenceFields) {
+      shape(field, ['id', 'label', 'target', 'required'], at + '.referenceField');
+      id(field.id, at + '.referenceField.id'); text(field.label, at + '.referenceField.label');
+      id(field.target, at + '.referenceField.target');
+      if (used.has(field.id)) fail(at + ': reserved or duplicate workflow field');
+      used.add(field.id);
+      if (Object.hasOwn(field, 'required') && typeof field.required !== 'boolean') fail(at + ': required must be true or false');
+    }
+  }
+  if (!Object.hasOwn(block, 'exclusiveActive')) return;
+  const policy = block.exclusiveActive;
+  shape(policy, ['field', 'states'], at + '.exclusiveActive');
+  if (!block.referenceFields?.some(field => field.id === policy.field && field.required)) {
+    fail(at + ': exclusiveActive requires a required reference field');
+  }
+  list(policy.states, at + '.exclusiveActive.states');
+  if (policy.states.some(state => !states.has(state)) || new Set(policy.states).size !== policy.states.length) {
+    fail(at + ': exclusiveActive requires distinct declared states');
+  }
+  if (block.durable?.timers) fail(at + ': exclusiveActive does not support automatic timers');
+}
 
-export function workflowValue(field, value, locale) {
+export function readWorkflowReferences(block, data, readEntity) {
+  const entries = [];
+  for (const field of block.referenceFields ?? []) {
+    const raw = data.get(field.id)?.trim();
+    if (!raw) {
+      if (field.required) return { error: field.label + ' is required.' };
+      continue;
+    }
+    if (!readEntity(field.target).some(row => row.id === raw)) return { error: field.label + ' must point to an existing record.' };
+    entries.push([field.id, raw]);
+  }
+  return { values: Object.fromEntries(entries) };
+}
+
+export function checkExclusiveActive(block, candidate, rows) {
+  const policy = block.exclusiveActive;
+  if (!policy || !policy.states.includes(candidate.state)) return;
+  const reference = candidate.values?.[policy.field];
+  if (rows.some(row => row.id !== candidate.id && policy.states.includes(row.state) && row.values?.[policy.field] === reference)) {
+    return { status: 409, message: 'This record already has an active work item. Use the existing item.' };
+  }
+}
+
+export const workflowFields = (block, includeReferences = true) =>
+  [...(includeReferences ? block?.referenceFields ?? [] : []), ...(block?.textFields ?? []), ...(block?.numberFields ?? [])];
+
+export function workflowValue(field, value, { locale, readEntity, entities }) {
   if (value === undefined) return '—';
+  if (field.target) {
+    const target = entities.get(field.target);
+    const row = target && readEntity(field.target).find(record => record.id === value);
+    return row ? recordLabel(row, target) : 'Unavailable record';
+  }
   return typeof value === 'number' ? locale.number(value) : field.choices ? locale.t(value) : value;
 }

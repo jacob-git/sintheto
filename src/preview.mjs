@@ -65,7 +65,7 @@ export function createMemoryStorage() {
 function seedSampleRecords(app, registry, storage) {
   for (const page of appPages(app)) {
     for (const { block } of walkBlocks(page.blocks, registry)) {
-      if (block.type !== 'workflow') continue;
+      if (block.type !== 'workflow' || block.referenceFields?.some(field => field.required)) continue;
       const sample = { id: randomUUID(), text: 'Sample request (preview only)', state: block.initial };
       const values = Object.fromEntries((block.numberFields ?? [])
         .map(field => [field.id, field.min ?? Math.min(1, field.max ?? 1)]));
