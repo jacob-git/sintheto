@@ -16,9 +16,19 @@ The optional base and draft must identify the same app.
 
 The preview uses a separate loopback server and only receives the chosen
 draft and optional base. It never opens a production storage directory.
-Each workflow starts with a synthetic request. You can also enter new sample
-records, choose actions, and watch supported local timers and receipts run
-in memory. Stop and restart the preview to reset it. Nothing is published.
+For workflows without an explicit fixture collection, preview tries to
+submit a synthetic request using the same built-in submission handler as
+the app form. Required text gets a fictional value (or the first valid
+choice), numbers use 1, and required references need a fixture record.
+The draft's rules determine whether the request is accepted and which state
+it enters. See **Sample rows not added** in the preview when the generated
+values were rejected or the workflow needs an authorized requester.
+Curated starter collections remain explicitly seeded snapshots, not inferred
+submissions.
+
+You can enter your own fictional records, choose actions, and watch supported
+local timers and receipts run in memory. Stop and restart the preview to
+reset it. Nothing is published.
 
 Only built-in capabilities run here. Optional packs, custom capabilities
 and renderers, connector calls, and external or filesystem effects are not

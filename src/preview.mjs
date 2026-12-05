@@ -1,11 +1,9 @@
 import { canReadApp } from './access.mjs';
-import { randomUUID } from 'node:crypto';
 import { appPages, pagePath, previewPath, studioAppPrefix, studioPath, studioPreviewPath, walkBlocks } from './application.mjs';
 import { createBuiltinRegistry } from './capabilities/builtins.mjs';
 import { validate } from './definition.mjs';
 import { esc } from './render.mjs';
 import { attachAppRuntime, createAppServer } from './server.mjs';
-import { enterDurableState } from './workflow-durable.mjs';
 import { lightPalette, sinthetoMark, uiFont } from './ui-design.mjs';
 import { tokenCss } from './theme.mjs';
 import { maxBlueprintBytes } from './validation.mjs';
@@ -65,18 +63,37 @@ export function createMemoryStorage() {
   };
 }
 
-function seedSampleRecords(app, registry, storage) {
+function seedSampleRecords(app, registry, storage, fixtures) {
+  const supplied = new Set(fixtures.filter(fixture => fixture.scope === 'workflow').map(fixture => fixture.collection));
+  const outcomes = [];
   for (const page of appPages(app)) {
-    for (const { block } of walkBlocks(page.blocks, registry)) {
-      if (block.type !== 'workflow' || block.access || block.referenceFields?.some(field => field.required)) continue;
-      const sample = { id: randomUUID(), text: 'Sample request (preview only)', state: block.initial };
-      const values = Object.fromEntries((block.numberFields ?? [])
-        .map(field => [field.id, field.min ?? Math.min(1, field.max ?? 1)]));
-      if (Object.keys(values).length) sample.values = values;
-      const { record } = enterDurableState(block, sample, undefined, Date.now());
-      if (record) storage.save('workflow', app.id, block.id, [record]);
+    for (const { block, capability } of walkBlocks(page.blocks, registry)) {
+      if (block.type !== 'workflow' || supplied.has(block.id)) continue;
+      if (app.access || block.access) {
+        outcomes.push({ heading: block.heading, reason: 'No sample was added. This workflow needs an authorized requester.' });
+        continue;
+      }
+      const readEntity = entity => storage.read('entity', app.id, entity);
+      const data = new URLSearchParams({ text: 'Sample request (preview only)' });
+      for (const field of block.numberFields ?? []) data.set(field.id, '1');
+      for (const field of block.textFields ?? []) {
+        if (field.required) data.set(field.id, field.choices?.[0] ?? 'Fictional preview value');
+      }
+      for (const field of block.referenceFields ?? []) {
+        const first = field.required && readEntity(field.target)[0];
+        if (first) data.set(field.id, first.id);
+      }
+      // Use the same built-in submission as a real form, with only disposable storage.
+      const result = capability.action(block, { segments: [], data, readEntity,
+        readRecords: () => storage.read('workflow', app.id, block.id),
+        saveRecords: rows => storage.save('workflow', app.id, block.id, rows)
+      });
+      if (result?.status) {
+        outcomes.push({ heading: block.heading, reason: result.message });
+      }
     }
   }
+  return outcomes;
 }
 
 const css = `
@@ -106,12 +123,16 @@ summary{font-weight:690;cursor:pointer}.diff{padding:0;list-style:none}
 .values{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.75rem}
 .values pre{margin:.25rem 0;padding:.6rem;border-radius:.4rem;background:var(--sin-canvas);white-space:pre-wrap;overflow-wrap:anywhere}
 `;
-function review(app, diff, mode, studio, appPrefix) {
+function review(app, diff, mode, studio, appPrefix, skippedSamples) {
   const phone = mode === 'phone';
   const link = (value, title, current) =>
     '<a href="?device=' + value + '"' + (current ? ' aria-current="true"' : '') + '>' + title + '</a>';
   const beforeAfter = (title, value) => '<div><strong>' + title + '</strong><pre>' +
     (value === null ? '(not present)' : esc(value)) + '</pre></div>';
+  const sampleNotes = skippedSamples.length ? '<details><summary>Sample rows not added (' + skippedSamples.length + ')</summary>' +
+    '<p>The draft is still available. Enter suitable fictional data using the app form.</p><ul>' +
+    skippedSamples.slice(0, 25).map(({ heading, reason }) => '<li><strong>' + esc(heading) + '</strong>: ' + esc(reason) + '</li>').join('') +
+    '</ul>' + (skippedSamples.length > 25 ? '<p>Showing the first 25 workflows.</p>' : '') + '</details>' : '';
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<title>Draft review | ' + esc(app.title) + '</title><style>' + css + '</style></head><body>' +
     '<header class="review-bar"><div><span class="review-brand">' + sinthetoMark + 'Draft preview</span>' +
@@ -119,7 +140,7 @@ function review(app, diff, mode, studio, appPrefix) {
     '<div class="review-heading"><div><h1>' + esc(app.title) + '</h1><p>Try the app with sample data. Changes are discarded when the preview server stops.</p></div>' +
     '<nav aria-label="Preview width">' + link('desktop', 'Desktop', !phone) + link('phone', 'Phone', phone) + '</nav></div>' +
     '<div class="preview-stage"><iframe class="' + (phone ? 'phone' : 'desktop') + '" title="' + (phone ? 'Phone' : 'Desktop') +
-    ' app preview" sandbox="allow-forms allow-same-origin" src="' + esc(pagePath(app.id, 'home', undefined, appPrefix)) + '"></iframe></div>' +
+    ' app preview" sandbox="allow-forms allow-same-origin" src="' + esc(pagePath(app.id, 'home', undefined, appPrefix)) + '"></iframe></div>' + sampleNotes +
     (studio ? '<details>' : '<details open>') + '<summary>Blueprint changes</summary>' +
     (diff.entries.length ? '<ul class="diff">' + diff.entries.map(change =>
       '<li><strong>' + esc(change.kind) + ': ' + esc(change.path) + '</strong><div class="values">' +
@@ -135,6 +156,7 @@ export function createPreviewWorkspace() {
   let definitions = { apps: new Map(), errors: [] };
   let current;
   let diff;
+  let skippedSamples = [];
   return {
     registry,
     replace(draft, base, fixtures = []) {
@@ -143,8 +165,8 @@ export function createPreviewWorkspace() {
       if (before && before.id !== app.id) throw new Error('Compare drafts with the same app ID.');
       const comparison = compareBlueprints(before ?? {}, app);
       storage.reset();
-      seedSampleRecords(app, registry, storage);
       for (const fixture of fixtures) storage.save(fixture.scope, app.id, fixture.collection, fixture.rows);
+      skippedSamples = seedSampleRecords(app, registry, storage, fixtures);
       current = app;
       diff = comparison;
       definitions = { apps: new Map([[app.id, app]]), errors: [] };
@@ -157,7 +179,7 @@ export function createPreviewWorkspace() {
         registry, storage, getDefinitions: () => definitions, studioRoutes, authenticate, appPrefix,
         reviewPath: server ? studioPreviewPath : previewPath,
         previewReview: (mode, actor) => current && canReadApp(current, actor) ?
-          review(current, diff, mode, Boolean(studioRoutes), appPrefix) : null
+          review(current, diff, mode, Boolean(studioRoutes), appPrefix, skippedSamples) : null
       };
       return server ? attachAppRuntime(server, options) : createAppServer(options);
     }

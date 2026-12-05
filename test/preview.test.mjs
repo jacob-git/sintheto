@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import test from 'node:test';
 import { createAppServer } from '../src/server.mjs';
-import { compareBlueprints, createDraftPreviewServer } from '../src/preview.mjs';
+import { compareBlueprints, createDraftPreviewServer, createPreviewWorkspace } from '../src/preview.mjs';
 
 async function listen(server) {
   const ready = once(server, 'listening');
@@ -123,4 +123,58 @@ test('draft preview rejects live storage flags and capabilities outside its buil
   assert.throws(() => createDraftPreviewServer({ draft: outside }), /unsupported block type/);
   const diff = compareBlueprints({ added: 'old', removed: true }, { added: 'new', other: [1] });
   assert.deepEqual(diff.entries.map(change => change.kind), ['Changed', 'Removed', 'Added']);
+});
+
+test('generated preview requests use the runtime submission rules and explain rejected samples', async t => {
+  const draft = JSON.parse(await readFile('apps/northline.json', 'utf8'));
+  const rejected = structuredClone(draft.pages.find(page => page.id === 'requests').blocks.find(block => block.type === 'workflow'));
+  rejected.id = 'larger';
+  rejected.heading = 'Large requests only';
+  delete rejected.intakePage; delete rejected.detailPage;
+  rejected.events.created.unshift({
+    type: 'require', when: { op: 'gte', field: 'amount', value: 5000 },
+    message: 'Use a larger <example> amount.'
+  });
+  draft.pages.push({ id: 'larger-queue', title: 'Large queue', blocks: [rejected] });
+  const server = createDraftPreviewServer({ draft });
+  const origin = await listen(server);
+  t.after(() => stop(server));
+
+  const get = async route => (await fetch(origin + route)).text();
+  const queue = await get('/northline/requests');
+  assert.match(queue, /Sample request \(preview only\)<\/a><\/strong><span class="record-state">Standard review/);
+  assert.doesNotMatch(queue, /New request<\/span>/);
+  const register = await get('/northline/register');
+  const sample = register.match(/href="(\/northline\/purchase\/[a-f0-9-]+)">Sample request/)[1];
+  assert.match(await get(sample), /Decision history[\s\S]*Submitted[\s\S]*Standard review/);
+  assert.doesNotMatch(await get('/northline/larger-queue'), /Sample request \(preview only\)/);
+  assert.match(await get('/__sintheto/preview'), /Sample rows not added \(1\)[\s\S]*Use a larger &lt;example&gt; amount/);
+  const result = await post(origin, '/northline/larger', { text: 'Manual sample', team: 'Facilities', supplier: 'Example', amount: '5000' });
+  assert.equal(result.status, 303);
+  assert.match(await get('/northline/larger-queue'), /Manual sample<\/strong><span class="record-state">Escalated review/);
+});
+
+test('preview samples require a valid related record and preserve explicit fixture collections', async t => {
+  const draft = JSON.parse(await readFile('apps/hospital-facilities.json', 'utf8'));
+  const workspace = createPreviewWorkspace();
+  workspace.replace(draft);
+  const server = workspace.runtime();
+  const origin = await listen(server);
+  t.after(() => stop(server));
+  const get = async route => (await fetch(origin + route)).text();
+  const queue = '/hospital-facilities/queue';
+  assert.doesNotMatch(await get(queue), /Sample request \(preview only\)/);
+  assert.match(await get('/__sintheto/preview'), /Sample rows not added \(1\)[\s\S]*Equipment is required/);
+
+  const fixtures = [{ scope: 'entity', collection: 'equipment',
+    rows: [{ id: 'fixture-chair', values: { name: 'Fictional chair', tag: 'QA-23', unit: 'West', location: 'Store' } }] }];
+  workspace.replace(draft, undefined, fixtures);
+  assert.match(await get(queue), /Sample request \(preview only\)<\/strong><span class="record-state">Reported/);
+  const board = await get('/hospital-facilities/equipment');
+  assert.match(board, /QA-23[\s\S]*On hold/);
+  assert.doesNotMatch(await get('/__sintheto/preview'), /Sample rows not added/);
+
+  workspace.replace(draft, undefined, [...fixtures, { scope: 'workflow', collection: 'repairs', rows: [] }]);
+  assert.doesNotMatch(await get(queue), /Sample request \(preview only\)/);
+  assert.match(await get('/hospital-facilities/equipment'), /QA-23[\s\S]*Available/);
 });
