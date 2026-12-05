@@ -116,3 +116,9 @@ registered capabilities without changing the app JSON or workflow. See [themes](
 Use `node src/cli.mjs catalog` to export the runtime's supported blocks,
 examples, and JSON Schema for humans and AI. Add the same pack flags used by
 `serve` and `validate`. See [the installed catalog](docs/catalog.md).
+
+### Draft an app from intent
+
+Try `node src/cli.mjs draft 'Create an approval tracker called "Equipment Requests"'`
+to get a JSON blueprint without generating app code. For the offline supported
+phrases and the optional external AI handoff, see [authoring](docs/authoring.md).

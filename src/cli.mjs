@@ -4,6 +4,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { backupStorage, migrateStorage, restoreStorage } from './storage-snapshot.mjs';
 import { createAppServer } from './server.mjs';
+import { acceptAuthoringResponse, authorBlueprint, createAuthoringRequest } from './authoring.mjs';
 import { exportCatalog } from './catalog.mjs';
 import { loadApps } from './definition.mjs';
 import { createBuiltinRegistry } from './capabilities/builtins.mjs';
@@ -12,14 +13,17 @@ import { registerPallattuDeck } from './capabilities/pallattu-deck.mjs';
 import { registerPallattuChart } from './capabilities/pallattu-chart.mjs';
 import { registerPallattuTable } from './capabilities/pallattu-table.mjs';
 
-const usage = 'Usage: sintheto serve [apps-directory] [--port 3000] [--data-dir ./.sintheto] [--theme midnight | --theme-file theme.json]\n       sintheto validate [apps-directory]\n       sintheto catalog [pack flags]\n       Add --pallattu-table to enable the optional Pallattu table pack.\n       Add --mock-catalog to enable the local mock connector.\n       Add --pallattu-charts to enable the optional chart pack.\n       Add --pallattu-deck to enable the optional view-only dashboard pack.\n       sintheto backup <snapshot.json> [--data-dir ./.sintheto]\n       sintheto restore <snapshot.json> --data-dir <new-directory>\n       sintheto migrate <snapshot.json> --plan <plan.json> --output <new-snapshot.json>';
+const usage = 'Usage: sintheto serve [apps-directory] [--port 3000] [--data-dir ./.sintheto] [--theme midnight | --theme-file theme.json]\n       sintheto validate [apps-directory]\n       sintheto catalog [pack flags]\n       sintheto draft <goal> [--base existing.json]\n       sintheto author-request <goal> [--base existing.json]\n       sintheto author-apply <response.json> [--base existing.json]\n       Add --pallattu-table to enable the optional Pallattu table pack.\n       Add --mock-catalog to enable the local mock connector.\n       Add --pallattu-charts to enable the optional chart pack.\n       Add --pallattu-deck to enable the optional view-only dashboard pack.\n       sintheto backup <snapshot.json> [--data-dir ./.sintheto]\n       sintheto restore <snapshot.json> --data-dir <new-directory>\n       sintheto migrate <snapshot.json> --plan <plan.json> --output <new-snapshot.json>';
 async function run() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { theme: { type: 'string' }, 'theme-file': { type: 'string' }, plan: { type: 'string' }, output: { type: 'string' }, port: { type: 'string' }, 'data-dir': { type: 'string' }, help: { type: 'boolean', short: 'h' }, 'pallattu-table': { type: 'boolean' }, 'pallattu-charts': { type: 'boolean' }, 'pallattu-deck': { type: 'boolean' }, 'mock-catalog': { type: 'boolean' } }
+    options: { base: { type: 'string' }, theme: { type: 'string' }, 'theme-file': { type: 'string' }, plan: { type: 'string' }, output: { type: 'string' }, port: { type: 'string' }, 'data-dir': { type: 'string' }, help: { type: 'boolean', short: 'h' }, 'pallattu-table': { type: 'boolean' }, 'pallattu-charts': { type: 'boolean' }, 'pallattu-deck': { type: 'boolean' }, 'mock-catalog': { type: 'boolean' } }
   });
   if (values.help) { console.log(usage); return; }
   const [command, input] = positionals;
+  const authoring = ['draft', 'author-request', 'author-apply'].includes(command);
+  if ((!authoring && values.base !== undefined) ||
+    (authoring && (!input || values.port !== undefined || values['data-dir'] !== undefined))) throw new Error(usage);
   const [preset, themeFile] = [values.theme, values['theme-file']];
   if ((preset !== undefined || themeFile !== undefined) &&
     (command !== 'serve' || (preset !== undefined && themeFile !== undefined))) throw new Error(usage);
@@ -39,10 +43,10 @@ async function run() {
     console.log((command === 'backup' ? 'Backed up ' : 'Restored ') + count + ' storage file(s).');
     return;
   }
-  if (!['serve', 'validate', 'catalog'].includes(command) || positionals.length > 2 || values.plan || values.output) throw new Error(usage);
+  if ((!authoring && !['serve', 'validate', 'catalog'].includes(command)) || positionals.length > 2 || values.plan || values.output) throw new Error(usage);
   const directory = resolve(input ?? './apps');
   if (command === 'catalog' && (input !== undefined || values.port !== undefined || values['data-dir'] !== undefined)) throw new Error(usage);
-  if (command !== 'catalog' && !(await stat(directory).catch(() => null))?.isDirectory()) throw new Error('Apps directory not found: ' + directory);
+  if (!authoring && command !== 'catalog' && !(await stat(directory).catch(() => null))?.isDirectory()) throw new Error('Apps directory not found: ' + directory);
   const registry = createBuiltinRegistry();
   if (values['mock-catalog']) registry.installPack(mockCatalogPack, ['fixtures:read']);
   const assets = new Map([
@@ -50,6 +54,24 @@ async function run() {
     ...(values['pallattu-charts'] ? registerPallattuChart(registry) : []),
     ...(values['pallattu-deck'] ? registerPallattuDeck(registry) : [])
   ]);
+  if (authoring) {
+    const readAuthorFile = async file => {
+      const path = resolve(file);
+      const info = await stat(path);
+      if (!info.isFile() || info.size > 132 * 1024) throw new Error('Authoring input must be a JSON file no larger than 132 KiB.');
+      return readFile(path, 'utf8');
+    };
+    const existing = values.base === undefined ? undefined : JSON.parse(await readAuthorFile(values.base));
+    if (command === 'author-request') {
+      console.log(JSON.stringify(createAuthoringRequest({ goal: input, existing, registry }), null, 2));
+      return;
+    }
+    const result = command === 'draft' ? await authorBlueprint({ goal: input, existing, registry })
+      : acceptAuthoringResponse({ response: await readAuthorFile(input), existing, registry });
+    if (result.kind === 'unsupported') { console.error('Unsupported: ' + result.reason); process.exitCode = 2; return; }
+    console.log(JSON.stringify(result.definition, null, 2));
+    return;
+  }
   if (command === 'catalog') { console.log(JSON.stringify(exportCatalog(registry), null, 2)); return; }
   if (command === 'validate') {
     if (values.port !== undefined || values['data-dir'] !== undefined) throw new Error(usage);
