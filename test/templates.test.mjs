@@ -31,7 +31,7 @@ test('Studio starter apps are selectable, interactive, editable, and export only
   }
   assert.equal((await use('../apps/website.json', 0)).status, 422);
   assert.equal((await use('purchase-approvals', 0)).status, 303);
-  assert.match(await get('/northline'), /Approved spend<\/dt><dd>\$3,615\.00/);
+  assert.match(await get('/northline'), /Approved spend<\/dt><dd>\$17,005\.00/);
   assert.equal((await use('service-desk', 0)).status, 409);
   assert.equal((await use('service-desk', 1)).status, 303);
   assert.match(await get('/service-desk'), /New requests<\/dt><dd>1/);

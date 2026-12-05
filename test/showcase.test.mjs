@@ -7,16 +7,14 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 const cliPath = new URL('../src/cli.mjs', import.meta.url).pathname;
-test('one showcase serves the Northline and Facilities flagship workflows with independent fixtures', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'sintheto-showcase-'));
+async function startShowcase(t, root) {
   const child = spawn(process.execPath, [cliPath, 'showcase', '--port', '0'], { cwd: root, stdio: ['ignore', 'pipe', 'inherit'] });
-  t.after(async () => {
+  const close = async () => {
     if (child.exitCode === null && child.signalCode === null) {
       const done = once(child, 'exit'); child.kill(); await done;
     }
-    try { assert.deepEqual(await readdir(root), []); }
-    finally { await rm(root, { recursive: true, force: true }); }
-  });
+  };
+  t.after(close);
   const origin = await new Promise((resolve, reject) => {
     let output = '';
     const timeout = setTimeout(() => reject(new Error('Showcase did not start')), 5000);
@@ -27,6 +25,16 @@ test('one showcase serves the Northline and Facilities flagship workflows with i
     });
     child.once('error', error => { clearTimeout(timeout); reject(error); });
     child.once('exit', code => { clearTimeout(timeout); reject(new Error('Showcase exited: ' + code)); });
+  });
+  return { origin, close };
+}
+
+test('one showcase serves the Northline and Facilities flagship workflows with independent fixtures', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'sintheto-showcase-'));
+  const { origin, close } = await startShowcase(t, root);
+  t.after(async () => {
+    try { assert.deepEqual(await readdir(root), []); }
+    finally { await rm(root, { recursive: true, force: true }); }
   });
   const get = async route => {
     const response = await fetch(origin + route);
@@ -70,13 +78,16 @@ test('one showcase serves the Northline and Facilities flagship workflows with i
   assert.equal((await fetch(origin + blueprintPath + '/download', { method: 'POST' })).status, 404);
   const overview = await get('/northline');
   assert.match(overview, /class="app-body workspace-app"/);
-  assert.match(overview, /Requests in register<\/dt><dd>6<\/dd>/);
-  assert.match(overview, /Awaiting a decision<\/dt><dd>3<\/dd>/);
-  assert.match(overview, /Approved spend<\/dt><dd>\$3,615\.00<\/dd>/);
+  assert.match(overview, /Requests in register<\/dt><dd>24<\/dd>/);
+  assert.match(overview, /Awaiting a decision<\/dt><dd>14<\/dd>/);
+  assert.match(overview, /Escalated review<\/dt><dd>4<\/dd>/);
+  assert.match(overview, /Approved spend<\/dt><dd>\$17,005\.00<\/dd>/);
   const register = await get('/northline/register');
   assert.match(register, /workflow-register-table/);
   assert.match(register, /workflow-register-cards/);
   assert.match(register, /Vehicle safety inspection kits/);
+  const historical = await get('/northline/purchase/10000000-0000-4000-8000-000000000005');
+  assert.match(historical, /Status: Declined[\s\S]*Decline purchase[\s\S]*datetime="2026-12-01T19:12:00.000Z"[\s\S]*same visit is already covered/);
   const intake = await get('/northline/intake');
   assert.match(intake, /New purchase request[\s\S]*Submit and view request/);
   assert.doesNotMatch(intake, /class="workflow-rows"/);
@@ -99,7 +110,16 @@ test('one showcase serves the Northline and Facilities flagship workflows with i
   assert.doesNotMatch(queue, /name="text"|Vehicle safety inspection kits/);
   assert.match(queue, /href="#workflow-spend\.[0-9a-f-]{36}">Jump to first result/);
   assert.match(queue, /Inventory scanners<\/a><\/strong><span class="record-state">Escalated review[\s\S]*Storage crates<\/a><\/strong><span class="record-state">Standard review/);
-  assert.match(await get('/northline/requests?spend.state=*'), /Vehicle safety inspection kits/);
+  assert.match(queue, /Page 1 of 2/);
+  const secondPage = await get('/northline/requests?spend.page=2');
+  assert.match(secondPage, /Page 2 of 2/);
+  assert.match(secondPage, /Spare barcode scanners for inbound/);
+  assert.doesNotMatch(secondPage, /Inventory scanners/);
+  const allStatuses = await get('/northline/requests?spend.state=*&spend.q=vehicle+safety');
+  assert.match(allStatuses, /Vehicle safety inspection kits/);
+  const empty = await get('/northline/requests?spend.q=no-such-purchase');
+  assert.match(empty, /No requests match these filters/);
+  assert.doesNotMatch(empty, /Jump to first result/);
   const narrowed = await get('/northline/requests?spend.q=scanners');
   assert.match(narrowed, /Inventory scanners/);
   assert.doesNotMatch(narrowed, /Storage crates/);
@@ -119,7 +139,7 @@ test('one showcase serves the Northline and Facilities flagship workflows with i
     current: 'standard-review', decision: 'decline-standard', approved: 'yes', decisionReason: 'Existing stock is sufficient'
   }), 303);
   assert.match(await get(crateLink), /Status: Declined[\s\S]*Decision history[\s\S]*Decline purchase[\s\S]*Existing stock is sufficient/);
-  assert.match(await get('/northline'), /Approved spend<\/dt><dd>\$8,615\.00<\/dd>/);
+  assert.match(await get('/northline'), /Approved spend<\/dt><dd>\$22,005\.00<\/dd>/);
 
   const hospital = '/hospital-facilities';
   const board = hospital + '/equipment?availability-board.search=LC-042';
@@ -134,5 +154,46 @@ test('one showcase serves the Northline and Facilities flagship workflows with i
   assert.match(await get(board), /<td>Available<\/td>/);
   assert.match(await get(hospital), /Awaiting release review<\/dt><dd>0<\/dd>/);
   assert.match(await get(hospital + '/history'), /LC-042: Worn caster/);
-  assert.match(await get('/northline'), /Approved spend<\/dt><dd>\$8,615\.00<\/dd>/);
+  assert.match(await get('/northline'), /Approved spend<\/dt><dd>\$22,005\.00<\/dd>/);
+  await close();
+  const fresh = await startShowcase(t, root);
+  const resetOverview = await (await fetch(fresh.origin + '/northline')).text();
+  assert.match(resetOverview, /Requests in register<\/dt><dd>24<\/dd>/);
+  assert.match(resetOverview, /Awaiting a decision<\/dt><dd>14<\/dd>/);
+  assert.match(resetOverview, /Approved spend<\/dt><dd>\$17,005\.00<\/dd>/);
+  const resetRegister = await (await fetch(fresh.origin + '/northline/register')).text();
+  assert.doesNotMatch(resetRegister, /Inventory scanners|Storage crates/);
+  await fresh.close();
+
+});
+
+test('Northline fixtures reconcile work states and action timelines with the JSON definition', async () => {
+  const load = async path => JSON.parse(await readFile(new URL(path, import.meta.url)));
+  const [app, fixtures] = await Promise.all([load('../apps/northline.json'), load('../examples/northline-fixtures.json')]);
+  const workflow = app.pages.flatMap(page => page.blocks).find(block => block.type === 'workflow');
+  const knownTeams = workflow.textFields.find(field => field.id === 'team').choices;
+  assert.deepEqual(new Set(fixtures.map(row => row.values.team)), new Set(knownTeams));
+  assert.equal(new Set(fixtures.map(row => row.id)).size, 24);
+  let lastDate = -Infinity;
+  for (const row of fixtures) {
+    const [submitted, decision] = row.history;
+    assert.equal(submitted.kind, 'submitted');
+    assert.equal(submitted.to, row.values.amount >= 5000 ? 'escalated-review' : 'standard-review');
+    assert.ok(Date.parse(submitted.at) > lastDate);
+    lastDate = Date.parse(submitted.at);
+    assert.equal(row.history.at(-1).to, row.state);
+    if (decision) {
+      const action = workflow.decisionActions.find(item => item.id === decision.action);
+      assert.equal(decision.kind, 'decision');
+      assert.equal(submitted.to, decision.from);
+      assert.equal(action.from, decision.from);
+      assert.equal(action.to, decision.to);
+      assert.ok(decision.reason.trim());
+      assert.ok(Date.parse(decision.at) > Date.parse(submitted.at));
+    }
+  }
+  assert.equal(fixtures.filter(row => row.state.endsWith('-review')).length, 14);
+  assert.equal(fixtures.filter(row => row.state === 'escalated-review').length, 4);
+  assert.equal(fixtures.filter(row => row.state === 'declined').length, 3);
+  assert.equal(fixtures.filter(row => row.state === 'approved').reduce((sum, row) => sum + row.values.amount, 0), 17005);
 });

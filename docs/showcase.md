@@ -5,7 +5,7 @@ Run **`npm run showcase`** and open the printed local address. Choose
 [Hospital Facilities Desk](hospital-facilities.md). The app directory includes
 smaller examples for individual capabilities.
 
-Northline is a fictional procurement workspace with six sample purchases,
+Northline is a fictional procurement workspace with 24 fictional purchases,
 four live indicators, a request queue, a purchase register, and individual
 records. The sample data and all changes are in memory. Restart to reset.
 Open a purchase in the register to see the reason and timestamp. The demo records decisions; it has no authentication, does not send a
@@ -13,17 +13,29 @@ message, and cannot make a purchase.
 
 ## Walk through a meaningful task
 
-1. Start at **Spend overview**. Note the approved spend and escalated count.
+1. Start at **Spend overview**. It should show **24** purchases, **14**
+   awaiting a decision, **4** escalated, and **$17,005.00** approved.
 2. Open **Request a purchase**. Submit a synthetic purchase for $4,999 using
-   a valid department and fictional supplier. The record page opens in standard review.
+   a valid department and fictional supplier. Try a negative amount first:
+   the error should appear at the amount field without clearing the other
+   inputs. After correcting it, the record page opens in standard review.
 3. Submit another for $5,000. In **Review queue**, it appears above standard
    requests. Search by title or jump to the first result. Enter a decision
    reason, confirm the decision, and approve it; it leaves the default queue.
 4. Open **Purchase register** and select that row. Verify the status, supplier,
    department, amount, and recorded decision. The overview's approved total
-   should increase by $5,000.
+   should increase to **$22,005.00**. Decline the $4,999 request with a
+   reason; the final overview should show **26** purchases, **14** pending
+   and **4** escalated.
 5. At a phone width the shared workspace rail becomes top navigation and the
    purchase register switches from a table to record cards.
+
+Before submitting anything, the review queue should show two pages. Search
+for a title that does not exist to check the empty results state. To see a
+seeded decision with a timestamp and reason, open **Duplicate dock
+maintenance visit** in the register. Restart the showcase to restore the
+starting counts and remove any purchases you submitted. This walkthrough
+does not simulate deadlines: escalation here is based on cost, not age.
 
 The app is described by [one JSON blueprint](../apps/northline.json). It uses
 a shared workspace shell, overview metrics, typed workflow fields, validation
