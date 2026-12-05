@@ -1,0 +1,81 @@
+# Sintheto product backlog
+
+**The blueprint is the app.** Describe an app, run the definition as-is, and reuse the same runtime across apps. Humans and AI author the definition; neither needs to generate a codebase for each app.
+
+## How to work through this file
+
+- Start with the first unchecked item in **Next**, unless it is blocked. Move on when its acceptance check passes. Use the stable IDs in commits and discussions.
+- Update the checkbox and the **Current focus** line in the same change that completes the item. Keep wishlist items unchecked until verified. Split a task here if it gets too large.
+- Work on `main` unless the owner asks for a branch. Follow [AGENTS.md](AGENTS.md), especially approval before any third-party runtime dependency. Run `npm test` for runtime changes.
+- **Current focus: SIN-101, extract the capability registry.** Then do SIN-102 and SIN-103 before starting AI authoring.
+
+## Product guardrails
+
+- **Zero application code per app.** An app is a versioned definition and its assets, not a generated React project, new deployable service, or required Git repo.
+- **Start with JSON.** Node parses it natively. Keep the app model independent of syntax. A friendlier language can be considered later, but it should map to the same model.
+- **Compose capabilities rather than accumulating templates.** Platform code is written once for a new reusable capability. Do not hide per-app JavaScript or arbitrary scripts inside JSON.
+- **One runtime, many apps.** Install or host the engine once. New apps using existing capabilities should not need a rebuild or runtime deployment.
+- **AI is optional at runtime.** The engine runs approved definitions deterministically. AI may propose definitions, not grant permissions or invent executable capabilities.
+- **Start narrow, scale by composition.** Support richer workflows as the catalog grows. “Any kind of app” is a direction, not a promise that every domain fits today.
+
+## Done: local proof of concept
+
+- [x] **SIN-001 Repository and working rules.** Private GitHub repository, `main` as the working branch, and an explicit dependency policy in `AGENTS.md`.
+- [x] **SIN-002 One CLI, multiple apps.** One loopback server reads an apps directory and serves a content website and an equipment request tracker.
+- [x] **SIN-003 Real workflow and saved records.** Submit, approve, or decline requests. The server rejects disallowed transitions, and records survive restart.
+- [x] **SIN-004 Live app discovery and validation.** Adding a third definition works without restarting. Invalid definitions are skipped without taking down valid apps.
+- [x] **SIN-005 JSON and zero third-party runtime dependencies.** Both samples use JSON, parsed by Node, and the dependency tree is empty. End-to-end CLI tests cover the baseline.
+
+## Next: make composition real
+
+- [ ] **SIN-101 Extract a capability registry.** Register the current `text` and `workflow` blocks outside the core routing and loading logic. Each capability owns its configuration validation and rendering; only capabilities with actions expose a server handler. **Done when:** both current apps and tests still work, and adding a test capability requires registration but no edits to the loader, router, or dispatch loop.
+- [ ] **SIN-102 Publish the version 1 definition contract.** Document IDs, blocks, configuration, action bindings, and error behavior; provide a machine-readable schema or catalog without introducing a runtime dependency. **Done when:** an author can see accepted fields and extension points, and tests distinguish invalid JSON, unknown capabilities, invalid transition targets, and duplicate IDs.
+- [ ] **SIN-103 Ship a third, meaningfully different demo.** Add a volunteer signup or review queue that combines existing content and workflow capabilities with its own states and labels. **Done when:** the sample is only JSON, runs next to the other two without restarting, and stores its records separately.
+- [ ] **SIN-104 Add routes and reusable layout composition.** Add navigable pages and reusable stacks, regions, and sections, without requiring custom HTML per app. **Done when:** a two-page app with a list and detail route runs from a definition.
+- [ ] **SIN-105 Package the local CLI.** Verify the package contents and commands for a clean install, run, and config validation. **Done when:** the packed CLI can serve the sample directory outside this repository. Publishing is a later decision.
+
+## Grow the app model: data, state, and actions
+
+- [ ] **SIN-201 Typed entities and relationships.** Define fields, defaults, validation, and simple references between records. **Done when:** an equipment request can reference an item in a catalog without application code.
+- [ ] **SIN-202 Reusable data operations.** Add validated create, read, update, list, and lookup actions; support filtering, sorting, search, and pagination through controlled inputs. **Done when:** a directory with many entries is searchable, filterable, and paginated from JSON.
+- [ ] **SIN-203 Data bindings and shared page state.** Define typed bindings and a shared selected-record ID without direct module-to-module imports. **Done when:** a grid and an independently registered detail view stay synchronized.
+- [ ] **SIN-204 Richer workflow primitives.** Add reusable conditions, validation, scoped event triggers, and bounded sequences of named actions. **Done when:** a request above a threshold follows a different path without a custom script.
+- [ ] **SIN-205 Durable workflow execution.** Add human approval steps, timers, retries, idempotency for side effects, and visible run state. **Done when:** an in-flight approval or delay survives restart and a retry does not send a duplicate notification.
+- [ ] **SIN-206 Connectors and capability packs.** Register versioned packs with typed inputs and outputs, declared permissions, and clear failure behavior. Start with one approved example integration or a mock. **Done when:** two apps reuse one installed capability pack without a core edit or app-specific code.
+- [ ] **SIN-207 Storage providers and migrations.** Define the boundary between app logic and storage. Evaluate a production-capable store only when needed. **Done when:** backups and restore are tested and a definition upgrade can preserve records and in-flight workflows.
+
+## Adaptive UI and design systems
+
+- [ ] **SIN-301 Reusable semantic patterns.** Add browse/detail, content, and form patterns above the basic blocks. **Done when:** two apps reuse one pattern without repeating layout instructions.
+- [ ] **SIN-302 Desktop and mobile web from the same definition.** Use available width to select a desktop table and side pane or a phone card list and full-screen detail. **Done when:** filters, record IDs, and action inputs behave consistently in both views.
+- [ ] **SIN-303 Bring your own design system.** Map registered components to an organization's styles or components and support design tokens. **Done when:** two distinct themes reuse the same app definition and behavior.
+- [ ] **SIN-304 Accessibility and internationalization.** Support keyboard use, focus, labels, contrast, locale-aware formats, and translatable text. **Done when:** the sample flows are usable with a keyboard and one sample supports a second locale without duplicating its workflow.
+- [ ] **SIN-305 Role- or preference-aware presentation.** Let the same definition choose appropriate views without treating hidden UI as security. **Done when:** two roles see different options and the backend independently enforces actual permissions.
+- [ ] **SIN-306 Native rendering, only if justified.** Prove mobile Safari first. Evaluate a native renderer only when a workflow needs native capabilities that mobile web cannot supply. **Done when:** a native proof of concept shares the app definition and action contract with web.
+
+## AI authoring and Studio
+
+- [ ] **SIN-401 Export the installed catalog.** Expose capabilities, signatures, examples, and limits to authors and AI. **Done when:** a generated definition can be checked against the exact catalog installed on the target runtime.
+- [ ] **SIN-402 Generate and edit definitions from a prompt.** Accept a goal and return a validated JSON draft or a patch to an existing definition. Treat unsupported features as missing capabilities, not a reason to invent code. **Done when:** supported requests produce valid files without hand edits and unsupported requests produce a useful explanation.
+- [ ] **SIN-403 Safe preview and review.** Provide sample data, a readable diff, and desktop/mobile preview before publishing. Approved actions with side effects stay disabled or simulated in preview by default. **Done when:** a user can compare drafts and click through a workflow without touching real data.
+- [ ] **SIN-404 Browser-based Studio.** Make authoring and preview available without a terminal or repo; support export/import for portability. **Done when:** a user can create, edit, preview, and export a definition without seeing JSON unless they choose to.
+- [ ] **SIN-405 Benchmark the one- to two-minute goal.** Time a fresh prompt to a runnable preview after the platform is configured; record follow-up turns, manual edits, and unsupported requests. **Done when:** representative workflows reach preview in under two minutes without app-specific source code. Production approval time is separate.
+
+## Self-hosting, safety, and release
+
+- [ ] **SIN-501 Versioned draft, publish, and rollback.** Separate automatically refreshed local previews from published versions. Pin definition and capability versions. **Done when:** an operator can publish an exact version, restore the previous one, and preserve existing records.
+- [ ] **SIN-502 Identity and server-side authorization.** Add authenticated actors and app, record, and action permissions. **Done when:** a submitter cannot approve via the UI or a direct request and a reviewer can.
+- [ ] **SIN-503 App and tenant isolation.** Scope data, credentials, execution, and cached definitions by tenant and app. Add quotas and execution limits. **Done when:** isolation tests pass and one tenant's defining or running an app does not expose another tenant's data.
+- [ ] **SIN-504 Audit and optional release summary.** Record who changed definitions, approved publishes, and ran actions. Show what a release can read or do and what checks passed. **Done when:** a maintainer can trace an action and a deployment to their exact definition. Reuse existing verification tools before considering a separate release checker.
+- [ ] **SIN-505 Operational scale.** Cache validated definitions with safe invalidation, measure load and response time as app and record counts rise, and add diagnostics for validation and workflow failures. **Done when:** a documented benchmark shows where the single-process design stops meeting agreed targets.
+- [ ] **SIN-506 Self-hosted and embedded distribution.** Document one install hosting many apps; evaluate an SDK for embedding the runtime in an existing product. **Done when:** a new team can serve more than one app from one deployment and embedding requires no repo per app.
+- [ ] **SIN-507 Open-source readiness.** Check name and npm scope availability, choose a license with the owner, add contributor and security guidance, and review history for private material. **Done when:** the owner explicitly approves a public release and any npm publication. Until then, keep the repo private.
+- [ ] **SIN-508 Hosted service, if justified.** Explore hosted Studio, app URLs, and managed hosting only after isolation and operations are proven and demand exists. **Done when:** a user can securely create and run an app without installing anything.
+
+## Parked ideas
+
+- [ ] **SIN-601 Friendlier authoring syntax.** If users want hand-authored text, consider a small `.sintheto` syntax or optional import/export tools that map to JSON. Do not build a YAML parser; do not require a syntax layer to run apps.
+- [ ] **SIN-602 Shareable workflow and capability packs.** Explore a registry of reusable patterns, example apps, and vetted extensions once the contracts are stable. Start with examples in the repo, not a marketplace.
+- [ ] **SIN-603 Richer application families.** Use scenarios such as public sites, directories, approval queues, and inventory or scheduling to find what the model lacks. Add reusable primitives based on real needs, not a catch-all imperative escape hatch.
+
+**Out of scope for the initial milestones:** generating an app's source tree, requiring a repo per app, deploying a service per app, recreating YAML, building a separate release-gate product, or claiming production readiness for the current local demo.
