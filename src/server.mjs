@@ -1,3 +1,4 @@
+import { canReadApp, canWriteApp, checkedActor, filterWorkflowRecords } from './access.mjs';
 import { createServer } from 'node:http';
 import { entityListReturnQuery } from './capabilities/entity-list.mjs';
 import { createBuiltinRegistry } from './capabilities/builtins.mjs';
@@ -37,7 +38,7 @@ async function form(req) {
   return new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
 }
 export function createAppServer({ directory, dataDirectory, registry = createBuiltinRegistry(), assets = new Map(), workflow = {}, theme, renderers, storage = createFileStorage(dataDirectory),
-  getDefinitions = () => loadApps(directory, registry), previewReview, studioRoutes }) {
+  getDefinitions = () => loadApps(directory, registry), previewReview, studioRoutes, authenticate }) {
   const activeTheme = createTheme(theme, registry);
   const presentation = createPresentation(renderers);
   const now = workflow.now ?? Date.now;
@@ -65,12 +66,13 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
         const type = url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript';
         return respond(res, 200, assets.get(url.pathname), { 'content-type': type + '; charset=utf-8' });
       }
+      const actor = authenticate ? checkedActor(await authenticate(req)) : null;
       if (studioRoutes && (url.pathname === '/__sintheto/studio' || url.pathname.startsWith('/__sintheto/studio/'))) {
         const result = await studioRoutes(req, url);
         return respond(res, result.status, result.body, result.headers);
       }
       if (req.method === 'GET' && previewReview && url.pathname === '/__sintheto/preview') {
-        const preview = previewReview(url.searchParams.get('device'));
+        const preview = previewReview(url.searchParams.get('device'), actor);
         if (!preview) return problem(res, 404, 'Create or import a draft first.');
         return respond(res, 200, preview, {
           'content-security-policy': headers['content-security-policy'] + "; frame-src 'self'"
@@ -81,17 +83,23 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
       }
       const segments = url.pathname.split('/').filter(Boolean);
       const definitions = await getDefinitions();
-      if (req.method === 'GET' && !segments.length) return respond(res, 200, index(definitions));
+      if (req.method === 'GET' && !segments.length) {
+        const visible = new Map([...definitions.apps].filter(([, app]) => canReadApp(app, actor)));
+        return respond(res, 200, index({ ...definitions, apps: visible }));
+      }
       const [appId, blockId, ...actionSegments] = segments;
       const app = definitions.apps.get(appId);
       if (!app) return problem(res, 404, 'App not found.');
+      if (app.access && !actor) return problem(res, 401, 'Sign in with an authorized account. In Studio, choose a simulated identity before opening this preview.');
+      if (!canReadApp(app, actor)) return problem(res, 403, 'This account cannot open the app.');
+      if (req.method === 'POST' && !canWriteApp(app, actor)) return problem(res, 403, 'This account cannot change the app.');
       const entities = entityCollection(app);
       const assertEntity = entityId => {
         if (!entities.has(entityId)) throw new Error('Unknown entity collection: ' + entityId);
       };
       const entityCache = new Map();
       const entityAccess = {
-        entities, preview: Boolean(previewReview),
+        entities, actor, preview: Boolean(previewReview),
         readEntity: entityId => {
           assertEntity(entityId);
           if (!entityCache.has(entityId)) entityCache.set(entityId, storage.read('entity', appId, entityId));
@@ -103,7 +111,15 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
         if (!page) return problem(res, 404, 'Page not found.');
         const locale = localize(app, req.headers['accept-language']);
         const languageHeaders = { ...appHeaders, 'content-language': locale.lang, vary: 'Accept-Language' };
-        const readRecords = collection => storage.read('workflow', appId, collection);
+        const workflowCache = new Map();
+        const readRecords = collection => {
+          if (!workflowCache.has(collection)) {
+            const block = appAction(app, registry, collection)?.block;
+            workflowCache.set(collection, filterWorkflowRecords(block?.type === 'workflow' ? block : undefined,
+              storage.read('workflow', appId, collection), actor));
+          }
+          return workflowCache.get(collection);
+        };
         const [recordId] = actionSegments;
         if (page.recordSource) {
           if (actionSegments.length !== 1) return problem(res, 404, 'Record not found.');

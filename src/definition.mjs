@@ -1,6 +1,7 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { validateAppAccess, validateAccessLinks } from './access.mjs';
 import { fail, id, list, shape, text } from './validation.mjs';
 
 import { validateTranslations } from './localization.mjs';
@@ -9,7 +10,7 @@ import { validateEntities } from './entities.mjs';
 import { appPages, walkBlocks } from './application.mjs';
 
 export function validate(app, registry) {
-  shape(app, ['version', 'id', 'title', 'blocks', 'pages', 'entities', 'translations', 'presentation'], 'app');
+  shape(app, ['version', 'id', 'title', 'blocks', 'pages', 'entities', 'translations', 'presentation', 'access'], 'app');
   if (Object.hasOwn(app, 'presentation') && !['workspace', 'editorial'].includes(app.presentation)) fail('app.presentation must be workspace or editorial');
   if (app.version !== 1) fail('version must be 1');
   id(app.id, 'app.id'); text(app.title, 'app.title');
@@ -17,6 +18,7 @@ export function validate(app, registry) {
   if (Object.hasOwn(app, 'blocks') === hasPages) fail('app must have either blocks or pages');
   if (hasPages) list(app.pages, 'app.pages');
   if (Object.hasOwn(app, 'translations')) validateTranslations(app.translations);
+  validateAppAccess(app);
   const entities = validateEntities(app);
   const actionIds = new Set();
   const workflows = new Map();
@@ -44,7 +46,11 @@ export function validate(app, registry) {
         if (actionIds.has(block.id)) fail(blockAt + ': duplicate action block id');
         actionIds.add(block.id);
       }
-      if (block.type === 'workflow') workflows.set(block.id, block);
+      if (block.type === 'workflow') {
+        if (app.access && !block.access) fail(blockAt + ': protected apps require an explicit workflow access policy');
+        validateAccessLinks(block, app, blockAt);
+        workflows.set(block.id, block);
+      }
       if (capability.validateLinks) links.push({ block, capability, page, selections, at: blockAt });
     }
   }

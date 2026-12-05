@@ -1,0 +1,7 @@
+[
+  { "scope": "workflow", "collection": "requests", "rows": [
+    { "id": "60000000-0000-4000-8000-000000000001", "text": "Read-only shipment dashboard access", "state": "submitted", "createdBy": "mia-requester", "values": { "category": "System access", "team": "Dispatch", "reason": "The morning lead needs to verify outbound exceptions." } },
+    { "id": "60000000-0000-4000-8000-000000000002", "text": "Reserve the training workspace", "state": "submitted", "createdBy": "taylor-dual-role", "values": { "category": "Workspace", "team": "Onboarding", "reason": "Reserve the space for the next orientation session." } },
+    { "id": "60000000-0000-4000-8000-000000000003", "text": "Configure the new support intake group", "state": "approved", "createdBy": "mia-requester", "values": { "category": "Operations support", "team": "Support", "reason": "Keep incoming requests out of the shared mailbox." }, "lastDecision": { "actorId": "devon-reviewer", "at": "2026-12-04T18:00:00.000Z", "from": "submitted", "to": "approved" } }
+  ] }
+]

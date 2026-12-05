@@ -1,3 +1,4 @@
+import { createDemoIdentity, demoActors } from './demo-identity.mjs';
 import { appPages } from './application.mjs';
 import { loadStarter, starterCards } from './starter-templates.mjs';
 import { authorBlueprint } from './authoring.mjs';
@@ -45,7 +46,7 @@ function editableBlocks(app) {
     workflow: pages.flatMap(page => page.blocks).find(block => block.type === 'workflow')
   };
 }
-function studioPage(draft, revision, error, goal = '') {
+function studioPage(draft, revision, error, goal = '', actor = null) {
   const version = '<input type="hidden" name="revision" value="' + revision + '">';
   const { content, workflow } = editableBlocks(draft);
   const editFields = (content ? '<label for="headline">Home headline</label><input id="headline" name="headline" required maxlength="200" value="' +
@@ -59,6 +60,14 @@ function studioPage(draft, revision, error, goal = '') {
     version + '<input type="hidden" name="template" value="' + card.id + '"><p class="eyebrow">' + esc(card.tag) +
     '</p><h3>' + esc(card.name) + '</h3><p>' + esc(card.detail) + '</p><button class="secondary" type="submit" aria-label="Use ' +
     esc(card.name) + ' template">Use template</button></form>').join('');
+  const roles = draft?.id === 'admin-operations' ? '<form method="post" action="' + route + '/actor">' + version +
+    '<label for="actor">Demo identity</label><select id="actor" name="actor" required><option value="">Choose a role to try</option>' +
+    demoActors.map(identity => '<option value="' + identity.id + '"' + (actor?.id === identity.id ? ' selected' : '') +
+      '>' + esc(identity.label) + '</option>').join('') + '</select>' +
+    '<p class="hint">These are fictional accounts for the local preview, not real sign-in credentials.</p>' +
+    '<button class="secondary" type="submit">Switch demo identity</button></form>' : '';
+  const canPreview = !draft?.access || (draft.id === 'admin-operations' && actor);
+  const openPreview = canPreview ? '<a class="button" href="/__sintheto/preview">Open preview</a>' : '';
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<title>Sintheto Studio</title><style>' + css + '</style></head><body><header class="bar"><div>' +
     '<span class="brand">Sintheto Studio</span><span class="mode">Local workspace</span></div></header><main>' +
@@ -79,8 +88,8 @@ function studioPage(draft, revision, error, goal = '') {
     '<button class="secondary" type="submit">Import draft</button></form></details></section>' +
     '<section class="card draft"><p class="eyebrow">Current draft</p>' +
     (draft ? '<h2>' + esc(draft.title) + '</h2><div class="actions">' +
-      '<a class="button" href="/__sintheto/preview">Open preview</a>' +
-      '<a class="button secondary" href="' + route + '/export">Export blueprint</a></div>' +
+      openPreview +
+      '<a class="button secondary" href="' + route + '/export">Export blueprint</a></div>' + roles +
       '<form method="post" action="' + route + '/edit">' + version + '<label for="title">App title</label>' +
       '<input id="title" name="title" required maxlength="200" value="' + esc(draft.title) + '">' +
       '<label for="design">App layout</label><select id="design" name="design">' + options + '</select>' +
@@ -141,10 +150,11 @@ function editDraft(draft, form) {
 
 export function createStudioServer() {
   const workspace = createPreviewWorkspace();
+  const demos = createDemoIdentity();
   let revision = 0;
   let starterFixtures = [];
   return workspace.runtime(async (req, url) => {
-    const screen = (status, error, goal) => ({ status, body: studioPage(workspace.current(), revision, error, goal) });
+    const screen = (status, error, goal) => ({ status, body: studioPage(workspace.current(), revision, error, goal, demos.actor(req)) });
     const action = url.pathname.slice(route.length);
     if (req.method === 'GET') {
       if (action === '') return screen(200);
@@ -159,13 +169,19 @@ export function createStudioServer() {
       return screen(404, 'Studio page not found.');
     }
     if (req.headers.origin !== url.origin) return screen(403, 'Submit from the Studio page.');
-    if (!['/draft', '/edit', '/import', '/template'].includes(action)) return screen(404, 'Studio action not found.');
+    if (!['/draft', '/edit', '/import', '/template', '/actor'].includes(action)) return screen(404, 'Studio action not found.');
     let goal;
     try {
       const form = await readStudioForm(req, action === '/import');
       const version = String(revision);
       if (form.get('revision') !== version) return screen(409, 'This draft changed in another tab. Review the current draft before editing again.');
       const previous = workspace.current();
+      if (action === '/actor') {
+        if (previous?.id !== 'admin-operations') return screen(404, 'Open the Admin Operations starter to choose a fictional account.');
+        const cookie = demos.select(req, form.get('actor'));
+        if (!cookie) return screen(422, 'Choose a demo identity.');
+        return { status: 303, body: 'Demo identity selected.', headers: { location: route, 'set-cookie': cookie } };
+      }
       let candidate;
       let fixtures = [];
       if (action === '/draft') {
@@ -193,5 +209,5 @@ export function createStudioServer() {
       revision++;
       return { status: 303, body: 'Draft ready.', headers: { location: route } };
     } catch (error) { return screen(422, error.message, goal); }
-  });
+  }, request => workspace.currentId() === 'admin-operations' ? demos.actor(request) : null);
 }

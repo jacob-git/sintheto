@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { createHash } from 'node:crypto';
 import { appPages, walkBlocks } from './application.mjs';
 import { exportCatalog } from './catalog.mjs';
@@ -42,6 +43,7 @@ export function createAuthoringRequest({ goal, existing, registry }) {
   };
 }
 function preserveEditIdentity(base, candidate, registry) {
+  if (!isDeepStrictEqual(base.access, candidate.access)) throw new Error('An edit cannot change app access policy');
   if (base.id !== candidate.id) throw new Error('An edit cannot change the app ID');
   const afterEntities = new Map((candidate.entities ?? []).map(entity => [entity.id, entity]));
   for (const entity of base.entities ?? []) {
@@ -67,6 +69,7 @@ function preserveEditIdentity(base, candidate, registry) {
       if (!after || after.type !== block.type || after.entity !== block.entity) {
         throw new Error('An edit cannot remove, move, or rebind action ' + block.id);
       }
+      if (block.type === 'workflow' && !isDeepStrictEqual(block.access, after.access)) throw new Error('An edit cannot change workflow access policy');
       for (const field of block.type === 'workflow' ? block.referenceFields ?? [] : []) {
         if (!after.referenceFields?.some(nextField => nextField.id === field.id && nextField.target === field.target)) {
           throw new Error('An edit cannot remove or rebind workflow reference ' + field.id + ' without migration');

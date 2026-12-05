@@ -1,3 +1,4 @@
+import { canReadApp } from './access.mjs';
 import { randomUUID } from 'node:crypto';
 import { appPages, pagePath, walkBlocks } from './application.mjs';
 import { createBuiltinRegistry } from './capabilities/builtins.mjs';
@@ -65,7 +66,7 @@ export function createMemoryStorage() {
 function seedSampleRecords(app, registry, storage) {
   for (const page of appPages(app)) {
     for (const { block } of walkBlocks(page.blocks, registry)) {
-      if (block.type !== 'workflow' || block.referenceFields?.some(field => field.required)) continue;
+      if (block.type !== 'workflow' || block.access || block.referenceFields?.some(field => field.required)) continue;
       const sample = { id: randomUUID(), text: 'Sample request (preview only)', state: block.initial };
       const values = Object.fromEntries((block.numberFields ?? [])
         .map(field => [field.id, field.min ?? Math.min(1, field.max ?? 1)]));
@@ -120,10 +121,11 @@ export function createPreviewWorkspace() {
       diff = comparison;
       definitions = { apps: new Map([[app.id, app]]), errors: [] };
     },
+    currentId: () => current?.id,
     current: () => current && structuredClone(current),
-    runtime: (studioRoutes) => createAppServer({
-      registry, storage, getDefinitions: () => definitions, studioRoutes,
-      previewReview: mode => current ? review(current, diff, mode, Boolean(studioRoutes)) : null
+    runtime: (studioRoutes, authenticate) => createAppServer({
+      registry, storage, getDefinitions: () => definitions, studioRoutes, authenticate,
+      previewReview: (mode, actor) => current && canReadApp(current, actor) ? review(current, diff, mode, Boolean(studioRoutes)) : null
     })
   };
 }

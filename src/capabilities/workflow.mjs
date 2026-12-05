@@ -1,3 +1,4 @@
+import { canReview, canSubmit, hasRole, validateWorkflowAccess } from '../access.mjs';
 import { randomUUID } from 'node:crypto';
 import { recordLabel } from '../entities.mjs';
 import { esc } from '../render.mjs';
@@ -26,7 +27,7 @@ function describeRun(block, record, { t, date }) {
 
 export const workflowCapability = {
   validate(block, at) {
-    shape(block, ['type', 'id', 'heading', 'fieldLabel', 'initial', 'states', 'numberFields', 'textFields', 'referenceFields', 'exclusiveActive', 'events', 'durable'], at);
+    shape(block, ['type', 'id', 'heading', 'fieldLabel', 'initial', 'states', 'numberFields', 'textFields', 'referenceFields', 'exclusiveActive', 'events', 'durable', 'access'], at);
     text(block.heading, at + '.heading');
     text(block.fieldLabel, at + '.fieldLabel'); list(block.states, at + '.states');
     const states = new Set();
@@ -45,6 +46,7 @@ export const workflowCapability = {
     validateWorkflowRules(block, at, states);
     validateWorkflowTextFields(block, at);
     validateDurable(block, at);
+    validateWorkflowAccess(block, at);
     validateWorkflowReferences(block, at, states);
   },
   validateLinks(block, { entities, at }) {
@@ -53,7 +55,7 @@ export const workflowCapability = {
     }
   },
   render(block, context) {
-    const { appId, readRecords, locale, entities, readEntity } = context;
+    const { appId, readRecords, locale, entities, readEntity, actor } = context;
     const { t } = locale;
     const route = '/' + appId + '/' + block.id;
     const numericInputs = (block.numberFields ?? []).map(field =>
@@ -79,7 +81,7 @@ export const workflowCapability = {
     const rows = readRecords(block.id).map(record => {
       const current = block.states.find(state => state.id === record.state);
       const timed = record.run?.timer?.status === 'waiting' ? record.run.timer.next : null;
-      const actions = (current?.next ?? []).filter(next => next !== timed).map(next => {
+      const actions = (canReview(block, actor, record) ? current?.next ?? [] : []).filter(next => next !== timed).map(next => {
         const label = block.states.find(state => state.id === next).label;
         return '<button name="next" value="' + esc(next) + '">' + esc(t(label)) + '</button>';
       }).join('');
@@ -91,15 +93,19 @@ export const workflowCapability = {
             ? '<label><input type="checkbox" name="approved" value="yes" required> ' + esc(t('Confirm approval decision')) + '</label>' : '') +
           actions + '</form>' : '') + '</li>';
     }).join('');
-    return '<section><h2>' + esc(t(block.heading)) + '</h2><form class="workflow-entry" method="post" action="' + route + '">' +
+    const intake = canSubmit(block, actor) ? '<form class="workflow-entry" method="post" action="' + route + '">' +
       '<div class="workflow-primary"><label for="field-' + block.id + '">' + esc(t(block.fieldLabel)) + '</label> <input id="field-' + block.id +
-      '" name="text" required maxlength="200"></div>' + referenceInputs + textInputs + numericInputs + ' <button type="submit">' + esc(t('Submit')) + '</button></form>' +
+      '" name="text" required maxlength="200"></div>' + referenceInputs + textInputs + numericInputs + ' <button type="submit">' +
+      esc(t('Submit')) + '</button></form>' : '<p>Review-only view. This account cannot submit requests.</p>';
+    return '<section><h2>' + esc(t(block.heading)) + '</h2>' + intake +
       (rows ? '<ul class="workflow-rows">' + rows + '</ul>' : '<p>' + esc(t('No records yet.')) + '</p>') + '</section>';
   },
-  action(block, { segments, data, readRecords, saveRecords, readEntity, now = Date.now }) {
+  action(block, { segments, data, readRecords, saveRecords, readEntity, actor, now = Date.now }) {
     // From read through save there is no await: one server process serializes these mutations.
     if (segments.length > 1) return { status: 404, message: 'Route not found.' };
     const [recordId] = segments;
+    if (!recordId && !canSubmit(block, actor)) return { status: 403, message: 'This account cannot submit requests.' };
+    if (recordId && block.access && !hasRole(actor, block.access.reviewRoles)) return { status: 403, message: 'This account cannot review requests.' };
     const rows = readRecords();
     if (!recordId) {
       const value = data.get('text')?.trim();
@@ -107,7 +113,7 @@ export const workflowCapability = {
       if (rows.length >= 1000) return { status: 409, message: 'This local demo supports 1,000 records per workflow.' };
       const numeric = readWorkflowNumbers(block, data);
       if (numeric.error) return { status: 422, message: numeric.error };
-      const newRow = { id: randomUUID(), text: value, state: block.initial };
+      const newRow = { id: randomUUID(), text: value, state: block.initial, ...(block.access ? { createdBy: actor.id } : {}) };
       const strings = readWorkflowTextFields(block, data);
       if (strings.error) return { status: 422, message: strings.error };
       const refs = readWorkflowReferences(block, data, readEntity);
@@ -124,6 +130,7 @@ export const workflowCapability = {
     } else {
       const row = rows.find(record => record.id === recordId);
       if (!row) return { status: 404, message: 'Record not found.' };
+      if (block.access && !canReview(block, actor, row)) return { status: 403, message: 'A reviewer must be authorized and cannot review their own request.' };
       const current = block.states.find(state => state.id === row.state);
       const next = data.get('next');
       if (data.get('current') !== row.state || !current?.next?.includes(next)) {
@@ -142,6 +149,9 @@ export const workflowCapability = {
       const entered = enterDurableState(block, result.record, row.state, now());
       if (entered.error) return entered.error;
       Object.assign(row, entered.record);
+      if (block.access) {
+        row.lastDecision = { actorId: actor.id, at: new Date(now()).toISOString(), from: current.id, to: row.state };
+      }
     }
     saveRecords(rows);
   },

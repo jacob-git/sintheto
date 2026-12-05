@@ -103,7 +103,7 @@ See [offline storage operations](docs/storage.md) for checksummed backups, resto
 
 ## Scope
 
-This is a local, single-process demo, not a hosted platform. It binds to the loopback interface and has no user accounts, authentication, permissions by role, or tenant isolation. Do not expose it to a network or use real sensitive records. Keep app and workflow IDs stable. Use an offline migration for supported state renames; the runtime does not automatically migrate records when definitions change. See [BACKLOG.md](BACKLOG.md) for upcoming work. AI authoring comes after the app contract is proven.
+This is a local, single-process demo, not a hosted platform. It binds to the loopback interface and does not provide a real identity provider or tenant isolation. Protected workflows enforce role and ownership checks against a verified actor supplied by the host. Do not expose it to a network or use real sensitive records. Keep app and workflow IDs stable. Use an offline migration for supported state renames; the runtime does not automatically migrate records when definitions change. See [BACKLOG.md](BACKLOG.md) for upcoming work. AI authoring comes after the app contract is proven.
 
 ### Design-system themes
 
@@ -141,5 +141,5 @@ described by [one JSON blueprint](apps/northline.json). Follow the
 [showcase walkthrough](docs/showcase.md) to try a request from intake to decision.
 
 Studio includes working starters for purchase approvals, service desk,
-asset register, team resources, church ministry scheduling, and hospital facilities. Change the layout independently of the
+asset register, team resources, church ministry scheduling, hospital facilities, and admin operations. Change the layout independently of the
 app's data and workflow. See the [starter gallery](docs/studio.md#starter-gallery-and-app-layouts).

@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "id": "admin-operations",
+  "title": "Admin Operations Desk",
+  "presentation": "workspace",
+  "access": {
+    "readRoles": ["requester", "reviewer"],
+    "writeRoles": ["requester", "reviewer"]
+  },
+  "pages": [
+    {
+      "id": "home", "title": "Operations overview",
+      "blocks": [
+        {
+          "type": "operations-overview",
+          "eyebrow": "INTERNAL OPERATIONS · REQUESTS",
+          "heading": "Review requests without reviewing your own.",
+          "body": "Requesters use the inbox for their own requests. Reviewers can see the queue and record a decision on someone else’s request. Counts reflect what this account can see.",
+          "source": "requests",
+          "links": [
+            { "page": "queue", "label": "Open request queue" },
+            { "page": "history", "label": "Browse request history" }
+          ],
+          "metrics": [
+            { "label": "Visible requests" },
+            { "label": "Awaiting a decision", "states": ["submitted"] },
+            { "label": "Approved", "states": ["approved"] },
+            { "label": "Declined", "states": ["declined"] }
+          ]
+        },
+        {
+          "type": "content-page", "heading": "Separate submission from review",
+          "body": "Try the same blueprint as a requester, a reviewer, and an account with both roles. The server checks identity and role before it accepts a decision.",
+          "sections": [
+            { "heading": "01 / Submit", "body": "Explain what your team needs. Your account is recorded by the server, not typed into the form." },
+            { "heading": "02 / Decide", "body": "A reviewer can approve or decline someone else’s request. Having both roles still does not allow self-approval." },
+            { "heading": "03 / Trace", "body": "Open the detail page to see the decision, reviewer ID, and time. Approval in this demo does not grant real system access." }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "queue", "title": "Request queue",
+      "blocks": [
+        {
+          "type": "workflow", "id": "requests", "heading": "Access and operations requests", "fieldLabel": "Request summary",
+          "initial": "submitted",
+          "access": { "submitRoles": ["requester"], "reviewRoles": ["reviewer"] },
+          "textFields": [
+            { "id": "category", "label": "Request category", "required": true, "choices": ["System access", "Workspace", "Operations support"] },
+            { "id": "team", "label": "Requesting team", "required": true },
+            { "id": "reason", "label": "Business reason", "required": true }
+          ],
+          "states": [
+            { "id": "submitted", "label": "Submitted", "next": ["approved", "declined"] },
+            { "id": "approved", "label": "Approved" },
+            { "id": "declined", "label": "Declined" }
+          ],
+          "durable": { "approvalStates": ["submitted"] }
+        }
+      ]
+    },
+    {
+      "id": "history", "title": "Decision history",
+      "blocks": [{ "type": "records", "heading": "Requests and decisions", "source": "requests", "detailPage": "request", "columns": ["category", "team"] }]
+    },
+    {
+      "id": "request", "title": "Request details", "recordSource": "requests",
+      "blocks": [{ "type": "record", "heading": "Request and decision", "columns": ["category", "team", "reason"] }]
+    }
+  ]
+}

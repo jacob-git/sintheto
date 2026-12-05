@@ -57,7 +57,7 @@
 - [x] **SIN-011 Studio starter gallery and reusable layouts.** Provide purchase approvals, service desk, asset register, and resource hub as validated app blueprints with isolated sample data. Let users switch between standard, operations, and editorial layouts without changing the blueprint’s behavior.
 - [x] **SIN-012 Church Ministry Hub starter.** Schedule services, fill roster slots, prevent duplicate assignments per service, and preview the same assignment from a separate read-only phone view. Use synthetic records only.
 - [x] **SIN-013 Hospital facilities starter.** Track equipment availability and repairs using synthetic operational data only; no patient records or clinical workflows.
-- [ ] **SIN-014 Admin operations starter.** Build an intake, review, and decision-history flow. Secure role-based access requires SIN-502.
+- [x] **SIN-014 Admin operations starter.** Build an intake, review, and decision-history flow. Secure role-based access requires SIN-502.
 
 ## Adaptive UI and design systems
 
@@ -67,8 +67,8 @@
 - [x] **SIN-307 Customer table renderer.** A trusted host can use its own table in the built-in entity-list without editing a blueprint. Verified against the default renderer with the same filters, paging, selection, and record update. Mobile cards and actions stay managed by Sintheto.
 - [ ] **SIN-304 Accessibility and internationalization.** Support keyboard use, focus, labels, contrast, locale-aware formats, and translatable text. **Done when:** the sample flows are usable with a keyboard and one sample supports a second locale without duplicating its workflow.
   - Implemented: app language negotiation, Spanish Volunteer Signups, focus and skip links, and automated checks for built-in theme contrast. Remaining: verify representative flows with keyboard only in a browser.
-- [ ] **SIN-305 Role- or preference-aware presentation.** Let the same definition choose appropriate views without treating hidden UI as security. **Done when:** two roles see different options and the backend independently enforces actual permissions.
-  - Requires server-side identity and authorization (SIN-502); presentation alone cannot satisfy this item.
+- [x] **SIN-305 Role- or preference-aware presentation.** Let the same definition choose appropriate views without treating hidden UI as security. **Done when:** two roles see different options and the backend independently enforces actual permissions.
+  - Admin Operations proves the requester and reviewer controls differ while the server enforces role and ownership.
 - [ ] **SIN-306 Native rendering, only if justified.** Prove mobile Safari first. Evaluate a native renderer only when a workflow needs native capabilities that mobile web cannot supply. **Done when:** a native proof of concept shares the app definition and action contract with web.
   - Parked until mobile Safari is verified and a workload needs a capability unavailable on mobile web.
 
@@ -85,11 +85,13 @@
 ## Self-hosting, safety, and release
 
 - [ ] **SIN-501 Versioned draft, publish, and rollback.** Separate automatically refreshed local previews from published versions. Pin definition and capability versions. **Done when:** an operator can publish an exact version, restore the previous one, and preserve existing records.
-- [ ] **SIN-502 Identity and server-side authorization.** Add authenticated actors and app, record, and action permissions. **Done when:** a submitter cannot approve via the UI or a direct request and a reviewer can.
+- [x] **SIN-502 Identity and server-side authorization.** Add authenticated actors and app, record, and action permissions. **Done when:** a submitter cannot approve via the UI or a direct request and a reviewer can.
+  - Verified with an embedded host identity adapter and fictional Studio sessions. Production identity-provider configuration is separate.
 - [ ] **SIN-503 App and tenant isolation.** Scope data, credentials, execution, and cached definitions by tenant and app. Add quotas and execution limits. **Done when:** isolation tests pass and one tenant's defining or running an app does not expose another tenant's data.
 - [ ] **SIN-504 Audit and optional release summary.** Record who changed definitions, approved publishes, and ran actions. Show what a release can read or do and what checks passed. **Done when:** a maintainer can trace an action and a deployment to their exact definition. Reuse existing verification tools before considering a separate release checker.
 - [ ] **SIN-505 Operational scale.** Cache validated definitions with safe invalidation, measure load and response time as app and record counts rise, and add diagnostics for validation and workflow failures. **Done when:** a documented benchmark shows where the single-process design stops meeting agreed targets.
 - [ ] **SIN-506 Self-hosted and embedded distribution.** Document one install hosting many apps; evaluate an SDK for embedding the runtime in an existing product. **Done when:** a new team can serve more than one app from one deployment and embedding requires no repo per app.
+- [ ] **SIN-507 Production identity-provider integration.** Document and verify a real host sign-in/session integration and its lifecycle, separately from the fictional Studio actor switcher.
 - [ ] **SIN-507 Open-source readiness.** Check name and npm scope availability, choose a license with the owner, add contributor and security guidance, and review history for private material. **Done when:** the owner explicitly approves a public release and any npm publication. Until then, keep the repo private.
 - [ ] **SIN-508 Hosted service, if justified.** Explore hosted Studio, app URLs, and managed hosting only after isolation and operations are proven and demand exists. **Done when:** a user can securely create and run an app without installing anything.
 

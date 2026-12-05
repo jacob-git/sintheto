@@ -16,6 +16,9 @@ const entries = [
   { id: 'hospital-facilities', name: 'Hospital Facilities Desk', tag: 'Equipment operations', kind: 'workflow',
     detail: 'Keep the equipment board in sync with fault reports, repairs, and releases.',
     file: '../examples/templates/hospital-facilities.json', fixtures: '../examples/templates/hospital-facilities-fixtures.json' },
+  { id: 'admin-operations', name: 'Admin Operations Desk', tag: 'Role-based workflow', kind: 'workflow',
+    detail: 'Submit a request, switch demo roles, and verify that even a reviewer cannot approve their own request.',
+    file: '../examples/templates/admin-operations.json', fixtures: '../examples/templates/admin-operations-fixtures.json' },
   { id: 'resource-hub', name: 'Team resource hub', tag: 'Editorial site', kind: 'content',
     detail: 'Give people a clear home for onboarding, guides, and working agreements.',
     file: '../examples/templates/resource-hub.json' }

@@ -163,3 +163,15 @@ An entity-list can declare
 The source workflow's exclusive reference must target the list's entity.
 The runtime computes the label and filter from active records. A read-only
 list may use `presentation: "adaptive"` for cards on phones and a desktop table.
+
+### App and workflow access
+
+An app may set `access: { "readRoles": ["requester", "reviewer"],
+"writeRoles": ["requester", "reviewer"] }`. Write roles must also be read
+roles. Each workflow in a protected app then declares
+`access: { "submitRoles": ["requester"], "reviewRoles": ["reviewer"] }`.
+Those workflow roles must be app write roles. Workflow records store their
+creator on submission from the authenticated actor, and reviewers cannot
+review their own records. Protected workflow lists, metrics, and record
+details use server-filtered data. Configuration never creates accounts or
+asserts an actor's roles; see [host identity integration](admin-operations.md#host-integration-boundary).

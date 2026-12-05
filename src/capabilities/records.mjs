@@ -77,8 +77,11 @@ export const recordCapability = {
       const state = workflow.states.find(entry => entry.id === record.state)?.label ?? record.state;
       const facts = selectFields(block, workflow).map(field => '<div><dt>' + esc(locale.t(field.label)) + '</dt><dd>' +
         esc(workflowValue(field, record.values?.[field.id], context)) + '</dd></div>').join('');
+      const stamp = workflow.access && record.lastDecision ?
+        '<p>Last decision: <strong>' + esc(record.lastDecision.actorId) + '</strong> · <time datetime="' +
+          esc(record.lastDecision.at) + '">' + esc(record.lastDecision.at) + '</time></p>' : '';
       return '<section><p>Status: ' + esc(locale.t(state)) + '</p><h2>' + esc(record.text) +
-        '</h2><dl class="record-facts">' + facts + '</dl></section>';
+        '</h2><dl class="record-facts">' + facts + '</dl>' + stamp + '</section>';
     }
     return '<section><h2>' + esc(block.heading) + '</h2><p>' + esc(record.text) + '</p><p>Status: ' +
       esc(record.state) + '</p></section>';
