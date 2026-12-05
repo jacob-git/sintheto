@@ -11,7 +11,7 @@ Use Northline Spend Desk as the first quality benchmark. Prove the same capabili
 ## How to work through this file
 
 - **Current focus is SIN-309, build consistent work surfaces and states.** Start with the shared review queue in the [quality baseline](docs/northline-quality-baseline.md).
-- **Independent work.** Runtime diagnostics are tracked under SIN-505c. SIN-406 awaits a configured provider for live verification.
+- **Independent work.** The mixed-load baseline and production workload targets are tracked under SIN-505d. SIN-406 awaits a configured provider for live verification.
 - Work one ticket at a time. Follow the sequence below, pull forward a named prerequisite when it blocks the current ticket, and use stable ticket IDs in changes and discussions.
 - Update the checkbox and current focus after verifying the acceptance check. Record the browser, test, fixture, or pilot evidence where the next person can find it. Split a ticket when it contains independently shippable work.
 - Work on `main` unless the owner asks for a branch. Follow [AGENTS.md](AGENTS.md), including approval before adding any third-party runtime dependency. Run `npm test` for runtime changes.
@@ -149,7 +149,8 @@ Use Northline Spend Desk as the first quality benchmark. Prove the same capabili
 - [ ] **SIN-504b Production audit and approval history.** Record who changed definitions, approved publishes, and ran actions. Show what a release can read or do and what checks passed. **Done when:** a maintainer can trace an action and a deployment to their exact definition. Reuse existing verification tools before considering a separate release checker.
 - [x] **SIN-505a Managed release cache and HTTP scale baseline.** Verify publish, rollback, and failure invalidation, and benchmark multiple release and record counts. [Benchmark](docs/runtime-benchmark.md).
 - [x] **SIN-505b Paginated workflow queues.** Bound HTML rendering after authorization, preserve review position, and measure the throughput impact.
-- [ ] **SIN-505c Operational targets and diagnostics.** Set production workload targets, add validation and workflow diagnostics, and measure mixed load and paginated records. **Done when:** a documented benchmark shows where the single-process design stops meeting agreed targets.
+- [x] **SIN-505c Runtime diagnostics.** Report request latency and classify definition, action, and worker failures without logging payloads. [Host diagnostics](docs/runtime-diagnostics.md).
+- [ ] **SIN-505d Operational targets and mixed load.** Set production workload targets and measure concurrent reads, writes, and background work. **Done when:** a documented benchmark shows where the single-process design stops meeting agreed targets.
 - [x] **SIN-506 Self-hosted and embedded distribution.** Document one install hosting many apps; evaluate an SDK for embedding the runtime in an existing product. **Done when:** a new team can serve more than one app from one deployment and embedding requires no repo per app. [Verified from a private tarball install](docs/self-hosting.md).
 - [x] **SIN-507a Host session lifecycle.** Offer a cookie-backed adapter for upstream-verified identities, with expiry, rotation, revocation and tenant scope. Verify protected routes with synthetic identities.
 - [ ] **SIN-507b Production identity-provider integration.** Document and verify a real host sign-in/session integration and its lifecycle, separately from the fictional Studio actor switcher.

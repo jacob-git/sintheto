@@ -1,5 +1,6 @@
 import { canReadApp, canWriteApp, checkedActor, filterWorkflowRecords } from './access.mjs';
 import { createServer } from 'node:http';
+import { performance } from 'node:perf_hooks';
 import { workflowReturnQuery } from './capabilities/workflow.mjs';
 import { entityListReturnQuery } from './capabilities/entity-list.mjs';
 import { createBuiltinRegistry } from './capabilities/builtins.mjs';
@@ -41,7 +42,23 @@ async function form(req) {
 }
 export function createAppServer({ directory, dataDirectory, registry = createBuiltinRegistry(), assets = new Map(), workflow = {}, theme, renderers, storage = createFileStorage(dataDirectory),
   registryForApp = () => registry, getDefinitions = () => loadApps(directory, registry, { registryForApp }),
-  previewReview, studioRoutes, authenticate, requireIdentity = false, maxRequests = Infinity, writeAudit }) {
+  previewReview, studioRoutes, authenticate, requireIdentity = false, maxRequests = Infinity, writeAudit, onDiagnostic }) {
+  if (onDiagnostic !== undefined && typeof onDiagnostic !== 'function') throw new TypeError('onDiagnostic must be a function');
+  const report = event => {
+    try { Promise.resolve(onDiagnostic(Object.freeze(event))).catch(() => {}); }
+    catch { /* An optional observer must not change runtime behavior. */ }
+  };
+  const definitionsFor = async source => {
+    try {
+      const result = await getDefinitions();
+      if (onDiagnostic && result.errors?.length) report({ type: 'definitions.skipped', source, count: result.errors.length });
+      return result;
+    } catch (error) {
+      if (onDiagnostic) report({ type: 'definitions.unavailable', source,
+        failure: error instanceof DefinitionLimitError ? 'capacity' : 'load' });
+      throw error;
+    }
+  };
   const activeTheme = createTheme(theme, registry);
   const presentation = createPresentation(renderers);
   const now = workflow.now ?? Date.now;
@@ -54,6 +71,15 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
   const problem = (res, status, message) => sendProblem(res, status, message, previewReview ? appHeaders : {});
   let pending = 0;
   const server = createServer(async (req, res) => {
+    let observedApp, observedAction;
+    if (onDiagnostic) {
+      const started = performance.now();
+      res.once('close', () => report({
+        type: 'http.request', method: ['GET', 'POST'].includes(req.method) ? req.method : 'OTHER',
+        status: res.writableFinished ? res.statusCode : null, elapsedMs: performance.now() - started,
+        app: observedApp ?? null, action: observedAction ?? null
+      }));
+    }
     if (pending >= maxRequests) return problem(res, 429, 'This workspace is busy. Try again.');
     pending++;
     try {
@@ -90,7 +116,7 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
         return respond(res, 200, JSON.stringify(exportCatalog(registry)), { 'content-type': 'application/json; charset=utf-8' });
       }
       const segments = url.pathname.split('/').filter(Boolean);
-      const definitions = await getDefinitions();
+      const definitions = await definitionsFor('request');
       if (req.method === 'GET' && !segments.length) {
         const visible = new Map([...definitions.apps].filter(([, app]) => canReadApp(app, actor)));
         return respond(res, 200, index({ ...definitions, apps: visible }));
@@ -98,6 +124,7 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
       const [appId, blockId, ...actionSegments] = segments;
       const app = definitions.apps.get(appId);
       if (!app) return problem(res, 404, 'App not found.');
+      observedApp = app.id;
       const appRegistry = registryForApp(appId);
       if (app.access && !actor) return problem(res, 401, 'Sign in with an authorized account. In Studio, choose a simulated identity before opening this preview.');
       if (!canReadApp(app, actor)) return problem(res, 403, 'This account cannot open the app.');
@@ -146,13 +173,14 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
       const match = appAction(app, appRegistry, blockId);
       if (!match) return problem(res, 404, 'Route not found.');
       const { block, capability: { action }, page } = match;
+      observedAction = block.id;
       if (req.headers.origin !== 'http://' + host) return problem(res, 403, 'Submit from the app page.');
       if (req.headers['content-type']?.split(';')[0].trim() !== 'application/x-www-form-urlencoded') {
         return problem(res, 415, 'Only form submissions are supported.');
       }
       const data = await form(req);
       if (!data) return problem(res, 413, 'Form is too large.');
-      if (previewReview && definitions !== await getDefinitions()) return problem(res, 409, 'The active draft changed. Open the preview again.');
+      if (previewReview && definitions !== await definitionsFor('request')) return problem(res, 409, 'The active draft changed. Open the preview again.');
       const result = await action(block, {
         now,
         segments: actionSegments,
@@ -163,6 +191,9 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
         saveRecords: rows => storage.save('workflow', appId, blockId, rows)
       });
       if (result?.status) {
+        if (onDiagnostic && block.type === 'workflow') report({
+          type: 'workflow.rejected', app: app.id, action: block.id, status: result.status
+        });
         if (block.type === 'workflow' && [409, 422].includes(result.status)) {
           return renderPage(result.status, page, undefined, { blockId, recordId: actionSegments[0], data, error: result });
         }
@@ -182,7 +213,7 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
       return redirect(res, pagePath(appId, page.id) + search + anchor, previewReview ? appHeaders : {});
     } catch (error) {
       if ((error instanceof CollectionLimitError || error instanceof DefinitionLimitError) && !res.headersSent) return problem(res, 507, error.message);
-      console.error('Sintheto:', error.message);
+      console.error('Sintheto:', onDiagnostic ? 'Request failed.' : error.message);
       if (!res.headersSent) problem(res, 500, 'Sintheto could not complete this request.');
       else res.end();
     } finally { pending--; }
@@ -193,8 +224,9 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
   async function work() {
     if (stopped || scanning) return;
     scanning = true;
+    let observedApp, observedAction;
     try {
-      const { apps } = await getDefinitions();
+      const { apps } = await definitionsFor('worker');
       if (stopped) return;
       const time = now();
       for (const app of apps.values()) {
@@ -202,17 +234,26 @@ export function createAppServer({ directory, dataDirectory, registry = createBui
         for (const page of appPages(app)) {
           for (const { block, capability } of walkBlocks(page.blocks, appRegistry)) {
             if (!capability.tick) continue;
+            observedApp = app.id;
+            observedAction = block.id;
             capability.tick(block, {
               now: time,
               readRecords: () => storage.read('workflow', app.id, block.id),
               saveRecords: rows => storage.save('workflow', app.id, block.id, rows),
-              writeReceipt: receipt => deliverReceipt(receipt, () => storage.writeReceipt(app.id, block.id, receipt))
+              writeReceipt: receipt => {
+                try { return deliverReceipt(receipt, () => storage.writeReceipt(app.id, block.id, receipt)); }
+                catch (error) {
+                  if (onDiagnostic) report({ type: 'workflow.receipt-failed', app: app.id, action: block.id });
+                  throw error;
+                }
+              }
             });
           }
         }
       }
     } catch (error) {
-      if (!(error instanceof DefinitionLimitError)) console.error('Sintheto workflow worker:', error.message);
+      if (onDiagnostic && observedAction) report({ type: 'workflow.worker-failed', app: observedApp, action: observedAction });
+      if (!(error instanceof DefinitionLimitError)) console.error('Sintheto workflow worker:', onDiagnostic ? 'Scan failed.' : error.message);
     } finally { scanning = false; }
   }
   server.on('listening', () => {
