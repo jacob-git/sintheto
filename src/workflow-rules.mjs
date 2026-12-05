@@ -1,0 +1,104 @@
+import { fail, id, list, shape, text } from './validation.mjs';
+
+const numberOps = new Map([
+  ['gt', (a, b) => a > b], ['gte', (a, b) => a >= b],
+  ['lt', (a, b) => a < b], ['lte', (a, b) => a <= b], ['eq', (a, b) => a === b]
+]);
+function finite(value) { return typeof value === 'number' && Number.isFinite(value); }
+
+export function validateWorkflowRules(block, at, states) {
+  const fields = new Set();
+  if (Object.hasOwn(block, 'numberFields')) {
+    list(block.numberFields, at + '.numberFields');
+    for (const field of block.numberFields) {
+      shape(field, ['id', 'label', 'required'], at + '.numberField');
+      id(field.id, at + '.numberField.id'); text(field.label, at + '.numberField.label');
+      if (fields.has(field.id) || ['text','current','next'].includes(field.id)) fail(at + ': reserved or duplicate number field');
+      if (Object.hasOwn(field, 'required') && typeof field.required !== 'boolean') fail(at + ': required must be true or false');
+      fields.add(field.id);
+    }
+  }
+  if (!Object.hasOwn(block, 'events')) return;
+  shape(block.events, ['created', 'transitioned'], at + '.events');
+  let count = 0;
+  function checkCondition(condition, location) {
+    if (condition?.op === 'state-is') {
+      shape(condition, ['op', 'state'], location);
+      if (!states.has(condition.state)) fail(location + ': unknown state');
+    } else {
+      shape(condition, ['op', 'field', 'value'], location);
+      if (!numberOps.has(condition.op) || !fields.has(condition.field) || !finite(condition.value)) {
+        fail(location + ': condition requires a declared number field and finite comparison');
+      }
+    }
+  }
+  function checkActions(actions, location, depth = 0) {
+    if (depth > 5) fail(location + ': workflow rules exceed 5 nested levels');
+    list(actions, location);
+    for (const [i, action] of actions.entries()) {
+      const a = location + '[' + i + ']';
+      if (++count > 50) fail(a + ': workflow exceeds 50 rules');
+      switch (action?.type) {
+        case 'require':
+          shape(action, ['type', 'when', 'message'], a);
+          checkCondition(action.when, a + '.when'); text(action.message, a + '.message');
+          break;
+        case 'if':
+          shape(action, ['type', 'when', 'then', 'else'], a);
+          checkCondition(action.when, a + '.when');
+          checkActions(action.then, a + '.then', depth + 1);
+          if (Object.hasOwn(action, 'else')) checkActions(action.else, a + '.else', depth + 1);
+          break;
+        case 'set-state':
+          shape(action, ['type', 'state'], a);
+          if (!states.has(action.state)) fail(a + ': unknown rule state');
+          break;
+        default: fail(a + ': unregistered workflow rule');
+      }
+    }
+  }
+  for (const [event, actions] of Object.entries(block.events)) checkActions(actions, at + '.events.' + event);
+}
+
+export function readWorkflowNumbers(block, data) {
+  const entries = [];
+  for (const field of block.numberFields ?? []) {
+    const raw = data.get(field.id)?.trim();
+    if (!raw) {
+      if (field.required) return { error: field.label + ' is required.' };
+      continue;
+    }
+    const value = Number(raw);
+    if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw) || !finite(value)) {
+      return { error: field.label + ' must be a finite number.' };
+    }
+    entries.push([field.id, value]);
+  }
+  return { values: Object.fromEntries(entries) };
+}
+
+export function runWorkflowEvent(block, event, source) {
+  const record = { ...source };
+  function matches(condition) {
+    if (condition.op === 'state-is') return record.state === condition.state;
+    const value = record.values?.[condition.field];
+    return finite(value) && numberOps.get(condition.op)(value, condition.value);
+  }
+  function run(actions) {
+    for (const action of actions ?? []) {
+      if (action.type === 'require' && !matches(action.when)) return { status: 422, message: action.message };
+      if (action.type === 'if') {
+        const error = run(matches(action.when) ? action.then : action.else);
+        if (error) return error;
+      }
+      if (action.type === 'set-state' && action.state !== record.state) {
+        if (event === 'transitioned' && !block.states.find(state => state.id === record.state)?.next?.includes(action.state)) {
+          return { status: 409, message: 'A workflow rule requested a disallowed state transition.' };
+        }
+        record.state = action.state;
+      }
+    }
+  }
+  const error = run(block.events?.[event]);
+  return error ? { error } : { record };
+}

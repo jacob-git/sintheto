@@ -7,7 +7,7 @@
 - Start with the first unchecked item in **Next**, unless it is blocked. Move on when its acceptance check passes. Use the stable IDs in commits and discussions.
 - Update the checkbox and the **Current focus** line in the same change that completes the item. Keep wishlist items unchecked until verified. Split a task here if it gets too large.
 - Work on `main` unless the owner asks for a branch. Follow [AGENTS.md](AGENTS.md), especially approval before any third-party runtime dependency. Run `npm test` for runtime changes.
-- **Current focus: SIN-204, add richer workflow primitives.** Keep the default runtime dependency-free.
+- **Current focus: SIN-205, add durable workflow execution.** Keep the default runtime dependency-free.
 
 ## Product guardrails
 
@@ -42,7 +42,7 @@
 - [x] **SIN-201 Typed entities and relationships.** Define fields, defaults, validation, and simple references between records. **Done when:** an equipment request can reference an item in a catalog without application code.
 - [x] **SIN-202 Reusable data operations.** Add validated create, read, update, list, and lookup actions; support filtering, sorting, search, and pagination through controlled inputs. **Done when:** a directory with many entries is searchable, filterable, and paginated from JSON.
 - [x] **SIN-203 Data bindings and shared page state.** Define typed bindings and a shared selected-record ID without direct module-to-module imports. **Done when:** a grid and an independently registered detail view stay synchronized.
-- [ ] **SIN-204 Richer workflow primitives.** Add reusable conditions, validation, scoped event triggers, and bounded sequences of named actions. **Done when:** a request above a threshold follows a different path without a custom script.
+- [x] **SIN-204 Richer workflow primitives.** Add reusable conditions, validation, scoped event triggers, and bounded sequences of named actions. **Done when:** a request above a threshold follows a different path without a custom script.
 - [ ] **SIN-205 Durable workflow execution.** Add human approval steps, timers, retries, idempotency for side effects, and visible run state. **Done when:** an in-flight approval or delay survives restart and a retry does not send a duplicate notification.
 - [ ] **SIN-206 Connectors and capability packs.** Register versioned packs with typed inputs and outputs, declared permissions, and clear failure behavior. Start with one approved example integration or a mock. **Done when:** two apps reuse one installed capability pack without a core edit or app-specific code.
 - [ ] **SIN-207 Storage providers and migrations.** Define the boundary between app logic and storage. Evaluate a production-capable store only when needed. **Done when:** backups and restore are tested and a definition upgrade can preserve records and in-flight workflows.

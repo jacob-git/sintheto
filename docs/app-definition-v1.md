@@ -71,6 +71,16 @@ The runtime generates HTML forms from the workflow config:
 - `POST /<app-id>/<workflow-id>/<record-id>` takes `current` and `next`. The server compares `current` with the saved state and checks that `next` is allowed from there. Success is HTTP 303; a stale or disallowed transition is 409.
 - Unknown apps, routes, or records return 404. Invalid form values return 422; non-form submissions return 415. Browser submissions must be same-origin. This is a loopback demo with no user accounts or role-based permissions.
 
+## Workflow rules
+
+A workflow may declare `numberFields` (`id`, `label`, optional `required`) and `events.created` or `events.transitioned`. Numeric form values must be finite. An event runs before the record is saved; a failed requirement or an illegal state change leaves storage unchanged.
+
+- `require`: check a condition; use `message` if it fails.
+- `if`: evaluate a condition and run `then` or optional `else` actions in order.
+- `set-state`: choose a declared state. On creation it can set the starting route; after a submitted transition it may only follow another edge already allowed by the state graph.
+
+Conditions are `state-is` or numeric `gt`, `gte`, `lt`, `lte`, and `eq` on a declared numeric field. An omitted numeric value does not match. Definitions may declare up to 50 rules and nest at most five levels. Rules do not run custom code, create external side effects, wait, or retry. In [Expense Approval](../apps/expenses.json), amounts at or above 500 enter the manager-review state. That state is a routing example, not an authorization role.
+
 ## Extension point
 
 The host, not the definition, registers a capability with `registry.register(type, { validate, render, action?, children?, validateLinks? })`. `validate(block, location)` checks capability-specific config. `render(block, { appId, readRecords })` returns HTML; escape user-supplied text. An optional `action(block, { segments, data, readRecords, saveRecords })` handles app-scoped form submissions. Return no value to redirect to the app, or a `{ status, message }` problem. The built-in storage writes synchronously in one local process; do not assume read-modify-write is safe across awaits or separate processes. Action-capable blocks require a unique `id` in the app. `children(block)` optionally exposes nested blocks to validation and routing; `validateLinks(block, context)` can check cross-block and cross-page references after indexing. App JSON must never load code or grant permissions. A custom capability can extend the machine-readable vocabulary without changing the core loader. See the [registry test](../test/registry.test.mjs).

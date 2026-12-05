@@ -58,6 +58,7 @@ test('one live CLI hosts two samples, then loads a third with no restart or code
   await rm(join(apps, 'review.json'));
   await rm(join(apps, 'inventory.json'));
   await rm(join(apps, 'directory.json'));
+  await rm(join(apps, 'expenses.json'));
   running = await start(apps, data);
 
   let approvedPath;
@@ -274,4 +275,42 @@ test('the directory grid and separate detail capability share typed page selecti
   const cleared = blair.match(/href="([^"]+)">Clear selection/)[1].replaceAll('&amp;', '&');
   assert.equal(cleared, route);
   assert.match((await get(url, cleared)).html, /Select a record to see its details/);
+});
+
+test('workflow events validate, branch by thresholds, and leave rejected transitions unchanged', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'sintheto-rules-'));
+  const apps = join(root, 'apps'), data = join(root, 'data');
+  let running;
+  t.after(async () => { await running?.stop(); await rm(root, { recursive: true, force: true }); });
+  await cp('apps', apps, { recursive: true });
+  const sample = JSON.parse(await readFile(join(apps, 'expenses.json')));
+  const guarded = structuredClone(sample);
+  guarded.id = 'guarded-expenses';
+  guarded.blocks[0].events.transitioned = [
+    { type: 'require', when: { op: 'lt', field: 'amount', value: 500 }, message: 'Approval requires additional review.' }
+  ];
+  const bad = structuredClone(sample);
+  bad.id = 'invalid-expense';
+  bad.blocks[0].events.created[0].when.field = 'unknown';
+  await writeFile(join(apps, 'guarded.json'), JSON.stringify(guarded));
+  await writeFile(join(apps, 'invalid-expense.json'), JSON.stringify(bad));
+  running = await start(apps, data);
+  const { url } = running;
+  assert.match((await get(url, '/')).html, /condition requires a declared number field/);
+  assert.match((await get(url, '/expenses')).html, /name="amount" type="number"/);
+  assert.equal((await post(url, '/expenses/approvals', { text: 'Invalid', amount: '-1' })).status, 422);
+  assert.equal((await post(url, '/expenses/approvals', { text: 'Missing' })).status, 422);
+  assert.equal((await post(url, '/expenses/approvals', { text: 'Desk lamp', amount: '45' })).status, 303);
+  assert.equal((await post(url, '/expenses/approvals', { text: 'Projector', amount: '500' })).status, 303);
+  const rows = JSON.parse(await readFile(join(data, 'expenses.approvals.json'), 'utf8'));
+  assert.deepEqual(rows.map(row => [row.text, row.state, row.values.amount]), [
+    ['Desk lamp', 'submitted', 45], ['Projector', 'manager-review', 500]
+  ]);
+  assert.match((await get(url, '/expenses')).html, /Projector<\/strong> <span>· Manager review required/);
+  await post(url, '/guarded-expenses/approvals', { text: 'Protected', amount: '600' });
+  const guardedPath = join(data, 'guarded-expenses.approvals.json');
+  const [protectedRow] = JSON.parse(await readFile(guardedPath, 'utf8'));
+  const rejected = await post(url, '/guarded-expenses/approvals/' + protectedRow.id, { current: 'manager-review', next: 'approved' });
+  assert.equal(rejected.status, 422);
+  assert.equal(JSON.parse(await readFile(guardedPath, 'utf8'))[0].state, 'manager-review');
 });

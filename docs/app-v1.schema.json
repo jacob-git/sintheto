@@ -110,6 +110,37 @@
           "items": {
             "$ref": "#/$defs/state"
           }
+        },
+        "numberFields": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/workflowNumberField"
+          }
+        },
+        "events": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "created": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 50,
+              "items": {
+                "$ref": "#/$defs/workflowRule"
+              }
+            },
+            "transitioned": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 50,
+              "items": {
+                "$ref": "#/$defs/workflowRule"
+              }
+            }
+          },
+          "required": []
         }
       },
       "required": [
@@ -592,6 +623,150 @@
           }
         }
       }
+    },
+    "workflowNumberField": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "\\S"
+        },
+        "required": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "label"
+      ]
+    },
+    "workflowCondition": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "state-is"
+            },
+            "state": {
+              "$ref": "#/$defs/id"
+            }
+          },
+          "required": [
+            "op",
+            "state"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "enum": [
+                "gt",
+                "gte",
+                "lt",
+                "lte",
+                "eq"
+              ]
+            },
+            "field": {
+              "$ref": "#/$defs/id"
+            },
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "op",
+            "field",
+            "value"
+          ]
+        }
+      ]
+    },
+    "workflowRule": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "require"
+            },
+            "when": {
+              "$ref": "#/$defs/workflowCondition"
+            },
+            "message": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "\\S"
+            }
+          },
+          "required": [
+            "type",
+            "when",
+            "message"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "if"
+            },
+            "when": {
+              "$ref": "#/$defs/workflowCondition"
+            },
+            "then": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 50,
+              "items": {
+                "$ref": "#/$defs/workflowRule"
+              }
+            },
+            "else": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 50,
+              "items": {
+                "$ref": "#/$defs/workflowRule"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "when",
+            "then"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "set-state"
+            },
+            "state": {
+              "$ref": "#/$defs/id"
+            }
+          },
+          "required": [
+            "type",
+            "state"
+          ]
+        }
+      ]
     }
   },
   "oneOf": [

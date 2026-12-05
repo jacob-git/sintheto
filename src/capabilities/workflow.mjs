@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { esc } from '../render.mjs';
 import { fail, id, list, shape, text } from '../validation.mjs';
+import { readWorkflowNumbers, runWorkflowEvent, validateWorkflowRules } from '../workflow-rules.mjs';
 
 export const workflowCapability = {
   validate(block, at) {
-    shape(block, ['type', 'id', 'heading', 'fieldLabel', 'initial', 'states'], at);
+    shape(block, ['type', 'id', 'heading', 'fieldLabel', 'initial', 'states', 'numberFields', 'events'], at);
     text(block.heading, at + '.heading');
     text(block.fieldLabel, at + '.fieldLabel'); list(block.states, at + '.states');
     const states = new Set();
@@ -20,21 +21,28 @@ export const workflowCapability = {
       if (new Set(state.next).size !== (state.next?.length ?? 0)) fail(at + ': duplicate transition');
       for (const next of state.next ?? []) if (!states.has(next)) fail(at + ': unknown target state');
     }
+    validateWorkflowRules(block, at, states);
   },
   render(block, { appId, readRecords }) {
     const route = '/' + appId + '/' + block.id;
+    const numericInputs = (block.numberFields ?? []).map(field =>
+      '<label>' + esc(field.label) + ' <input name="' + field.id + '" type="number" step="any"' +
+      (field.required ? ' required' : '') + '></label>'
+    ).join('');
     const rows = readRecords(block.id).map(record => {
       const current = block.states.find(state => state.id === record.state);
       const actions = (current?.next ?? []).map(next => {
         const label = block.states.find(state => state.id === next).label;
         return '<button name="next" value="' + esc(next) + '">' + esc(label) + '</button>';
       }).join('');
-      return '<li><strong>' + esc(record.text) + '</strong> <span>· ' + esc(current?.label ?? record.state) + '</span>' +
+      const values = (block.numberFields ?? []).filter(field => record.values?.[field.id] !== undefined)
+        .map(field => '<span> · ' + esc(field.label) + ': ' + esc(record.values[field.id]) + '</span>').join('');
+      return '<li><strong>' + esc(record.text) + '</strong> <span>· ' + esc(current?.label ?? record.state) + '</span>' + values +
         (actions ? '<form method="post" action="' + route + '/' + esc(record.id) + '"><input type="hidden" name="current" value="' + esc(record.state) + '">' + actions + '</form>' : '') + '</li>';
     }).join('');
     return '<section><h2>' + esc(block.heading) + '</h2><form method="post" action="' + route + '">' +
       '<label for="field-' + block.id + '">' + esc(block.fieldLabel) + '</label> <input id="field-' + block.id +
-      '" name="text" required maxlength="200"> <button type="submit">Submit</button></form>' +
+      '" name="text" required maxlength="200">' + numericInputs + ' <button type="submit">Submit</button></form>' +
       (rows ? '<ul>' + rows + '</ul>' : '<p>No records yet.</p>') + '</section>';
   },
   action(block, { segments, data, readRecords, saveRecords }) {
@@ -46,7 +54,13 @@ export const workflowCapability = {
       const value = data.get('text')?.trim();
       if (!value || value.length > 200) return { status: 422, message: 'Enter 1 to 200 characters.' };
       if (rows.length >= 1000) return { status: 409, message: 'This local demo supports 1,000 records per workflow.' };
-      rows.push({ id: randomUUID(), text: value, state: block.initial });
+      const numeric = readWorkflowNumbers(block, data);
+      if (numeric.error) return { status: 422, message: numeric.error };
+      const newRow = { id: randomUUID(), text: value, state: block.initial };
+      if (Object.keys(numeric.values).length) newRow.values = numeric.values;
+      const result = runWorkflowEvent(block, 'created', newRow);
+      if (result.error) return result.error;
+      rows.push(result.record);
     } else {
       const row = rows.find(record => record.id === recordId);
       if (!row) return { status: 404, message: 'Record not found.' };
@@ -55,7 +69,9 @@ export const workflowCapability = {
       if (data.get('current') !== row.state || !current?.next?.includes(next)) {
         return { status: 409, message: 'This transition is no longer available. Reload the app.' };
       }
-      row.state = next;
+      const result = runWorkflowEvent(block, 'transitioned', { ...row, state: next });
+      if (result.error) return result.error;
+      Object.assign(row, result.record);
     }
     saveRecords(rows);
   }

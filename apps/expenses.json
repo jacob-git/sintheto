@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "id": "expenses",
+  "title": "Expense Approval",
+  "blocks": [
+    {
+      "type": "workflow",
+      "id": "approvals",
+      "heading": "Approve an expense",
+      "fieldLabel": "Expense description",
+      "initial": "submitted",
+      "numberFields": [{ "id": "amount", "label": "Amount", "required": true }],
+      "states": [
+        { "id": "submitted", "label": "Ready for review", "next": ["approved"] },
+        { "id": "manager-review", "label": "Manager review required", "next": ["approved"] },
+        { "id": "approved", "label": "Approved" }
+      ],
+      "events": {
+        "created": [
+          { "type": "require", "when": { "op": "gt", "field": "amount", "value": 0 }, "message": "Enter an amount greater than zero." },
+          { "type": "if", "when": { "op": "gte", "field": "amount", "value": 500 }, "then": [
+            { "type": "set-state", "state": "manager-review" }
+          ] }
+        ]
+      }
+    }
+  ]
+}
