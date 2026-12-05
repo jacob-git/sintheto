@@ -12,4 +12,4 @@ Do not add any third-party runtime dependency without explicit approval from the
 
 Before asking for approval, name the dependency, explain why existing options are insufficient, and describe any new runtime dependencies it would pull in. Do not add it to the manifest, lockfile, or runtime until approval is granted.
 
-The existing `yaml` dependency is unchanged by this policy. Its presence does not authorize adding other dependencies.
+Sintheto currently has no third-party runtime dependencies. App definitions use JSON and Node's built-in parser.

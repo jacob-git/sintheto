@@ -8,7 +8,7 @@ export function index({ apps, errors }) {
   const links = [...apps.values()].map(a => '<li><a href="/' + a.id + '">' + esc(a.title) + '</a></li>').join('');
   const warnings = errors.length ? '<section><h2>Skipped definitions</h2><pre>' + esc(errors.join('\n')) + '</pre></section>' : '';
   return page('Sintheto', '<h1>Sintheto</h1><p>The blueprint is the app.</p>' +
-    (links ? '<ul>' + links + '</ul>' : '<p>Add a YAML definition to the apps directory.</p>') + warnings);
+    (links ? '<ul>' + links + '</ul>' : '<p>Add a JSON definition to the apps directory.</p>') + warnings);
 }
 export function render(app, recordsFor) {
   const blocks = app.blocks.map(block => {

@@ -77,10 +77,11 @@ test('one live CLI hosts two samples, then loads a third with no restart or code
     const forbidden = await post(running.url, approvedPath, { current: 'approved', next: 'declined' });
     assert.equal(forbidden.status, 409);
   });
-  await t.test('loads a third YAML that reuses the workflow block', async () => {
-    let yaml = await readFile(join(apps, 'requests.yaml'), 'utf8');
-    yaml = yaml.replace('id: requests', 'id: volunteers').replace('Equipment Requests', 'Volunteer Requests');
-    await writeFile(join(apps, 'volunteers.yaml'), yaml);
+  await t.test('loads a third JSON definition that reuses the workflow block', async () => {
+    const app = JSON.parse(await readFile(join(apps, 'requests.json'), 'utf8'));
+    app.id = 'volunteers';
+    app.title = 'Volunteer Requests';
+    await writeFile(join(apps, 'volunteers.json'), JSON.stringify(app));
     assert.match((await get(running.url, '/')).html, /href="\/volunteers"/);
     assert.match((await get(running.url, '/volunteers')).html, /No records yet/);
     const result = await post(running.url, '/volunteers/equipment', { text: 'Saturday helper' });
@@ -89,7 +90,14 @@ test('one live CLI hosts two samples, then loads a third with no restart or code
     assert.doesNotMatch((await get(running.url, '/requests')).html, /Saturday helper/);
   });
   await t.test('skips invalid definitions without taking down the other apps', async () => {
-    await writeFile(join(apps, 'invalid.yaml'), 'version: 1\nid: invalid\ntitle: Invalid\nblocks:\n  - type: nonexistent\n');
+    await writeFile(join(apps, 'invalid.json'), JSON.stringify({
+      version: 1, id: 'invalid', title: 'Invalid', blocks: [{ type: 'nonexistent' }]
+    }));
+    await writeFile(join(apps, 'malformed.json'), '{');
+    await writeFile(join(apps, 'ignored.yaml'), 'version: 1');
+    const index = await get(running.url, '/');
+    assert.match(index.html, /malformed\.json:/);
+    assert.doesNotMatch(index.html, /ignored\.yaml/);
     assert.match((await get(running.url, '/')).html, /unsupported block type/);
     assert.equal((await get(running.url, '/invalid')).status, 404);
     assert.equal((await get(running.url, '/website')).status, 200);

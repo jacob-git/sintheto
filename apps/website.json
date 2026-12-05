@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "id": "website",
+  "title": "Sintheto Field Guide",
+  "blocks": [
+    {
+      "type": "text",
+      "heading": "The blueprint is the app.",
+      "body": "This site is defined in one YAML file. No app-specific code was generated."
+    },
+    {
+      "type": "text",
+      "heading": "Try the request tracker",
+      "body": "Open Equipment Requests from the app list to try a live workflow."
+    }
+  ]
+}

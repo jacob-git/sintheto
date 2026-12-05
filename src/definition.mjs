@@ -1,6 +1,5 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { parse } from 'yaml';
 
 const slug = /^[a-z][a-z0-9-]{0,47}$/;
 function fail(message) { throw new Error(message); }
@@ -61,11 +60,11 @@ export async function loadApps(directory) {
   const groups = new Map();
   const errors = [];
   for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
-    if (!entry.isFile() || !/\.ya?ml$/i.test(entry.name)) continue;
+    if (!entry.isFile() || !/\.json$/i.test(entry.name)) continue;
     try {
       const data = await readFile(join(directory, entry.name));
       if (data.length > 128 * 1024) fail('definition exceeds 128 KiB');
-      const app = validate(parse(data.toString('utf8'), { maxAliasCount: 0 }));
+      const app = validate(JSON.parse(data.toString('utf8')));
       if (!groups.has(app.id)) groups.set(app.id, []);
       groups.get(app.id).push(app);
     } catch (error) {
