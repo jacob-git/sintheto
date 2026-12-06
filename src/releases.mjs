@@ -6,6 +6,7 @@ import { appPages, walkBlocks } from './application.mjs';
 import { exportCatalog } from './catalog.mjs';
 import { loadApps, validate } from './definition.mjs';
 import { fingerprint } from './fingerprint.mjs';
+import { assessReleaseData } from './release-data.mjs';
 
 const maxBytes = 32 * 1024 * 1024;
 const maxReleases = 50;
@@ -90,6 +91,9 @@ async function openLedger(directory, allowMissing = false, snapshot) {
       throw new Error('Invalid release operation history.');
     }
     if (!ledger.releases.every(snapshotValid)) throw new Error('Release history failed its fingerprint check.');
+    if (ledger.recordStore !== undefined && (!ledger.dataCheckRequired || typeof ledger.recordStore !== 'string' ||
+      !digestPattern.test(ledger.recordStore))) throw new Error('Invalid release record store binding.');
+    if (ledger.dataCheckRequired !== undefined && ledger.dataCheckRequired !== true) throw new Error('Invalid release data check policy.');
     if (ledger.reviewRequired !== undefined && ledger.reviewRequired !== true) throw new Error('Invalid release review policy.');
     if (ledger.pending !== undefined) {
       const review = ledger.pending;
@@ -134,9 +138,14 @@ function persistedContract(apps, registry) {
   }));
 }
 
-function assertCompatible(before, after, registry) {
-  if (fingerprint(persistedContract(before, registry)) !== fingerprint(persistedContract(after, registry))) {
-    throw new Error('This release changes app IDs, access, entities, or actions. Managed rollback requires a compatible data contract.');
+const compatible = (before, after, registry) =>
+  fingerprint(persistedContract(before, registry)) === fingerprint(persistedContract(after, registry));
+
+export class ReleaseDataError extends Error {
+  constructor(report) {
+    super('Release data check failed: ' + report.affectedRecords + ' affected records, ' + report.issues +
+      ' issues. Run check-release for the report before planning a migration.');
+    this.report = report;
   }
 }
 
@@ -179,10 +188,38 @@ const requireDirect = ledger => {
   if (ledger.reviewRequired) throw new Error('This release directory requires a separate review. Stage the change and approve it from another host account.');
 };
 
-function checkTarget(ledger, target, pin, registry) {
-  const next = checkedApps(target, pin, registry);
+function inspectTarget(ledger, target, pin, registry, storage) {
+  const after = checkedApps(target, pin, registry);
   const active = activeRelease(ledger);
-  if (active) assertCompatible(checkedApps(active, pin, registry), next, registry);
+  const before = active && checkedApps(active, pin, registry);
+  const contractCompatible = !before || compatible(before, after, registry);
+  return { current: ledger.active, candidate: target.id, contractCompatible,
+    ...(storage ? assessReleaseData({ before, after, registry, storage }) : {}) };
+}
+
+function checkTarget(ledger, target, pin, registry, storage) {
+  if ((ledger.dataCheckRequired || ledger.pending?.dataChecked) && !storage) {
+    throw new Error('This release requires a record storage check. Provide the active record store.');
+  }
+  if (ledger.recordStore && storage?.releaseIdentity !== ledger.recordStore) {
+    throw new Error('Use the record directory enrolled for this release ledger.');
+  }
+  if (storage?.releaseIdentity !== undefined && (typeof storage.releaseIdentity !== 'string' ||
+    !digestPattern.test(storage.releaseIdentity))) throw new TypeError('Invalid record store identity.');
+  const report = inspectTarget(ledger, target, pin, registry, storage);
+  if (report.issues) throw new ReleaseDataError(report);
+  if (!report.contractCompatible) {
+    throw new Error('This release changes app IDs, access, entities, or actions. Managed rollback requires a compatible data contract.');
+  }
+  if (storage) ledger.dataCheckRequired = true;
+  if (storage?.releaseIdentity) ledger.recordStore = storage.releaseIdentity;
+}
+
+export async function checkRelease({ drafts, directory, registry, storage }) {
+  if (!storage || typeof storage.read !== 'function') throw new TypeError('A record storage reader is required.');
+  const pin = runtimePin(registry);
+  const ledger = await openLedger(directory, true);
+  return inspectTarget(ledger, await prepareSnapshot(drafts, registry, pin), pin, registry, storage);
 }
 
 function activate(ledger, target, type, review) {
@@ -196,18 +233,19 @@ function activate(ledger, target, type, review) {
   return true;
 }
 
-export async function publishRelease({ drafts, directory, registry }) {
+export async function publishRelease({ drafts, directory, registry, storage }) {
   const pin = runtimePin(registry);
   return editLedger(directory, async ledger => {
     requireDirect(ledger);
     const target = await prepareSnapshot(drafts, registry, pin);
-    checkTarget(ledger, target, pin, registry);
-    return activate(ledger, target, 'publish');
+    const [wasRequired, wasBound] = [ledger.dataCheckRequired, ledger.recordStore];
+    checkTarget(ledger, target, pin, registry, storage);
+    return activate(ledger, target, 'publish') || wasRequired !== ledger.dataCheckRequired || wasBound !== ledger.recordStore;
   });
 }
 
 // resolveOperator belongs to trusted host code. The CLI never accepts an actor from arguments or environment.
-export async function stageRelease({ drafts, rollbackId, directory, registry, resolveOperator = localIdentity }) {
+export async function stageRelease({ drafts, rollbackId, directory, registry, storage, resolveOperator = localIdentity }) {
   if ((drafts === undefined) === (rollbackId === undefined) || (rollbackId !== undefined &&
       (typeof rollbackId !== 'string' || !digestPattern.test(rollbackId)))) {
     throw new Error('Choose a drafts directory or a full rollback release ID.');
@@ -220,11 +258,11 @@ export async function stageRelease({ drafts, rollbackId, directory, registry, re
       await prepareSnapshot(drafts, registry, pin);
     if (!target) throw new Error('Release ID was not found.');
     if (target.id === ledger.active) throw new Error('This snapshot is already active.');
-    checkTarget(ledger, target, pin, registry);
+    checkTarget(ledger, target, pin, registry, storage);
     ledger.reviewRequired = true;
     const supersedes = ledger.pending?.id;
     ledger.pending = { id: randomUUID(), type, target, previous: ledger.active, preparedBy,
-      preparedAt: new Date().toISOString() };
+      preparedAt: new Date().toISOString(), ...(storage ? { dataChecked: true } : {}) };
     recordOperation(ledger, 'stage-' + type, target.id, { id: ledger.pending.id, preparedBy,
       preparedAt: ledger.pending.preparedAt, ...(supersedes ? { supersedes } : {}) });
     result = reviewSummary(ledger.pending);
@@ -233,14 +271,14 @@ export async function stageRelease({ drafts, rollbackId, directory, registry, re
   return result;
 }
 
-export async function approveRelease({ reviewId, directory, registry, resolveOperator = localIdentity }) {
+export async function approveRelease({ reviewId, directory, registry, storage, resolveOperator = localIdentity }) {
   if (typeof reviewId !== 'string' || !reviewPattern.test(reviewId)) throw new Error('Use the full release review ID.');
   const approver = effectiveOperator(resolveOperator), pin = runtimePin(registry);
   return editLedger(directory, ledger => {
     const pending = ledger.pending;
     if (pending?.id !== reviewId) throw new Error('Release review is missing or no longer current.');
     if (pending.preparedBy.uid === approver.uid) throw new Error('A different host account must approve this release.');
-    checkTarget(ledger, pending.target, pin, registry);
+    checkTarget(ledger, pending.target, pin, registry, storage);
     const review = { id: pending.id, preparedBy: pending.preparedBy, preparedAt: pending.preparedAt, approver };
     if (!activate(ledger, pending.target, pending.type, review)) throw new Error('The reviewed release is already active.');
     delete ledger.pending;
@@ -248,30 +286,31 @@ export async function approveRelease({ reviewId, directory, registry, resolveOpe
   });
 }
 
-export async function rollbackRelease({ id, directory, registry }) {
+export async function rollbackRelease({ id, directory, registry, storage }) {
   if (typeof id !== 'string' || !digestPattern.test(id)) throw new Error('Use the full release ID.');
   const pin = runtimePin(registry);
   return editLedger(directory, ledger => {
     requireDirect(ledger);
     const target = ledger.releases.find(entry => entry.id === id);
     if (!target) throw new Error('Release ID was not found.');
-    assertCompatible(checkedApps(activeRelease(ledger), pin, registry), checkedApps(target, pin, registry), registry);
-    if (ledger.active === id) return false;
+    checkTarget(ledger, target, pin, registry, storage);
+    if (ledger.active === id) return Boolean(storage);
     recordOperation(ledger, 'rollback', id);
     ledger.active = id;
     return true;
   });
 }
 
-function reviewSummary({ id, type, target, previous, preparedBy, preparedAt }) {
+function reviewSummary({ id, type, target, previous, preparedBy, preparedAt, dataChecked }) {
   return { id, type, release: target.id, previous, preparedBy, preparedAt,
-    checks: ['Blueprint validation', 'Runtime capability pin', ...(previous ? ['Managed data contract compatibility'] : [])],
+    checks: ['Blueprint validation', 'Runtime capability pin', ...(previous ? ['Managed data contract compatibility'] : []), ...(dataChecked ? ['Record storage compatibility'] : [])],
     summary: target.definitions.map(describeRelease) };
 }
 export async function releaseStatus(directory) {
   const ledger = await openLedger(directory);
   return {
     active: ledger.active,
+    ...(ledger.dataCheckRequired ? { dataCheckRequired: true } : {}),
     ...(ledger.reviewRequired ? { reviewRequired: true, pendingReview: ledger.pending ? reviewSummary(ledger.pending) : null } : {}),
     operations: ledger.operations ?? [],
     releases: ledger.releases.map(({ id, pin, definitions }) => ({
@@ -280,9 +319,12 @@ export async function releaseStatus(directory) {
   };
 }
 
-export function releaseDefinitions({ directory, registry, cache = true }) {
+export function releaseDefinitions({ directory, registry, cache = true, recordStore }) {
   const pin = runtimePin(registry);
   const build = ledger => {
+    if (ledger.recordStore && recordStore !== undefined && recordStore !== ledger.recordStore) {
+      throw new Error('Use the record directory enrolled for this release ledger.');
+    }
     const release = activeRelease(ledger);
     if (!release) throw new Error('No release is published. Approve the staged release first.');
     return { apps: checkedApps(release, pin, registry), errors: [], releaseId: release.id };

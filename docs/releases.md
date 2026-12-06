@@ -42,6 +42,39 @@ operator process is still using it before removing it. Back up the release
 directory and record storage separately. This is a local operator
 workflow, not a multi-tenant control plane or a public deployment.
 
+## Check records before activation
+
+Pause writes and the background worker before running the data check or
+activation. Run against the actual local record directory or use a separate
+restored copy for rehearsal:
+
+```sh
+node src/cli.mjs check-release ./drafts --release-dir ./releases --data-dir ./records
+node src/cli.mjs publish ./drafts --release-dir ./releases --data-dir ./records
+```
+
+`check-release` is read-only. It reports record and pending-work counts,
+affected record counts, and up to 30 examples with collection and record
+IDs, not stored field values. It exits nonzero for incompatible data,
+an unreadable or oversized collection, or an incompatible blueprint
+contract. The inspection is limited to 500 collections and 100,000
+records, with a 16 MiB limit per local file; it fails closed at the limit.
+
+A successful checked publish, rollback, or stage enrolls the ledger in
+data checks. CLI ledgers are bound to the canonical record-directory path.
+Use the same `--data-dir` for future publish, stage, approve, or rollback
+commands and when serving the release. For reviewed releases, approval
+rechecks storage rather than trusting the staging result. Existing
+un-enrolled ledgers retain their original behavior until a checked release
+operation enrolls them. Embedded hosts can supply an explicit read-only
+storage reader and are responsible for pointing it at the correct store.
+
+A clean report does not authorize a data-contract change. The existing
+compatibility gate still blocks structural changes; this check explains
+why particular records would break and does not migrate them. A release
+ledger lock serializes release operators, not app writers. This is not a
+transactional check across running workers or a production datastore.
+
 ## Trace a local release
 
 The `releases` command shows publish and rollback events, their previous

@@ -7,7 +7,7 @@ function calendarDate(value) {
   const parsed = new Date(value + 'T00:00:00Z');
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
-const validValue = (type, value) => ({
+export const validEntityValue = (type, value) => ({
   text: () => typeof value === 'string' && value.trim().length > 0 && value.length <= entityTextLimit,
   number: () => typeof value === 'number' && Number.isFinite(value),
   boolean: () => typeof value === 'boolean',
@@ -47,7 +47,7 @@ export function validateEntities(app) {
         if (Object.hasOwn(field, 'default')) fail(fieldAt + ': reference fields cannot have defaults');
       } else {
         if (Object.hasOwn(field, 'target')) fail(fieldAt + ': target is only for reference fields');
-        if (Object.hasOwn(field, 'default') && !validValue(field.type, field.default)) {
+        if (Object.hasOwn(field, 'default') && !validEntityValue(field.type, field.default)) {
           fail(fieldAt + ': invalid default for ' + field.type);
         }
       }
@@ -99,7 +99,7 @@ export function readEntityForm(entity, form, readEntity) {
       if (!['true', 'false'].includes(raw)) return { error: field.label + ' must be true or false.' };
       value = raw === 'true';
     } else value = raw;
-    if (!validValue(field.type, value)) return { error: 'Invalid value for ' + field.label + '.' };
+    if (!validEntityValue(field.type, value)) return { error: 'Invalid value for ' + field.label + '.' };
     pairs.push([field.id, value]);
   }
   return { values: Object.fromEntries(pairs) };
