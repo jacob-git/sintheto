@@ -133,6 +133,13 @@ export function createStudioDraftStore(directory, registry) {
       text(label, 'Draft name', 100);
       return persist(drafts, index, definition, label);
     },
+    inspect(active, revision) {
+      const drafts = read();
+      const draft = drafts[requireCurrent(drafts, active)];
+      const prior = draft.history?.find(item => item.revision === revision);
+      return prior ? { ...snapshot(prior), definition: copyDefinition(prior.definition, registry),
+        head: draft.revision, current: copyDefinition(draft.definition, registry) } : null;
+    },
     restore(active, revision) {
       const drafts = read();
       const index = requireCurrent(drafts, active);

@@ -145,3 +145,46 @@ test('saved-draft storage checks revision conflicts, size and corrupt state befo
   assert.throws(() => store.save(definition, { name: 'Refuse overwrite' }), /saved file was not changed/);
   assert.equal(await readFile(file, 'utf8'), 'not a store');
 });
+
+test('reviewing a retained revision renders its pages and explains changes without restoring it', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'sintheto-studio-review-'));
+  const directory = join(root, 'drafts');
+  const registry = createBuiltinRegistry();
+  const saved = createStudioDraftStore(directory, registry);
+  const baseline = JSON.parse(await readFile(new URL('../apps/northline.json', import.meta.url), 'utf8'));
+  const head = saved.save(baseline, { name: 'Northline release review' });
+  const next = structuredClone(baseline);
+  const block = next.pages.find(page => page.id === 'requests').blocks.find(item => item.type === 'workflow');
+  block.events.created.find(rule => rule.type === 'if').when.value = 10000;
+  block.decisionActions[0].label = 'Approve order';
+  next.pages.find(page => page.id === 'home').title = 'Updated Northline';
+  saved.save(next, { active: head });
+  const studio = await start(root, directory, 'showcase');
+  t.after(async () => { await studio.close(); await rm(root, { recursive: true, force: true }); });
+  assert.equal((await studio.post('/open-draft', { draftId: head.id })).status, 303);
+  const bytes = await readFile(join(directory, 'studio-drafts.json'), 'utf8');
+  const href = route + '/revision-review/' + head.id + '/1';
+  assert.ok((await studio.screen()).includes('href="' + href + '" aria-label="Review revision 1"'));
+  const overview = await fetch(studio.base + href);
+  assert.equal(overview.status, 200);
+  assert.match(overview.headers.get('content-security-policy'), /frame-src 'self'/);
+  const html = await overview.text();
+  assert.match(html, /Compared with current saved revision 2/);
+  assert.match(html, /Workflow rules and actions · 1[\s\S]*decisionActions \/ #1 \/ label[\s\S]*Approve order/);
+  assert.match(html, /events \/ created \/ #3 \/ when \/ value: <code>5000<\/code> → <code>10000<\/code>/);
+  assert.match(html, /in-flight requests/);
+  const frame = html.match(/sandbox="" src="([^"]+)"/)[1];
+  const historical = await fetch(studio.base + frame);
+  assert.equal(historical.status, 200);
+  assert.match(historical.headers.get('content-security-policy'), /form-action 'none'; frame-ancestors 'self'/);
+  const history = await historical.text();
+  assert.doesNotMatch(history, /Updated Northline/);
+  assert.ok(history.includes('href="' + frame + '/intake"'));
+  assert.equal((await fetch(studio.base + frame + '/intake')).status, 200);
+  assert.equal((await fetch(studio.base + frame + '/requests', { method: 'POST', headers: { origin: studio.base },
+    body: new URLSearchParams({ text: 'Do not write this' }) })).status, 404);
+  assert.deepEqual(await studio.current(), next);
+  assert.equal(await readFile(join(directory, 'studio-drafts.json'), 'utf8'), bytes);
+  saved.save({ ...next, title: 'Changed by another Studio instance' }, { active: { ...head, revision: 2 } });
+  assert.equal((await fetch(studio.base + href)).status, 409);
+});

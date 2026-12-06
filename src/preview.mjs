@@ -1,3 +1,4 @@
+import { appReview } from './app-review.mjs';
 import { canReadApp, canReview, canSubmit, canWriteApp } from './access.mjs';
 import { appPages, pagePath, previewPath, studioAppPrefix, studioPath, studioPreviewPath, walkBlocks } from './application.mjs';
 import { createBuiltinRegistry } from './capabilities/builtins.mjs';
@@ -162,11 +163,11 @@ details{margin:1rem 0;padding:1rem;border:1px solid var(--sin-border);border-rad
 .rehearsal-table th,.rehearsal-table td,.values th,.values td{padding:.45rem .65rem;text-align:left;border-bottom:1px solid var(--sin-border)}
 .values>div{min-width:0}.values h2{font-size:1rem}.values .entity-table{overflow:auto}
 summary{font-weight:690;cursor:pointer}.diff{padding:0;list-style:none}
-.diff li{padding:.65rem 0;border-top:1px solid var(--sin-border);overflow-wrap:anywhere}
+.app-review code{white-space:pre-wrap;overflow-wrap:anywhere}.diff li{padding:.65rem 0;border-top:1px solid var(--sin-border);overflow-wrap:anywhere}
 .values{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.75rem}
 .values pre{margin:.25rem 0;padding:.6rem;border-radius:.4rem;background:var(--sin-canvas);white-space:pre-wrap;overflow-wrap:anywhere}
 `;
-function review(app, diff, mode, studio, appPrefix, skippedSamples, targetReport, rehearsal) {
+function review(app, diff, mode, studio, appPrefix, skippedSamples, targetReport, rehearsal, summary) {
   const phone = mode === 'phone';
   const link = (value, title, current) =>
     '<a href="?device=' + value + '"' + (current ? ' aria-current="true"' : '') + '>' + title + '</a>';
@@ -190,7 +191,7 @@ function review(app, diff, mode, studio, appPrefix, skippedSamples, targetReport
     '<div class="review-heading"><div><h1>' + esc(app.title) + '</h1><p>Try the app with sample data. Changes are discarded when the preview server stops.</p></div>' +
     '<nav aria-label="Preview width">' + link('desktop', 'Desktop', !phone) + link('phone', 'Phone', phone) + '</nav></div>' +
     targetNotes + '<div class="preview-stage"><iframe class="' + (phone ? 'phone' : 'desktop') + '" title="' + (phone ? 'Phone' : 'Desktop') +
-    ' app preview" sandbox="allow-forms allow-same-origin" src="' + esc(pagePath(app.id, 'home', undefined, appPrefix)) + '"></iframe></div>' + sampleNotes + rehearsal +
+    ' app preview" sandbox="allow-forms allow-same-origin" src="' + esc(pagePath(app.id, 'home', undefined, appPrefix)) + '"></iframe></div>' + sampleNotes + rehearsal + summary +
     (studio ? '<details>' : '<details open>') + '<summary>Blueprint changes</summary>' +
     (diff.entries.length ? '<ul class="diff">' + diff.entries.map(change =>
       '<li><strong>' + esc(change.kind) + ': ' + esc(change.path) + '</strong><div class="values">' +
@@ -211,6 +212,7 @@ export function createPreviewWorkspace({ target, rehearseIntegrations = false } 
   let skippedSamples = [];
   let targetReport;
   let rehearsal = '';
+  let summary = '';
   return {
     registry,
     replace(draft, base, fixtures = []) {
@@ -220,6 +222,7 @@ export function createPreviewWorkspace({ target, rehearseIntegrations = false } 
       const comparison = compareBlueprints(before ?? {}, app);
       targetReport = checkTarget(app);
       rehearsal = rehearsalNotes(app, registry, targetReport);
+      summary = appReview(before, app, registry);
       storage.reset();
       for (const fixture of fixtures) storage.save(fixture.scope, app.id, fixture.collection, fixture.rows);
       skippedSamples = seedSampleRecords(app, registry, storage, fixtures);
@@ -235,7 +238,7 @@ export function createPreviewWorkspace({ target, rehearseIntegrations = false } 
         registry, storage, getDefinitions: () => definitions, studioRoutes, authenticate, appPrefix,
         reviewPath: server ? studioPreviewPath : previewPath,
         previewReview: (mode, actor) => current && canReadApp(current, actor) ?
-          review(current, diff, mode, Boolean(studioRoutes), appPrefix, skippedSamples, targetReport, rehearsal) : null
+          review(current, diff, mode, Boolean(studioRoutes), appPrefix, skippedSamples, targetReport, rehearsal, summary) : null
       };
       return server ? attachAppRuntime(server, options) : createAppServer(options);
     }

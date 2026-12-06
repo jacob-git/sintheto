@@ -1,12 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
+import { appReview } from './app-review.mjs';
+import { entityCollection } from './entities.mjs';
 import { canReadApp } from './access.mjs';
 import { createStudioDraftStore, StaleStudioSaveError } from './studio-drafts.mjs';
 import { editStructure, structurePage, structurePath, structureSection } from './studio-structure.mjs';
 import { applyStudioRepair, inspectStudioImport, repairPath, studioRepairPage } from './studio-repair.mjs';
 import { createDemoIdentity, demoActors } from './demo-identity.mjs';
-import { appPages, previewPath, studioPath as route, studioPreviewPath } from './application.mjs';
+import { appPages, pagePath, previewPath, studioPath as route, studioPreviewPath } from './application.mjs';
 import { loadStarter, loadStarterBlueprint, loadStarterCards } from './starter-templates.mjs';
 import { blueprintDownload, blueprintPage, matchBlueprintRoute } from './blueprints.mjs';
 import { validate } from './definition.mjs';
@@ -14,7 +16,7 @@ import { lightPalette, sinthetoMark, uiFont } from './ui-design.mjs';
 import { tokenCss } from './theme.mjs';
 import { authorBlueprint } from './authoring.mjs';
 import { createPreviewWorkspace } from './preview.mjs';
-import { esc } from './render.mjs';
+import { esc, render } from './render.mjs';
 import { maxBlueprintBytes, text } from './validation.mjs';
 
 const blueprints = route + '/blueprints';
@@ -70,6 +72,9 @@ const css = `
   .revisions{margin:.65rem 0 0;padding:0;list-style:none}
   .revision{display:flex;align-items:center;justify-content:space-between;gap:.65rem;flex-wrap:wrap;padding:.55rem 0;border-top:1px solid var(--sin-border)}
   .revision span{overflow-wrap:anywhere}
+  .revision-review iframe{display:block;width:100%;height:42rem;max-height:72vh;border:1px solid var(--sin-input-border);border-radius:.8rem}
+  .revision-review code{white-space:pre-wrap;overflow-wrap:anywhere}
+  .revision-review .diff>li{margin:.65rem 0}
   .recovery{margin-top:.75rem;padding:.75rem;border:1px solid var(--sin-input-border);border-radius:.65rem}
   .recovery dl{margin:.6rem 0}.recovery dd{margin:0 0 .6rem;white-space:pre-wrap;overflow-wrap:anywhere}
   @media(max-width:450px){.bar div{min-height:3.75rem}.mode{display:none}}
@@ -120,7 +125,9 @@ function studioPage(starterCards, draft, revision, error, goal = '', actor = nul
     '<p class="hint">Restoring creates a new saved revision.</p><ol class="revisions">' + history.map(item =>
       '<li class="revision"><span><strong>Revision ' + item.revision + '</strong><br>' + esc(item.title) +
       '<br><time class="hint" datetime="' + esc(item.updatedAt) + '">' + esc(item.updatedAt.slice(0, 16).replace('T', ' ') + ' UTC') + '</time></span>' +
-      '<form method="post" action="' + route + '/restore-revision">' + version +
+      '<a class="button secondary" href="' + route + '/revision-review/' + esc(local.active.id) + '/' + item.revision +
+    '" aria-label="Review revision ' + item.revision + '">Review</a>' +
+    '<form method="post" action="' + route + '/restore-revision">' + version +
       '<input type="hidden" name="restoreRevision" value="' + item.revision + '">' +
       '<button class="secondary" type="submit" aria-label="Restore revision ' + item.revision + '">Restore</button></form></li>'
     ).join('') + '</ol></details>' : '';
@@ -326,6 +333,44 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
     const showError = (status, error, recovery) => action === '/structure' ?
       showStructure(status, error) : screen(status, error, goal, recovery);
     if (req.method === 'GET') {
+      const historyRoute = /^\/(revision-review|revision-view)\/([a-f0-9-]{36})\/([1-9]\d{0,15})(?:\/([a-z0-9-]+)(?:\/([a-z0-9-]+))?)?$/.exec(action);
+      if (historyRoute) {
+        const [, kind, draftId, number, appId, pageId] = historyRoute;
+        let saved;
+        if (active?.id === draftId) {
+          try { saved = savedDrafts.inspect(active, Number(number)); }
+          catch (error) {
+            return screen(error instanceof StaleStudioSaveError ? 409 : 422, 'Reopen the saved draft before comparing revisions.');
+          }
+        }
+        const identity = demos.actor(req);
+        const actor = saved?.current.id === 'admin-operations' ? identity : null;
+        if (!saved || !canReadApp(saved.current, actor) || !canReadApp(saved.definition, actor)) {
+          return screen(404, 'That saved revision is not available for review.');
+        }
+        const prefix = route + '/revision-view/' + draftId + '/' + number;
+        if (kind === 'revision-view') {
+          const selected = appId === saved.definition.id && appPages(saved.definition)
+            .find(page => page.id === (pageId ?? 'home') && !page.recordSource);
+          if (!selected) return screen(404, 'That revision page is not available.');
+          return { status: 200, headers: {
+            'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; frame-ancestors 'self'; base-uri 'none'"
+          }, body: render(saved.definition, selected, workspace.registry, () => [], undefined, {
+            actor, preview: true, appPrefix: prefix, entities: entityCollection(saved.definition), readEntity: () => []
+          }) };
+        }
+        if (appId) return screen(404, 'That saved revision is not available for review.');
+        return { status: 200, headers: {
+          'content-security-policy': "default-src 'none'; frame-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"
+        }, body: '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+          '<title>Review saved revision</title><style>' + css + '</style></head><body><header class="bar"><div>' +
+          '<a class="brand" href="' + route + '#revision-history">' + sinthetoMark + 'Back to Studio</a></div></header>' +
+          '<main class="revision-review"><h1>Review revision ' + saved.revision + '</h1><p>Compared with current saved revision ' +
+          saved.head + '. This read-only view changes neither the editor nor saved data. Preview pages contain no live or saved records.</p>' +
+          '<iframe title="Read-only preview of revision ' + saved.revision + '" sandbox="" src="' +
+          esc(pagePath(saved.definition.id, 'home', undefined, prefix)) + '"></iframe>' +
+          appReview(saved.definition, saved.current, workspace.registry) + '</main></body></html>' };
+      }
       if (action === '') return screen(200);
       if (action === '/structure') return showStructure(200);
       if (action === '/repair') return showRepair(200);

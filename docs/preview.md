@@ -10,6 +10,15 @@ Open the local review link printed by the command. Use **Desktop** and
 viewport. Both views use the same in-memory preview session. This checks
 responsive layout; it is not native-device or Safari emulation.
 
+**App change review** groups changes by pages, records, workflow rules and
+actions, permissions, and integrations. It identifies affected definitions
+and flags which owners should review changes before publishing. It never
+inspects live records or approves a release. In Studio with a draft directory,
+choose **Review** beside any retained revision to compare that revision with
+the current saved revision and browse its pages in a read-only frame.
+The frame does not load saved records or accept submissions. Reviewing
+does not restore a revision, overwrite the editor, or publish it.
+
 **Blueprint changes** shows added, removed, and changed values with the old
 and new values side by side. Long values and large diffs are abbreviated.
 The optional base and draft must identify the same app.
