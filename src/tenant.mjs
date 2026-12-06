@@ -72,8 +72,10 @@ export function createTenantServer({ root, tenantId, authenticate, configure }) 
   const maxRows = positiveLimit(limits.rowsPerCollection ?? 1000, 'rowsPerCollection', 50_000);
   const maxBytes = positiveLimit(limits.bytesPerCollection ?? 1024 * 1024, 'bytesPerCollection', 16 * 1024 * 1024);
   const maxRequests = positiveLimit(limits.activeRequests ?? 16, 'activeRequests', 256);
+  const maxReceipts = positiveLimit(limits.receipts ?? 2_000, 'receipts', 20_000);
+  const maxReceiptBytes = positiveLimit(limits.receiptBytes ?? 8 * 1024 * 1024, 'receiptBytes', 64 * 1024 * 1024);
   const registryForApp = scopedRegistries(registry, connectorGrants);
-  const storage = createFileStorage(dataDirectory, { maxRows, maxBytes });
+  const storage = createFileStorage(dataDirectory, { maxRows, maxBytes, maxReceipts, maxReceiptBytes });
   return createAppServer({
     directory, registry, assets, renderers, theme, registryForApp, maxRequests, storage,
     getDefinitions: () => loadApps(directory, registry, { registryForApp, maxFiles }),

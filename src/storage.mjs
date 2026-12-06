@@ -8,7 +8,7 @@ export class CollectionLimitError extends Error {
   constructor() { super('This collection has reached its storage limit.'); }
 }
 
-export function createFileStorage(directory, { maxRows = Infinity, maxBytes = Infinity } = {}) {
+export function createFileStorage(directory, { maxRows = Infinity, maxBytes = Infinity, maxReceipts, maxReceiptBytes } = {}) {
   const scopes = new Map([
     ['workflow', directory],
     ['entity', join(directory, 'entities')]
@@ -46,6 +46,6 @@ export function createFileStorage(directory, { maxRows = Infinity, maxBytes = In
         try { unlinkSync(temp); } catch (error) { if (error.code !== 'ENOENT') throw error; }
       }
     },
-    writeReceipt: createReceiptWriter(join(directory, 'receipts'))
+    writeReceipt: createReceiptWriter(join(directory, 'receipts'), { maxReceipts, maxReceiptBytes })
   };
 }

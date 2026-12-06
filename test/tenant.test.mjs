@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { setTimeout as wait } from 'node:timers/promises';
+import { createReceiptWriter, ReceiptLimitError } from '../src/receipts.mjs';
 import { createTenantServer } from '../src/tenant.mjs';
 import { mockCatalogPack } from '../src/packs/mock-catalog.mjs';
 
@@ -152,4 +154,71 @@ test('managed tenant limits reject excess requests and records without changing 
   const limited = await request('/desk', { session });
   assert.equal(limited.status, 507);
   assert.match(await limited.text(), /definition limit/);
+});
+
+test('tenant receipt budget persists across writer recreation and counts encoded bytes and leftover files', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'sintheto-receipt-budget-'));
+  t.after(() => rm(directory, { force: true, recursive: true }));
+  const receipt = {
+    id: '00000000-0000-4000-8000-000000000001',
+    message: 'Résumé 📦'
+  };
+  const body = JSON.stringify(receipt) + '\n';
+  const next = { ...receipt, id: '00000000-0000-4000-8000-000000000002' };
+  const maxReceiptBytes = Buffer.byteLength(body);
+  assert.throws(() => createReceiptWriter(directory, { maxReceiptBytes: maxReceiptBytes - 1 })(
+    'desk', 'requests', receipt), ReceiptLimitError);
+  assert.deepEqual(await readdir(directory), []);
+  createReceiptWriter(directory, { maxReceiptBytes })('desk', 'requests', receipt);
+  const recovered = createReceiptWriter(directory, { maxReceiptBytes });
+  recovered('desk', 'requests', { ...receipt, message: 'Replay must not replace receipt' });
+  const filename = 'desk.requests.' + receipt.id + '.json';
+  assert.equal(await readFile(join(directory, filename), 'utf8'), body);
+  assert.throws(() => recovered('another-desk', 'requests', next), ReceiptLimitError);
+  await writeFile(join(directory, '.abandoned.tmp'), 'leftover');
+  const countLimited = createReceiptWriter(directory, { maxReceipts: 2 });
+  assert.throws(() => countLimited('another-desk', 'requests', next), ReceiptLimitError);
+  assert.deepEqual((await readdir(directory)).sort(), ['.abandoned.tmp', filename]);
+  await rm(join(directory, '.abandoned.tmp'));
+  countLimited('another-desk', 'requests', next);
+  assert.equal((await readdir(directory)).length, 2);
+});
+
+test('background receipt jobs share a tenant cap across apps while foreground requests proceed', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'sintheto-tenant-receipts-'));
+  t.after(() => rm(root, { force: true, recursive: true }));
+  assert.throws(() => createTenantServer({
+    root, tenantId: 'invalid', authenticate, configure: () => ({ limits: { receipts: 0 } })
+  }), /receipts must be an integer/);
+  const request = await listen(t, createTenantServer({
+    root, tenantId: 'alpha', authenticate, configure: () => ({ limits: { receipts: 1 } })
+  }));
+  const read = async id => JSON.parse(await readFile(join(root, 'alpha', 'records', id + '.requests.json'), 'utf8'))[0];
+  const receipts = join(root, 'alpha', 'records', 'receipts');
+  const session = 'alpha';
+  for (const id of ['desk', 'another-desk']) {
+    const blueprint = app(id, 'Receipt demo');
+    blueprint.blocks[0].durable = {
+      onEnter: [{ state: 'submitted', action: 'write-receipt', message: 'Demo receipt',
+        retry: { maxAttempts: 2, delayMs: 100 } }]
+    };
+    await writeFile(join(root, 'alpha', 'apps', id + '.json'), JSON.stringify(blueprint));
+  }
+  const submit = id => request('/' + id + '/requests', { session, data: { text: 'Synthetic task' } });
+  const responses = await Promise.all([submit('desk'), submit('another-desk')]);
+  assert.deepEqual(responses.map(response => response.status), [303, 303]);
+  let jobs;
+  for (let i = 0; i < 50; i++) {
+    const page = await request('/desk', { session });
+    assert.equal(page.status, 200);
+    assert.match(await page.text(), /Synthetic task/);
+    jobs = await Promise.all(['desk', 'another-desk'].map(async id => (await read(id)).run.jobs[0]));
+    if (jobs.every(job => ['failed', 'completed'].includes(job.status))) break;
+    await wait(60);
+  }
+  assert.deepEqual(jobs.map(job => job.status).sort(), ['completed', 'failed']);
+  assert.equal(jobs.find(job => job.status === 'failed').attempts, 2);
+  const files = await readdir(receipts);
+  assert.equal(files.length, 1);
+  assert.ok(files[0].endsWith('.' + jobs.find(job => job.status === 'completed').id + '.json'));
 });

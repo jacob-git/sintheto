@@ -54,9 +54,24 @@ tenant-wide catalog can still describe what the host installed; the catalog
 is not a grant. Plug-in implementation code itself must be trusted.
 
 Dedicated tenants default to 50 definition files, 1,000 rows and 1 MiB
-per entity or workflow collection, and 16 active HTTP requests. To
-override these, return `limits` with `apps`, `rowsPerCollection`,
-`bytesPerCollection`, or `activeRequests` from `configure`. The file
-and collection limits apply to background work too. A rejected write
-leaves the prior collection intact. These limits do not cap cumulative
-receipt storage, terminate stuck plug-ins, or provide a hosted sandbox.
+per entity or workflow collection, 16 active HTTP requests, and 2,000
+receipt files or 8 MiB of receipt contents across all apps (whichever
+limit is reached first). To override these, return `limits` with `apps`,
+`rowsPerCollection`, `bytesPerCollection`, `activeRequests`, `receipts`,
+or `receiptBytes` from `configure`. The file and collection limits apply
+to background work too. A rejected write leaves existing data intact.
+
+When a background job cannot write a new receipt, it follows its
+configured retry policy and is marked failed when attempts run out.
+Replaying a receipt already on disk does not consume quota or change
+its contents. Usage includes existing files and orphaned temporary
+files, including after a restart. Inspect or archive retained files with the
+runtime stopped; receipts must not be pruned while a job might replay
+them. There is no automatic eviction or job redrive.
+
+Run only one writer process per tenant storage directory. Quota checks
+and publication run synchronously within that writer; they do not guard
+against simultaneous processes, external filesystem writes, or disk
+usage outside the receipt directory. Use a filesystem quota for a hard
+deployment-wide disk limit. These limits do not terminate stuck plug-ins
+or provide CPU/memory isolation or a hosted sandbox.

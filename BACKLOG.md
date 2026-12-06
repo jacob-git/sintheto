@@ -10,7 +10,7 @@ Use Northline Spend Desk as the first quality benchmark. Prove the same capabili
 
 ## How to work through this file
 
-- **Current focus is SIN-503c, shared-host execution limits.** Local managed releases can require an independent reviewer for an exact snapshot (SIN-504b1); production audit retention and identity are still open (SIN-504b). Human and provider timing remains open (SIN-405). Live provider connection and evaluation (SIN-413 and SIN-412) remain open. Customer confirmation (SIN-801) and real-device checks (SIN-311) are still open.
+- **Current focus is SIN-503c, shared-host execution limits.** Dedicated tenants now enforce receipt count and byte budgets in the single-writer runtime (SIN-503c1); process-level execution limits remain open. Local managed releases can require an independent reviewer for an exact snapshot (SIN-504b1); production audit retention and identity are still open (SIN-504b). Human and provider timing remains open (SIN-405). Live provider connection and evaluation (SIN-413 and SIN-412) remain open. Customer confirmation (SIN-801) and real-device checks (SIN-311) are still open.
 - **Independent work.** The mixed-load baseline is verified; production workload targets remain under SIN-505e. SIN-406 awaits a configured provider for live verification.
 - Work one ticket at a time. Follow the sequence below, pull forward a named prerequisite when it blocks the current ticket, and use stable ticket IDs in changes and discussions.
 - Update the checkbox and current focus after verifying the acceptance check. Record the browser, test, fixture, or pilot evidence where the next person can find it. Split a ticket when it contains independently shippable work.
@@ -156,6 +156,7 @@ Use Northline Spend Desk as the first quality benchmark. Prove the same capabili
   - Verified with an embedded host identity adapter and fictional Studio sessions. Production identity-provider configuration is separate.
 - [x] **SIN-503a Dedicated tenant runtime boundaries.** Gate all routes on verified membership and isolate definitions, records, capability registries, and workflow workers. [Embedding and trust model](docs/tenant-isolation.md).
 - [x] **SIN-503b App-scoped connector grants and basic quotas.** Deny ungranted operations, and cap definition count, collection capacity, and concurrent requests.
+- [x] **SIN-503c1 Dedicated tenant receipt budgets.** Cap total receipt files and bytes across apps and restarts without breaking receipt replay; verify enforcement with concurrent foreground traffic and background writes.
 - [ ] **SIN-503c Hard limits for shared hosting.** Prove execution cancellation, CPU/memory and cumulative receipt limits under foreground and background load before offering multi-tenant hosting.
 - [x] **SIN-504a Local release history and action trace.** Record activation and rollback operators, summarize blueprint capabilities, and tie successful runtime actions to the exact release and definition.
 - [x] **SIN-504b1 Local managed release review gate.** Stage a pinned snapshot, show validation and compatibility checks, require a distinct trusted operator, and log who prepared and approved activations or rollbacks. [Operator guide](docs/releases.md#require-independent-release-review).
