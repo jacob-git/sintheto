@@ -101,6 +101,9 @@ export const appCss = `
 .browse-detail-pattern>div{min-width:0}
 .entity-detail a{display:inline-block;margin-bottom:.5rem;font-size:.88rem}
 .entity-detail dl{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1fr);gap:.4rem .85rem;margin:.45rem 0 .9rem}
+.entity-conflict ul{display:grid;gap:.45rem;list-style:none;margin:.65rem 0;padding:0}
+.entity-conflict li{padding:.6rem .7rem;border:1px solid var(--sin-border);border-radius:.55rem;overflow-wrap:anywhere}
+.entity-detail .entity-conflict dl{margin-bottom:0}
 .entity-detail dt,.record-facts dt,.workflow-values dt,.workflow-register-cards dt{color:var(--sin-muted);font-size:.78rem;font-weight:650;overflow-wrap:anywhere}
 .entity-detail dd,.record-facts dd,.workflow-values dd,.workflow-register-cards dd{margin:0;overflow-wrap:anywhere}
 .record-facts,.workflow-values,.workflow-register-cards dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8.75rem),1fr));gap:.5rem .8rem;margin:.55rem 0 0}

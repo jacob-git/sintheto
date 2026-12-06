@@ -1,5 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { readEntityForm } from './entities.mjs';
+import { fingerprint } from './fingerprint.mjs';
+
+export const entityRevisionField = '_sintheto_revision';
+export const entityRevision = row => fingerprint(row);
 
 const limit = 1000;
 export const missingReference = Symbol('unassigned reference');
@@ -39,10 +43,17 @@ export function createEntityOperations({ entities, readEntity, saveEntity }) {
     const index = rows.findIndex(row => row.id === recordId);
     if (index === -1) return { status: 404, message: 'Record not found.' };
     const parsed = readEntityForm(entity, form, readEntity);
+    const tokens = form.getAll(entityRevisionField);
+    if (tokens.length !== 1 || tokens[0] !== entityRevision(rows[index])) {
+      return { status: 409, code: 'entity-revision-conflict',
+        message: 'This editor is out of date. Review the latest record before saving again.',
+        attemptedValues: parsed.values };
+    }
     if (parsed.error) return { status: 422, message: parsed.error };
     const conflict = uniqueConflict(entity, rows, parsed.values, recordId);
     if (conflict) return conflict;
-    const record = { ...rows[index], values: parsed.values };
+    // Rotate even if a later edit restores all of the prior field values.
+    const record = { ...rows[index], revision: randomUUID(), values: parsed.values };
     rows[index] = record;
     saveEntity(entityId, rows);
     return { record };

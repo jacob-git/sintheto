@@ -17,6 +17,17 @@ sink. It covers process interruption and save failure, not a guarantee
 against filesystem or power loss. It does not provide exactly-once
 delivery for external systems.
 
+## Edit conflict recovery
+
+Editable entity lists include the record's revision in every save form.
+If another save changed the record, the server returns HTTP 409 instead of
+overwriting it. The conflict shows current values alongside the valid
+unsaved submission and loads the latest values into the editor. No edits
+are merged automatically. Refresh older forms before saving; direct host
+submissions must use the revision supplied by a fresh editor.
+A revision still changes when an edit restores old values, so an old form
+cannot become valid again. Existing records need no migration.
+
 ## Offline backup and migration
 
 Stop Sintheto before taking a backup. The local format does not make a cross-file live snapshot. Use an output path outside the data directory:

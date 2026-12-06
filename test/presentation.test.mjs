@@ -61,7 +61,10 @@ test('one blueprint uses default and customer tables with the same bounded data 
   const recordId = new URL(recordLink, stock).searchParams.get('entries.record');
   const editable = await fetchPage(custom, recordLink);
   assert.match(editable, /Save record/);
-  const saved = await send(custom, '/directory/entries/' + recordId, { name: 'Alice Updated', area: 'North' });
+  const [, revision] = editable.match(/name="_sintheto_revision" value="([a-f0-9]{64})"/);
+  const saved = await send(custom, '/directory/entries/' + recordId, {
+    name: 'Alice Updated', area: 'North', _sintheto_revision: revision
+  });
   assert.equal(saved.status, 303);
   await saved.text();
   assert.match(await fetchPage(stock, recordLink), /Alice Updated/);

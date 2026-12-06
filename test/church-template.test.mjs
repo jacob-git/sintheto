@@ -38,10 +38,14 @@ test('ministry starter schedules a service, fills the roster, and exposes a read
   assert.match(roster, /Greeter · west doors/);
   assert.doesNotMatch(roster, /Greeter · east doors|Welcome desk host/);
   const editPath = app + '/roster' + params + '&rota.record=' + west;
-  assert.match(await get(editPath), /Save record/);
-  const values = { role: 'Greeter · west doors', service: morning, arrival: '09:00',
+  const editor = await get(editPath);
+  assert.match(editor, /Save record/);
+  const [, revision] = editor.match(/name="_sintheto_revision" value="([a-f0-9]{64})"/);
+  const values = { _sintheto_revision: revision, role: 'Greeter · west doors', service: morning, arrival: '09:00',
     meeting: 'West lobby welcome desk', notes: 'Pick up the name tags.' };
-  assert.equal((await post(app + '/rota/' + west, { ...values, volunteer: jordan })).status, 409);
+  const duplicate = await post(app + '/rota/' + west, { ...values, volunteer: jordan });
+  assert.equal(duplicate.status, 409);
+  assert.match(duplicate.html, /A record already uses this combination/);
   const assignPath = app + '/rota/' + west + params;
   assert.ok((await get(editPath)).includes('action="' + assignPath.replaceAll('&', '&amp;') + '"'));
   const assigned = await post(assignPath, { ...values, volunteer: taylor });

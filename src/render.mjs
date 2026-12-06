@@ -43,7 +43,7 @@ export function render(app, current, registry, readRecords, record, entityAccess
     appId: app.id, appPrefix, pageId: current.id, readRecords, record, registry, ...dataAccess,
     pageState: createPageState({ appId: app.id, appPrefix, page: current, query: entityAccess?.query ?? new URLSearchParams(), readEntity: entityAccess?.readEntity }),
     renderBlocks: blocks => blocks.map(block => {
-      const target = formIssue && (block.type === 'workflow' && block.id === formIssue.blockId ||
+      const target = formIssue && ((block.type === 'workflow' || block.type === 'entity-list') && block.id === formIssue.blockId ||
         block.type === 'workflow-intake' && block.source === formIssue.blockId);
       const markup = registry.get(block.type).render(block, target ? { ...context, formIssue } : context);
       const tokens = theme.componentTokens(block.type);

@@ -248,6 +248,9 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
         if (block.type === 'workflow' && [409, 422].includes(result.status)) {
           return renderPage(result.status, intakePage ?? page, undefined, { blockId, recordId: actionSegments[0], data, error: result });
         }
+        if (block.type === 'entity-list' && result.code === 'entity-revision-conflict') {
+          return renderPage(409, page, undefined, { blockId, recordId: actionSegments[0], error: result });
+        }
         return problem(res, result.status, result.message);
       }
       if (writeAudit) {

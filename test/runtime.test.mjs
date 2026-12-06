@@ -228,15 +228,41 @@ test('the JSON directory searches, filters, sorts, paginates, looks up, and upda
   assert.match(detail, /Record details/);
   assert.match(detail, /value="Ada Lane"/);
   assert.match(detail, /value="true" selected/);
-  assert.equal((await post(url, '/directory/entries/' + ida, { name: 'Ada Updated', area: 'West', priority: 'wrong' })).status, 422);
+  const tokenFrom = html => html.match(/name="_sintheto_revision" value="([a-f0-9]{64})"/)?.[1];
+  const revision = tokenFrom(detail);
+  assert.ok(revision);
+  const openAgain = async () => (await get(url, '/directory?entries.record=' + ida)).html;
+  const secondTab = tokenFrom(await openAgain());
+  assert.equal(secondTab, revision);
+  const path = '/directory/entries/' + ida;
+  assert.equal((await post(url, path, { _sintheto_revision: revision, name: 'Ada Updated', area: 'West', priority: 'wrong' })).status, 422);
   assert.match((await get(url, '/directory?entries.record=' + ida)).html, /value="Ada Lane"/);
-  const changed = await post(url, '/directory/entries/' + ida, { name: 'Ada Updated', area: 'West', priority: '3', active: 'false' });
+  const changed = await post(url, path, { _sintheto_revision: revision, name: 'Ada Updated', area: 'West', priority: '3', active: 'false' });
   assert.deepEqual(changed, { status: 303, location: '/directory' });
   const fresh = (await get(url, '/directory?entries.record=' + ida)).html;
   assert.match(fresh, /value="Ada Updated"/);
   assert.match(fresh, /value="West"/);
   assert.match(fresh, /value="false" selected/);
   assert.match((await get(url, '/directory?entries.q=updated')).html, /1 matching record/);
+  const stale = await fetch(url + path + '?entries.q=updated', {
+    method: 'POST', headers: { origin: url }, body: new URLSearchParams({
+      _sintheto_revision: secondTab, name: 'Ada <Tab two>', area: 'North', priority: '4', active: 'true'
+    })
+  });
+  assert.equal(stale.status, 409);
+  const recovery = await stale.text();
+  assert.match(recovery, /role="alert"[^>]+autofocus>This editor is out of date/);
+  assert.match(recovery, /<dt>Current<\/dt><dd>Ada Updated<\/dd><dt>Not saved<\/dt><dd>Ada &lt;Tab two&gt;<\/dd>/);
+  assert.match(recovery, /value="West"/);
+  assert.equal(tokenFrom(recovery), tokenFrom(fresh));
+  assert.notEqual(tokenFrom(recovery), revision);
+  assert.equal((await post(url, path, { name: 'Missing revision' })).status, 409);
+  assert.equal((await post(url, path, { _sintheto_revision: tokenFrom(recovery), name: 'Ada Lane',
+    area: 'North', priority: '12', active: 'true' })).status, 303);
+  assert.notEqual(tokenFrom(await openAgain()), revision);
+  assert.equal((await post(url, path, { _sintheto_revision: revision, name: 'Replayed form',
+    area: 'North', priority: '12', active: 'true' })).status, 409);
+  assert.match(await openAgain(), /value="Ada Lane"/);
   assert.equal((await post(url, '/directory/entries/not-found', { name: 'No', area: 'No' })).status, 404);
   const createdReadonly = await post(url, '/directory-readonly/create-entry', { name: 'Read only', area: 'East' });
   assert.equal(createdReadonly.status, 303);

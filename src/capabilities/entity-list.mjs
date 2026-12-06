@@ -1,5 +1,5 @@
 import { pagePath } from '../application.mjs';
-import { createEntityOperations, listEntityRecords, missingReference } from '../entity-operations.mjs';
+import { createEntityOperations, entityRevision, entityRevisionField, listEntityRecords, missingReference } from '../entity-operations.mjs';
 import { defaultPresentation } from '../presentation.mjs';
 import { esc } from '../render.mjs';
 import { fail, id, list, shape, text } from '../validation.mjs';
@@ -180,12 +180,23 @@ export const entityListCapability = {
         '<li' + (row.selected ? ' data-selected' : '') + '><dl>' + headers.map((label, i) =>
           '<dt>' + esc(label) + '</dt><dd>' + esc(row.cells[i]) + '</dd>').join('') +
         '</dl>' + recordLink(row) + '</li>').join('') + '</ul>' : '';
-    const found = !block.selection && current('record') ? createEntityOperations(context).lookup(entity.id, limit('record', 60)) : null;
-    const detail = found ? '<section class="entity-detail"><h3>Record details</h3><a href="' + link({ record: '' }) +
+    const issue = context.formIssue?.blockId === block.id ? context.formIssue : undefined;
+    const requestedRecord = issue?.recordId ?? limit('record', 60);
+    const found = !block.selection && requestedRecord ? createEntityOperations(context).lookup(entity.id, requestedRecord) : null;
+    const attempted = issue?.error.attemptedValues;
+    const display = (field, value) => entityDisplayValue(field, value, context) || 'Not set';
+    const differences = found && attempted ? entity.fields.filter(field => found.values[field.id] !== attempted[field.id])
+      .map(field => '<li><strong>' + esc(field.label) + '</strong><dl><dt>Current</dt><dd>' +
+        display(field, found.values[field.id]) + '</dd><dt>Not saved</dt><dd>' + display(field, attempted[field.id]) + '</dd></dl></li>').join('') : '';
+    const conflict = issue ? '<div class="entity-conflict"><p class="workflow-form-error" role="alert" tabindex="-1" autofocus>' +
+      esc(issue.error.message) + '</p><p>Your changes were not saved. The editor below shows the current values.</p>' +
+      (differences ? '<ul>' + differences + '</ul>' : '') + '</div>' : '';
+    const detail = found ? '<section class="entity-detail"><h3>Record details</h3>' + conflict + '<a href="' + link({ record: '' }) +
       '">Close details</a><dl>' + entity.fields.map(field => '<dt>' + esc(field.label) + '</dt><dd>' +
       entityDisplayValue(field, found.values[field.id], context) + '</dd>').join('') +
       (status ? '<dt>' + esc(status.label) + '</dt><dd>' + esc(status[state(found)]) + '</dd>' : '') + '</dl>' +
       (block.editable ? '<form method="post" action="' + appPrefix + '/' + appId + '/' + block.id + '/' + esc(found.id) + esc(entityListReturnQuery(block, query)) + '">' +
+        '<input type="hidden" name="' + entityRevisionField + '" value="' + entityRevision(found) + '">' +
         renderEntityFields(entity, context, found.values) + '<button type="submit">Save record</button></form>' : '') + '</section>' :
       !block.selection && current('record') ? '<p>That record was not found.</p>' : '';
     const pager = '<nav class="entity-pager" aria-label="' + esc(block.heading) + ' pagination">' +
