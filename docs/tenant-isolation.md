@@ -75,3 +75,49 @@ against simultaneous processes, external filesystem writes, or disk
 usage outside the receipt directory. Use a filesystem quota for a hard
 deployment-wide disk limit. These limits do not terminate stuck plug-ins
 or provide CPU/memory isolation or a hosted sandbox.
+
+## Optional process watchdog
+
+Hosts can run each tenant listener and its background worker in a dedicated
+Node process instead of embedding them together:
+
+```js
+import { startTenantProcess } from '@pallattu/sintheto';
+
+const runtime = startTenantProcess({
+  root: './tenant-data',
+  tenantId: 'acme',
+  hostModule: './trusted-tenant-host.mjs',
+  startupMs: 10_000,
+  heartbeatMs: 2_000
+});
+const { url } = await runtime.ready;
+runtime.exited.then(status => reportTenantStopped('acme', status));
+```
+
+The host module exports a default setup function that accepts `{ tenantId }`
+and returns the trusted `authenticate` and optional `configure` functions
+from the embedding example. Keep this module outside blueprint storage.
+The child binds to loopback on an available port, or the explicit `port`.
+It does not inherit the supervisor's environment or Node flags; pass only
+necessary tenant-scoped values in `env`. Use an explicit host diagnostics
+sink if needed. The supervisor's status reports only the exit reason and
+process status, not tenant records or credentials.
+
+A missed heartbeat stops that child process without stopping other tenants.
+A synchronous callback stuck in a request or background scan cannot respond
+to its heartbeat. The supervisor also stops children that do not start in
+time. `await runtime.stop()` terminates the child and waits for it to exit;
+this is a forced stop, not a graceful drain. There is no automatic restart.
+Before replacing an exited runtime, the host should inspect the exit reason
+and reconcile interrupted work. A single supervisor prevents two child writers
+for the same tenant path; deployments must still prevent duplicate supervisors
+or a separate embedded writer from using that path.
+
+The watchdog is not a CPU or memory quota, a security sandbox, or a per-request
+deadline. An asynchronous operation may hang without blocking the heartbeat.
+A process may exhaust shared resources before the watchdog acts, and a forced
+stop cannot undo an external side effect. Use deployment-level controls for
+hard CPU/memory/disk budgets, a non-shared privilege boundary, and cleanup of
+the whole process group if the supervisor dies. This is not approval for
+multi-tenant hosting with untrusted plug-ins.
