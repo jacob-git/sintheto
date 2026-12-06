@@ -66,6 +66,12 @@ export const appCss = `
 .workflow-rows form label{display:inline-flex;align-items:center;gap:.4rem;font-size:.84rem;color:var(--sin-text)}
 .workflow-rows form.workflow-decision-form{padding:.6rem 0;border-top:1px solid var(--sin-border)}
 .workflow-rows .workflow-decision-form label:has(textarea){display:grid;flex-basis:100%;max-width:34rem}
+.workflow-decision-options{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.65rem}
+.workflow-decision-options>details{min-width:0;max-width:100%}
+.workflow-decision-options>details[open]{flex-basis:100%}
+.workflow-decision-options summary{display:list-item;width:fit-content;min-height:2.65rem;padding:.6rem .75rem;border:1px solid var(--sin-input-border);border-radius:.6rem;background:var(--sin-surface);color:var(--sin-text);cursor:pointer;font-size:.86rem;font-weight:680}
+.workflow-decision-options summary:hover,.workflow-decision-options details[open]>summary{border-color:var(--sin-accent);background:var(--sin-accent-surface);color:var(--sin-accent-text)}
+.workflow-rows .workflow-decision-options form{margin:.35rem 0 0;padding:.5rem 0 0;border-top:0}
 .workflow-history{margin-top:1.35rem}
 .workflow-history ol{list-style:none;margin:.65rem 0;padding:0;border-inline-start:2px solid var(--sin-border)}
 .workflow-history li{padding:.2rem .75rem .7rem;overflow-wrap:anywhere}

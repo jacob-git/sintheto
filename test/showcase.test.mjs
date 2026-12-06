@@ -115,6 +115,8 @@ test('one showcase serves the Northline and Facilities flagship workflows with i
   assert.match(queue, /href="#workflow-spend\.[0-9a-f-]{36}">Jump to first result/);
   assert.match(queue, /Inventory scanners<\/a><\/strong><span class="record-state">Escalated review[\s\S]*Storage crates<\/a><\/strong><span class="record-state">Standard review/);
   assert.match(queue, /Page 1 of 2/);
+  assert.match(queue, /<details name="workflow-spend\.[0-9a-f-]{36}-decisions"><summary aria-label="Approve purchase · Inventory scanners">/);
+  assert.doesNotMatch(queue, /<details name="workflow-spend\.[^"]+" open/);
   const secondPage = await get('/northline/requests?spend.page=2');
   assert.match(secondPage, /Page 2 of 2/);
   assert.match(secondPage, /Spare barcode scanners for inbound/);
@@ -134,6 +136,8 @@ test('one showcase serves the Northline and Facilities flagship workflows with i
   const noConfirmation = await submit('/northline/spend/' + id, { current: 'escalated-review', decision: 'approve-escalated' });
   assert.equal(noConfirmation.status, 422);
   assert.match(noConfirmation.html, /aria-label="Confirm approval decision · Inventory scanners" aria-invalid="true"[^>]*autofocus/);
+  assert.match(noConfirmation.html, /<details name="workflow-spend\.[0-9a-f-]{36}-decisions" open><summary aria-label="Approve purchase · Inventory scanners">/);
+  assert.equal((noConfirmation.html.match(/-decisions" open/g) ?? []).length, 1);
   const approved = await submit('/northline/spend/' + id, { current: 'escalated-review', decision: 'approve-escalated', approved: 'yes', decisionReason: 'Replaces failed equipment', _sintheto_focus: 'record' });
   assert.deepEqual({ status: approved.status, location: approved.location }, { status: 303, location: '/northline/requests#workflow-filters-spend' });
   assert.doesNotMatch(await get('/northline/requests'), /Inventory scanners/);

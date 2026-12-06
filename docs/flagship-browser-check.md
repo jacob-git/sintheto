@@ -1,6 +1,6 @@
 # Flagship browser acceptance
 
-Checked on December 5, 2026 with headless Chromium 158.0.8127.0
+Checked on December 6, 2026 with headless Chromium 158.0.8127.0
 on Linux at 1280 × 720 and at 390 × 844 with a mobile/touch viewport.
 Both runs opened a fresh local showcase with synthetic records.
 This verifies Chromium at two sizes, not a physical phone, Safari,
@@ -9,13 +9,12 @@ zoom or screen-reader behavior.
 | Area | Browser result |
 | --- | --- |
 | Northline intake | Skip link lands after navigation. A negative amount returns focus to the invalid field and preserves the other entries. Correcting the amount opens the newly created record and focuses its heading. |
-| Northline review | Escalated request appears above standard work. Keyboard search and the first-result link reach the request. After approval removes it from the view, focus returns to the filters and the empty-results message appears. |
+| Northline review | Escalated request appears above standard work. Keyboard search and the first-result link reach the request. At both widths the first page shows 24 compact decision choices and no open reason fields. Keyboard activation opens a decision; an invalid reason reopens only that decision, retains confirmation, and focuses the reason field. After approval, focus returns to the filters. |
 | Northline register | Desktop uses a table and phone width uses cards. Decisions retain reasons and dates. The walkthrough reconciles to 26 purchases, 14 pending, 4 escalated, and $22,005 approved. |
 | Facilities workflow | The search form finds only TC-104. Reporting a fault puts it on hold; a duplicate puts focus on Equipment. The chair stays on hold through triage, repair, and release review. Confirming the return by keyboard makes it Available, and the work order remains in the register. |
 | Layout and design | Captures were checked for hierarchy, visible focus, readable labels, mobile cards, and horizontal page overflow. The current scope passes. The work below tracks density and real-device coverage rather than treating viewport checks as full design approval. |
 
-Remaining work: **SIN-025** (P2) reduces repeated actions in the Northline
-queue; **SIN-026** (P2) makes the mobile Facilities board easier to scan.
+Remaining work: **SIN-026** (P2) makes the mobile Facilities board easier to scan.
 **SIN-311** (P1 before pilot) covers physical phones, other browsers, and
 assistive technology. **SIN-017b** tracks real overdue work; escalated
 purchases in this showcase are not a substitute for a deadline.

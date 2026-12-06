@@ -149,11 +149,12 @@ function renderIntake(block, route, { locale: { t }, entities, readEntity }, iss
 
 export const workflowCapability = {
   validate(block, at) {
-    shape(block, ['type', 'id', 'heading', 'fieldLabel', 'initial', 'states', 'numberFields', 'textFields', 'referenceFields', 'exclusiveActive', 'events', 'durable', 'access', 'pageSize', 'queueFilters', 'decisionActions', 'queuePriority', 'intakePage', 'detailPage'], at);
+    shape(block, ['type', 'id', 'heading', 'fieldLabel', 'initial', 'states', 'numberFields', 'textFields', 'referenceFields', 'exclusiveActive', 'events', 'durable', 'access', 'pageSize', 'queueFilters', 'compactDecisions', 'decisionActions', 'queuePriority', 'intakePage', 'detailPage'], at);
     text(block.heading, at + '.heading');
     if (Object.hasOwn(block, 'pageSize') && (!Number.isInteger(block.pageSize) || block.pageSize < 1 || block.pageSize > 100)) {
       fail(at + ': pageSize must be an integer from 1 to 100');
     }
+    if (Object.hasOwn(block, 'compactDecisions') && typeof block.compactDecisions !== 'boolean') fail(at + ': compactDecisions must be true or false');
     if (Object.hasOwn(block, 'queueFilters') && typeof block.queueFilters !== 'boolean') fail(at + ': queueFilters must be true or false');
     text(block.fieldLabel, at + '.fieldLabel'); list(block.states, at + '.states');
     const states = new Set();
@@ -242,13 +243,23 @@ export const workflowCapability = {
           '<input type="hidden" name="current" value="' + esc(record.state) + '">' +
           (action ? '<input type="hidden" name="decision" value="' + action.id + '">' : '') + reason + confirmation + buttons + '</form>';
       }
-      const actions = (plain.length ? decisionForm(null, plain.map(next => {
+      const plainActions = plain.length ? decisionForm(null, plain.map(next => {
         const label = t(block.states.find(state => state.id === next).label);
         return '<button aria-label="' + esc(label + ' · ' + record.text) + '" name="next" value="' + esc(next) + '">' + esc(label) + '</button>';
-      }).join('')) : '') + named.map(action => {
+      }).join('')) : '';
+      const namedActions = named.map(action => {
         const label = t(action.label);
-        return decisionForm(action, '<button type="submit" aria-label="' + esc(label + ' · ' + record.text) + '">' + esc(label) + '</button>');
+        const accessibleLabel = esc(label + ' · ' + record.text);
+        const form = decisionForm(action, '<button type="submit" aria-label="' + accessibleLabel + '">' + esc(label) + '</button>');
+        if (!block.compactDecisions) return form;
+        // Native disclosure works without scripts. Open the attempted action
+        // before browser autofocus runs on a returned validation error.
+        return '<details name="' + esc(anchor + '-decisions') + '"' +
+          (rowError && action.id === attempted ? ' open' : '') + '><summary aria-label="' +
+          accessibleLabel + '">' + esc(label) + '</summary>' + form + '</details>';
       }).join('');
+      const actions = plainActions + (namedActions && block.compactDecisions ?
+        '<div class="workflow-decision-options">' + namedActions + '</div>' : namedActions);
       const values = workflowFields(block).filter(field => record.values?.[field.id] !== undefined)
         .map(field => '<div><dt>' + esc(t(field.label)) + '</dt><dd>' + esc(workflowValue(field, record.values[field.id], context)) + '</dd></div>').join('');
       const title = block.detailPage ?

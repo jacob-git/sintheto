@@ -59,6 +59,7 @@
           "initial": "intake",
           "pageSize": 12,
           "queueFilters": true,
+          "compactDecisions": true,
           "queuePriority": ["escalated-review", "standard-review"],
           "intakePage": "intake",
           "detailPage": "purchase",
