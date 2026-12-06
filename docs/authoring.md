@@ -44,3 +44,5 @@ configuration. Edits also require the matching base fingerprint and preserve
 existing app, route, entity, action and workflow state identifiers. These checks
 are not migrations or approvals; review changes before deploying, particularly
 new or modified workflow actions.
+
+For repeatable synthetic jobs, request data, and the live-provider gate, see [Authoring evaluation](authoring-evaluation.md).
