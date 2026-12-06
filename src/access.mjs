@@ -26,7 +26,7 @@ export function validateWorkflowAccess(block, at) {
   shape(block.access, ['submitRoles', 'reviewRoles'], at + '.access');
   roleList(block.access.submitRoles, at + '.access.submitRoles');
   roleList(block.access.reviewRoles, at + '.access.reviewRoles');
-  if (block.events || block.durable?.timers) fail(at + ': protected workflows do not support automatic state changes');
+  if (block.durable?.timers) fail(at + ': protected workflows do not support automatic state changes');
 }
 export function validateAccessLinks(block, app, at) {
   if (!block.access) return;

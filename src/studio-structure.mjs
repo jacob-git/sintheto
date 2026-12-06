@@ -34,7 +34,7 @@ function numericRules(events) {
   function visit(actions, path) {
     for (const [i, action] of actions.entries()) {
       const at = path + '.' + i;
-      if (action.when && Object.hasOwn(action.when, 'value')) rules.push([at, action.when]);
+      if (action.when && Object.hasOwn(operatorLabels, action.when.op)) rules.push([at, action.when]);
       if (action.then) visit(action.then, at + '.then');
       if (action.else) visit(action.else, at + '.else');
     }

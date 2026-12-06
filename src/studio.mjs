@@ -20,7 +20,7 @@ import { acceptAuthoringResponse, AuthoringMigrationError, authorBlueprint, crea
 import { compareBlueprints, createPreviewWorkspace } from './preview.mjs';
 import { setupCopyPath } from './get-started.mjs';
 import { esc, render } from './render.mjs';
-import { workflowComparisonLabels } from './workflow-rules.mjs';
+import { workflowComparisonLabels, workflowReferenceLabels } from './workflow-rules.mjs';
 import { planWorkflowRehearsal, runWorkflowRehearsal } from './workflow-rehearsal.mjs';
 import { maxBlueprintBytes, text } from './validation.mjs';
 
@@ -268,8 +268,8 @@ function handoffPage({ version, draft, flow, message, response, registry, starte
           trace.map(step => '<li><code>' + esc(step.path) + '</code>: ' + (step.kind === 'set-state' ?
             'Set state to <strong>' + esc(step.state) + '</strong>' :
             esc(step.field ?? 'State') + ' = <strong>' + esc(step.value ?? '(not set)') + '</strong>; rule ' +
-            esc(workflowComparisonLabels[step.comparison] ?? 'equals') + ' <strong>' + esc(step.operand) +
-            '</strong> — ' + (step.matched ? 'matched' : 'did not match')) + '</li>').join('') + '</ol>' :
+            esc(workflowComparisonLabels[step.comparison] ?? workflowReferenceLabels[step.comparison] ?? 'equals') +
+            (step.operand === undefined ? '' : ' <strong>' + esc(step.operand) + '</strong>') + ' — ' + (step.matched ? 'matched' : 'did not match')) + '</li>').join('') + '</ol>' :
           '<p>No rule was reached; see the submission outcome above.</p>')).join('') + '</details>' : '') +
     form(handoffPath + '/test', token + '<button type="submit" class="secondary">Run fictional tests</button>') + '</section>' :
     rehearsal ? '<p class="hint">' + esc(rehearsal.note) + '</p>' : '';

@@ -958,6 +958,45 @@
             "field",
             "value"
           ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "reference-present"
+            },
+            "field": {
+              "$ref": "#/$defs/id"
+            }
+          },
+          "required": [
+            "op",
+            "field"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "reference-is"
+            },
+            "field": {
+              "$ref": "#/$defs/id"
+            },
+            "value": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+            }
+          },
+          "required": [
+            "op",
+            "field",
+            "value"
+          ]
         }
       ]
     },

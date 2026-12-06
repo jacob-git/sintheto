@@ -75,7 +75,7 @@ export function enterDurableState(block, record, previousState, now) {
   return { record: { ...record, run } };
 }
 
-export function advanceDurableTimer(block, record, now) {
+export function advanceDurableTimer(block, record, now, readEntity) {
   if (!record.run) return record;
   let updated = record;
   const { timer } = record.run;
@@ -84,7 +84,7 @@ export function advanceDurableTimer(block, record, now) {
         !go(block, record.state, timer.next) || record.run.automaticTransitions >= maxAutomaticTransitions) {
       updated = { ...record, run: { ...record.run, timer: { ...timer, status: 'blocked' } } };
     } else {
-      const route = runWorkflowEvent(block, 'transitioned', { ...record, state: timer.next });
+      const route = runWorkflowEvent(block, 'transitioned', { ...record, state: timer.next }, undefined, readEntity);
       const result = !route.error && route.record.state !== record.state ?
         enterDurableState(block, route.record, record.state, now) : null;
       if (result?.record) {

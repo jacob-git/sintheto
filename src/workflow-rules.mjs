@@ -1,4 +1,4 @@
-import { numberInputLimit } from './form-limits.mjs';
+import { numberInputLimit, referenceInputLimit } from './form-limits.mjs';
 import { fail, id, list, shape, text } from './validation.mjs';
 
 const numberOps = new Map([
@@ -7,6 +7,9 @@ const numberOps = new Map([
 ]);
 export const workflowComparisonLabels = Object.freeze({ gt: 'is greater than', gte: 'is at least',
   lt: 'is less than', lte: 'is at most', eq: 'equals' });
+export const workflowReferenceLabels = Object.freeze({
+  'reference-present': 'points to an existing record', 'reference-is': 'points to record' });
+const referenceCondition = op => op === 'reference-present' || op === 'reference-is';
 function finite(value) { return typeof value === 'number' && Number.isFinite(value); }
 
 export function validateWorkflowRules(block, at, states) {
@@ -28,6 +31,17 @@ export function validateWorkflowRules(block, at, states) {
     if (condition?.op === 'state-is') {
       shape(condition, ['op', 'state'], location);
       if (!states.has(condition.state)) fail(location + ': unknown state');
+    } else if (referenceCondition(condition?.op)) {
+      const exact = condition.op === 'reference-is';
+      shape(condition, exact ? ['op', 'field', 'value'] : ['op', 'field'], location);
+      if (!Array.isArray(block.referenceFields) || !block.referenceFields.some(field => field?.id === condition.field)) {
+        fail(location + ': condition requires a declared workflow reference field',
+          { path: location + '.field', code: 'workflow-reference-field' });
+      }
+      if (exact) {
+        text(condition.value, location + '.value', referenceInputLimit);
+        if (condition.value !== condition.value.trim()) fail(location + '.value: record ID must not have surrounding whitespace');
+      }
     } else {
       shape(condition, ['op', 'field', 'value'], location);
       const message = location + ': condition requires a declared number field and finite comparison';
@@ -54,6 +68,7 @@ export function validateWorkflowRules(block, at, states) {
           if (Object.hasOwn(action, 'else')) checkActions(action.else, a + '.else', depth + 1);
           break;
         case 'set-state':
+          if (block.access) fail(a + ': protected workflows do not support automatic state changes');
           shape(action, ['type', 'state'], a);
           if (!states.has(action.state)) fail(a + ': unknown rule state');
           break;
@@ -81,11 +96,16 @@ export function readWorkflowNumbers(block, data) {
   return { values: Object.fromEntries(entries) };
 }
 
-export function runWorkflowEvent(block, event, source, trace) {
+export function runWorkflowEvent(block, event, source, trace, readEntity) {
   const record = { ...source };
   function matches(condition) {
     if (condition.op === 'state-is') return record.state === condition.state;
     const value = record.values?.[condition.field];
+    if (referenceCondition(condition.op)) {
+      if (typeof value !== 'string' || !value || (condition.op === 'reference-is' && value !== condition.value)) return false;
+      const target = block.referenceFields.find(field => field.id === condition.field).target;
+      return readEntity?.(target).some(row => row.id === value) ?? false;
+    }
     return finite(value) && numberOps.get(condition.op)(value, condition.value);
   }
   function run(actions, path) {

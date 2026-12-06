@@ -163,7 +163,7 @@ A workflow may declare `numberFields` (`id`, `label`, optional `required`) and `
 - `if`: evaluate a condition and run `then` or optional `else` actions in order.
 - `set-state`: choose a declared state. On creation it can set the starting route; after a submitted transition it may only follow another edge already allowed by the state graph.
 
-Conditions are `state-is` or numeric `gt`, `gte`, `lt`, `lte`, and `eq` on a declared numeric field. An omitted numeric value does not match. A failed numeric requirement on intake appears beside the affected field, with the submitted values still in the form. Definitions may declare up to 50 rules and nest at most five levels. The scoped rules above do not run custom code, create external side effects, wait, or retry; the optional durable layer below handles wait and receipt execution. In [Expense Approval](../apps/expenses.json), amounts at or above 500 enter the manager-review state. That state is a routing example, not an authorization role.
+Conditions include `state-is`, numeric `gt`, `gte`, `lt`, `lte`, and `eq` on a declared numeric field, and [typed reference checks](#workflow-references-and-derived-availability). An omitted numeric value does not match. A failed numeric requirement on intake appears beside the affected field, with the submitted values still in the form. Definitions may declare up to 50 rules and nest at most five levels. The scoped rules above do not run custom code, create external side effects, wait, or retry; the optional durable layer below handles wait and receipt execution. In [Expense Approval](../apps/expenses.json), amounts at or above 500 enter the manager-review state. That state is a routing example, not an authorization role.
 
 ## Durable timer, approval, and receipt runs
 
@@ -230,6 +230,21 @@ option. An `operations-overview` may use `entitySource` instead of workflow
 
 Workflow `referenceFields` are named, labeled links to declared entities.
 Set `required: true` to require a valid linked record for new submissions.
+The queue, register, and detail use the current related record label; when
+a saved ID no longer resolves they show **Unavailable record** without
+dropping the work item or overwriting the ID.
+
+Rules in `events.created` and `events.transitioned` can use:
+- `{ "op": "reference-present", "field": "asset" }` for any existing record in the field's target entity.
+- `{ "op": "reference-is", "field": "asset", "value": "record-id" }` for one exact, existing record ID. Labels and other fields cannot be compared with this operator. Use fixed IDs only when those IDs are stable across deployments.
+
+Both are false for an omitted link or missing target, even if the stored
+ID matches an exact rule. Use `if` to choose a branch or `require` to reject
+a submission or decision with an explanation. Automatic transitions run
+the same checks; a failed requirement marks the timer blocked without
+moving the record or repeatedly retrying. Other actions are unaffected
+unless their rules explicitly require the reference.
+
 `exclusiveActive: { "field": "asset", "states": ["reported", "in-repair"] }`
 enforces one active workflow record per value of that required reference.
 This policy is not compatible with automatic workflow timers in v1.
@@ -264,5 +279,7 @@ roles. Each workflow in a protected app then declares
 Those workflow roles must be app write roles. Workflow records store their
 creator on submission from the authenticated actor, and reviewers cannot
 review their own records. Protected workflow lists, metrics, and record
-details use server-filtered data. Configuration never creates accounts or
+details use server-filtered data. A protected workflow can require
+conditions, but cannot use a timer or a rule to move to another state.
+Configuration never creates accounts or
 asserts an actor's roles; see [host identity integration](admin-operations.md#host-integration-boundary).

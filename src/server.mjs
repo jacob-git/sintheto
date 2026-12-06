@@ -294,13 +294,18 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
       const time = now();
       for (const app of apps.values()) {
         const appRegistry = registryForApp(app.id);
+        const entityCache = new Map();
+        const readEntity = entityId => {
+          if (!entityCache.has(entityId)) entityCache.set(entityId, storage.read('entity', app.id, entityId));
+          return entityCache.get(entityId);
+        };
         for (const page of appPages(app)) {
           for (const { block, capability } of walkBlocks(page.blocks, appRegistry)) {
             if (!capability.tick) continue;
             observedApp = app.id;
             observedAction = block.id;
             capability.tick(block, {
-              now: time,
+              now: time, readEntity,
               readRecords: () => storage.read('workflow', app.id, block.id),
               saveRecords: rows => storage.save('workflow', app.id, block.id, rows),
               writeReceipt: receipt => {

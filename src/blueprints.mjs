@@ -62,6 +62,10 @@ function workflowGuide(block, path) {
   fields.unshift(jump([...path, 'fieldLabel'], block.fieldLabel + ' (text, required)'));
   function condition(when) {
     if (when.op === 'state-is') return 'the status is ' + states.get(when.state);
+    if (when.op === 'reference-present' || when.op === 'reference-is') {
+      const field = block.referenceFields.find(entry => entry.id === when.field);
+      return field.label + (when.op === 'reference-present' ? ' points to an existing record' : ' points to existing record ' + when.value);
+    }
     const field = block.numberFields.find(entry => entry.id === when.field);
     const amount = / \(USD\)$/.test(field.label);
     return field.label.replace(/ \(USD\)$/, '') + ' ' + operators[when.op] + ' ' +

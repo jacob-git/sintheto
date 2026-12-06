@@ -2,6 +2,11 @@ import { workflowFields } from '../scripts/workflow-form-fixture.mjs';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import test from 'node:test';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createAppServer } from '../src/server.mjs';
+import { createFileStorage } from '../src/storage.mjs';
 import { createStudioServer } from '../src/studio.mjs';
 import { loadStarter } from '../src/starter-templates.mjs';
 import { validate } from '../src/definition.mjs';
@@ -85,4 +90,55 @@ test('availability must point to an exclusive workflow on the same registered en
   board.availability.source = source.id;
   source.referenceFields[0].target = 'unknown';
   assert.throws(() => validate(draft, registry), /same entity|declared entity/);
+});
+
+test('Facilities keeps an orphaned work order visible and refuses release until its equipment record exists', async t => {
+  const { definition, fixtures } = await loadStarter('hospital-facilities');
+  const directory = await mkdtemp(join(tmpdir(), 'sintheto-equipment-reference-'));
+  const storage = createFileStorage(directory);
+  const getDefinitions = () => ({ apps: new Map([[definition.id, definition]]) });
+  const server = createAppServer({ getDefinitions, storage });
+  t.after(async () => {
+    if (server.listening) await new Promise(resolve => server.close(resolve));
+    await rm(directory, { recursive: true, force: true });
+  });
+  for (const { scope, collection, rows } of fixtures) storage.save(scope, definition.id, collection, rows);
+  const equipment = storage.read('entity', definition.id, 'equipment');
+  const workOrders = storage.read('workflow', definition.id, 'repairs');
+  const item = workOrders.find(row => row.state === 'release-review');
+  const withoutItem = equipment.filter(row => row.id !== item.values.asset);
+  const listening = once(server, 'listening');
+  server.listen(0, '127.0.0.1');
+  await listening;
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const get = async path => {
+    const response = await fetch(origin + path);
+    assert.equal(response.status, 200);
+    return response.text();
+  };
+  const path = app + '/repairs/' + item.id;
+  const decision = workflowFields(await get(app + '/queue'), path, {
+    current: 'release-review', next: 'released', approved: 'yes'
+  });
+  const submit = () => fetch(origin + path, { method: 'POST', headers: { origin },
+    body: new URLSearchParams(decision), redirect: 'manual' });
+  // Simulate an incomplete restore while retaining the workflow's original link and revision.
+  storage.save('entity', definition.id, 'equipment', withoutItem);
+  for (const view of ['/queue', '/history', '/work-order/' + item.id]) {
+    const html = await get(app + view);
+    assert.match(html, /LC-042: Worn caster/);
+    assert.match(html, /Unavailable record/);
+  }
+  const refused = await submit();
+  assert.equal(refused.status, 422);
+  assert.match(await refused.text(), /The linked equipment is unavailable/);
+  assert.deepEqual(storage.read('workflow', definition.id, 'repairs'), workOrders);
+
+  storage.save('entity', definition.id, 'equipment', equipment);
+  const accepted = await submit();
+  assert.equal(accepted.status, 303);
+  await accepted.text();
+  const history = await get(app + '/work-order/' + item.id);
+  assert.match(history, /Status: Returned to service/);
+  assert.match(history, /Linen cart · LC-042/);
 });

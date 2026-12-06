@@ -79,6 +79,15 @@
             { "id": "release-review", "label": "Awaiting release review", "next": ["released", "in-repair"] },
             { "id": "released", "label": "Returned to service" }
           ],
+          "events": {
+            "transitioned": [{
+              "type": "if", "when": { "op": "state-is", "state": "released" },
+              "then": [{
+                "type": "require", "when": { "op": "reference-present", "field": "asset" },
+                "message": "The linked equipment is unavailable. Restore its record before returning the work order to service."
+              }]
+            }]
+          },
           "durable": { "approvalStates": ["release-review"] }
         }
       ]

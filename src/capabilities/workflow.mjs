@@ -315,7 +315,7 @@ export const workflowCapability = {
       if (refs.error) return { status: 422, message: refs.error, field: refs.field };
       const values = { ...strings.values, ...numeric.values, ...refs.values };
       if (Object.keys(values).length) newRow.values = values;
-      const result = runWorkflowEvent(block, 'created', newRow, ruleTrace);
+      const result = runWorkflowEvent(block, 'created', newRow, ruleTrace, readEntity);
       if (result.error) return result.error;
       const conflict = checkExclusiveActive(block, result.record, rows);
       if (conflict) return { ...conflict, field: block.exclusiveActive.field };
@@ -352,7 +352,7 @@ export const workflowCapability = {
       if (named?.reasonLabel && (!reason || reason.length > reasonLimit)) {
         return { status: 422, message: 'Enter a decision reason of 1 to 300 characters.', field: 'decisionReason' };
       }
-      const result = runWorkflowEvent(block, 'transitioned', { ...row, state: next });
+      const result = runWorkflowEvent(block, 'transitioned', { ...row, state: next }, undefined, readEntity);
       if (result.error) return result.error;
       const conflict = checkExclusiveActive(block, result.record, rows);
       if (conflict) return conflict;
@@ -376,10 +376,10 @@ export const workflowCapability = {
       return { focus };
     }
   },
-  tick(block, { now, readRecords, saveRecords, writeReceipt }) {
+  tick(block, { now, readRecords, saveRecords, readEntity, writeReceipt }) {
     if (!block.durable) return;
     const rows = readRecords();
-    const advanced = rows.map(row => advanceDurableTimer(block, row, now));
+    const advanced = rows.map(row => advanceDurableTimer(block, row, now, readEntity));
     // Commit transitions and pending IDs before exposing any receipts. A
     // failed acknowledgement save can replay only an already committed ID.
     if (advanced.some((row, index) => row !== rows[index])) saveRecords(advanced);

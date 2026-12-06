@@ -32,6 +32,10 @@ the blueprint, not the equipment or repair sample records.
 - `referenceFields` gives a workflow a validated, typed link to an entity in
   its app. References are displayed as related record labels in the queue
   and history rather than raw IDs.
+- The release rule requires the equipment record to still exist. If an
+  incomplete restore leaves the work order without its equipment, the
+  queue and history say **Unavailable record** and return to service is
+  blocked. The work order and its original reference remain intact.
 - `exclusiveActive` names a required reference field and the states that count
   as active. A second active record for that reference is rejected. This v1
   policy supports manual transitions and not automatic timers.
