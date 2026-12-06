@@ -160,8 +160,16 @@ export const appCss = `
  .ops-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
  .ops-metrics>div{padding:.7rem}
  .app-body .entity-controls{grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem}
- .entity-controls label:has(input[name$=".q"]){grid-column:1/-1}
+ .entity-controls:not(.entity-controls-compact) label:has(input[name$=".q"]){grid-column:1/-1}
 }
+.app-body .entity-controls-compact{display:block}
+.entity-primary-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.55rem;align-items:end}
+.entity-secondary-controls{display:flex;align-items:start;gap:.35rem .75rem;flex-wrap:wrap;margin-top:.45rem}
+.entity-secondary-controls details[open]{flex-basis:100%}
+.entity-secondary-controls summary{width:fit-content;max-width:100%;min-height:2.65rem;padding:.6rem .75rem;border:1px solid var(--sin-input-border);border-radius:.6rem;background:var(--sin-surface);cursor:pointer;color:var(--sin-text);font-size:.86rem;font-weight:680}
+.entity-secondary-controls summary:hover,.entity-secondary-controls details[open]>summary{border-color:var(--sin-accent);background:var(--sin-accent-surface);color:var(--sin-accent-text)}
+.entity-secondary-controls a{display:inline-flex;align-items:center;min-height:2.65rem;font-size:.83rem}
+.entity-secondary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr));gap:.6rem;margin-top:.55rem}
 `;
 
 export const workspaceCss = `

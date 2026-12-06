@@ -11,7 +11,7 @@
         { "id": "name", "label": "Equipment name", "type": "text", "required": true },
         { "id": "tag", "label": "Asset tag", "type": "text", "required": true },
         { "id": "unit", "label": "Assigned unit", "type": "text", "required": true },
-        { "id": "location", "label": "Storage or staging area", "type": "text", "required": true }
+        { "id": "location", "label": "Storage location", "type": "text", "required": true }
       ]
     }
   ],
@@ -50,11 +50,11 @@
     {
       "id": "equipment", "title": "Equipment availability",
       "blocks": [
-        { "type": "text", "heading": "Find equipment by unit or tag", "body": "Filter to assets on hold when checking repairs. An available status means there is no open repair in this demonstration, not a clinical or safety clearance." },
         {
           "type": "entity-list", "id": "availability-board", "entity": "equipment", "heading": "Equipment board",
+          "description": "Demo only. Available means no open repair, not a clinical or safety clearance.",
           "columns": ["name", "tag", "unit", "location"], "search": ["name", "tag", "unit"], "filters": ["unit"],
-          "sort": ["tag", "name"], "pageSize": 10, "presentation": "adaptive",
+          "sort": ["tag", "name"], "pageSize": 10, "presentation": "adaptive", "compactFilters": true,
           "availability": { "source": "repairs", "label": "Availability", "ready": "Available", "held": "On hold" }
         }
       ]

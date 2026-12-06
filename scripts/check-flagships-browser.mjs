@@ -151,6 +151,31 @@ try {
       assert.equal(new URL(page.url()).searchParams.get('availability-board.q'), 'TC-104');
       assert.match(await text(boardControl()), /TC-104[\s\S]*Available/);
       assert.doesNotMatch(await text(boardControl()), /ST-217/);
+      const filterDetails = page.locator('.entity-secondary-controls details');
+      const filtersToggle = filterDetails.locator('summary');
+      assert.equal(await filterDetails.getAttribute('open'), null);
+      assert.equal(await page.getByLabel('Filter by Availability').isVisible(), false);
+      if (mode === 'phone') {
+        const card = await boardControl().locator('li').first().boundingBox();
+        assert.ok(card && card.y >= 0 && card.y + card.height <= 844, 'first equipment card is fully visible without scrolling');
+      }
+      await screenshot('hospital-compact-board');
+      await tabTo(filtersToggle);
+      await keys.press('Space');
+      assert.equal(await page.getByLabel('Filter by Availability').isVisible(), true);
+      await page.getByLabel('Filter by Availability').selectOption('ready');
+      await page.getByRole('button', { name: 'Apply filters', exact: true }).click();
+      assert.equal(await filterDetails.getAttribute('open'), null);
+      assert.match(await filtersToggle.innerText(), /1 active/);
+      assert.equal(new URL(page.url()).searchParams.get('availability-board.availability'), 'ready');
+      await page.getByLabel('Search', { exact: true }).fill('TC-104');
+      await page.getByRole('button', { name: 'Apply', exact: true }).click();
+      assert.match(await filtersToggle.innerText(), /1 active/);
+      assert.match(await text(boardControl()), /TC-104/);
+      await page.getByRole('link', { name: 'Clear filters and sort', exact: true }).click();
+      assert.doesNotMatch(await filtersToggle.innerText(), /active/);
+      assert.equal(new URL(page.url()).searchParams.get('availability-board.q'), 'TC-104');
+      assert.equal(new URL(page.url()).searchParams.has('availability-board.availability'), false);
       await go(app + '/queue');
       const fault = 'QA · Transport chair wheel binding';
       async function draft() {

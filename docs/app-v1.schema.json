@@ -171,6 +171,9 @@
           "minimum": 1,
           "maximum": 100
         },
+        "compactDecisions": {
+          "type": "boolean"
+        },
         "queueFilters": {
           "type": "boolean"
         },
@@ -796,6 +799,10 @@
         },
         "presentation": {
           "const": "adaptive"
+        },
+        "description": { "type": "string", "minLength": 1, "maxLength": 500, "pattern": "\\S" },
+        "compactFilters": {
+          "type": "boolean"
         },
         "availability": {
           "type": "object",

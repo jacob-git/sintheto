@@ -42,9 +42,10 @@ export async function buildGuidedMaintenance(role, registry) {
   steps.sections[2].body = roleLabels.get(role) + ' may record a return to service for someone else’s report. ' +
     'This demo records work orders; it does not inspect or certify equipment.';
   definition.entities[0].fields.push({ id: 'building', label: 'Building', type: 'text', required: true });
-  const board = definition.pages.find(page => page.id === 'equipment').blocks[1];
+  const board = definition.pages.find(page => page.id === 'equipment')?.blocks.find(block => block.id === 'availability-board');
+  const workflow = definition.pages.find(page => page.id === 'queue')?.blocks.find(block => block.id === 'repairs');
+  if (!board || !workflow) throw new Error('The Facilities starter is missing its equipment board or repair workflow.');
   for (const key of ['columns', 'search', 'filters', 'sort']) board[key].push('building');
-  const workflow = definition.pages.find(page => page.id === 'queue').blocks[1];
   workflow.access = { submitRoles: ['fault-reporter'], reviewRoles: [role] };
   for (const fixture of fixtures) {
     if (fixture.scope === 'entity') {

@@ -44,8 +44,9 @@ const tableHelpers = Object.freeze({ escape: esc, renderRecordLink: recordLink }
 
 export const entityListCapability = {
   validate(block, at) {
-    shape(block, ['type', 'id', 'heading', 'entity', 'columns', 'search', 'filters', 'sort', 'pageSize', 'editable', 'selection', 'presentation', 'availability'], at);
+    shape(block, ['type', 'id', 'heading', 'description', 'entity', 'columns', 'search', 'filters', 'sort', 'pageSize', 'editable', 'selection', 'presentation', 'availability', 'compactFilters'], at);
     text(block.heading, at + '.heading');
+    if (block.description !== undefined) text(block.description, at + '.description', 500);
     id(block.entity, at + '.entity');
     keyList(block.columns, at + '.columns');
     for (const key of optionalLists) if (Object.hasOwn(block, key)) keyList(block[key], at + '.' + key);
@@ -57,6 +58,7 @@ export const entityListCapability = {
       if (block.editable) fail(at + ': a selection-bound list delegates details and cannot edit');
     }
     if (Object.hasOwn(block, 'presentation') && block.presentation !== 'adaptive') fail(at + ': unsupported list presentation');
+    if (block.compactFilters !== undefined && typeof block.compactFilters !== 'boolean') fail(at + ': compactFilters must be true or false');
     if (block.presentation === 'adaptive' && block.editable) fail(at + ': adaptive lists cannot edit');
     if (Object.hasOwn(block, 'availability')) {
       const config = block.availability;
@@ -131,8 +133,8 @@ export const entityListCapability = {
       return route + (params.size ? '?' + params.toString() : '');
     };
     const link = overrides => esc(hrefFor(overrides));
+    const search = block.search ? '<label>Search <input name="' + name('q') + '" value="' + esc(term) + '" maxlength="100"></label>' : '';
     const selectors = [
-      block.search ? '<label>Search <input name="' + name('q') + '" value="' + esc(term) + '" maxlength="100"></label>' : '',
       ...(block.filters ?? []).map(key => {
         const field = fields.get(key);
         const setting = filters.get(key);
@@ -193,9 +195,22 @@ export const entityListCapability = {
     // A GET form resets only this list's controls while preserving query state for other blocks.
     const retained = [...query].filter(([key]) => !key.startsWith(block.id + '.'))
       .map(([key, value]) => '<input type="hidden" name="' + esc(key) + '" value="' + esc(value) + '">').join('');
-    return '<section><h2>' + esc(block.heading) + '</h2>' + (selectors ?
-      '<form class="entity-controls" method="get" action="' + esc(route) + '">' + retained + selectors +
-      '<button type="submit">Apply</button></form>' : '') +
+    const apply = '<button type="submit">Apply</button>';
+    let controls = search + selectors + apply;
+    if (block.compactFilters && selectors) {
+      const applied = filters.size + Number(Boolean(availability)) + Number(Boolean(sort));
+      const summary = (block.sort ? 'Filters &amp; sort' : 'Filters') + (applied ? ' · ' + applied + ' active' : '');
+      const clear = Object.fromEntries((block.filters ?? []).map(key => ['filter-' + key, '']));
+      const reset = applied ? '<a href="' + link({ ...clear, availability: '', sort: '', order: '', page: '', record: '' }) +
+        '">' + (block.sort ? 'Clear filters and sort' : 'Clear filters') + '</a>' : '';
+      controls = '<div class="entity-primary-controls">' + search + apply + '</div>' +
+        '<div class="entity-secondary-controls"><details><summary>' + summary + '</summary>' +
+        '<div class="entity-secondary-grid">' + selectors + '<button type="submit">Apply filters</button></div></details>' + reset + '</div>';
+    }
+    return '<section><h2>' + esc(block.heading) + '</h2>' +
+      (block.description ? '<p>' + esc(block.description) + '</p>' : '') + (search || selectors ?
+      '<form class="entity-controls' + (block.compactFilters && selectors ? ' entity-controls-compact' : '') +
+      '" method="get" action="' + esc(route) + '">' + retained + controls + '</form>' : '') +
       '<p>' + results.total + ' matching ' + (results.total === 1 ? 'record' : 'records') + '</p>' +
       (table ? '<div class="entity-table entity-adaptive-table">' + table + '</div>' : '<p class="empty-state">No records match.</p>') +
       mobile + pager + detail + '</section>';

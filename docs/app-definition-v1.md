@@ -105,6 +105,10 @@ applies to that default set; choose **All statuses** to search every
 authorized row. The first-result shortcut goes to the first record on the
 current page. Existing workflows without this setting keep their behavior.
 
+Set `"compactDecisions": true` to collapse named queue actions into
+keyboard-expandable choices. A validation error reopens the attempted
+action and focuses its invalid field. This does not change permissions.
+
 ### Separate intake and review
 
 Set `intakePage` on the workflow to a regular page containing exactly one
@@ -235,6 +239,10 @@ An entity-list can declare
 The source workflow's exclusive reference must target the list's entity.
 The runtime computes the label and filter from active records. A read-only
 list may use `presentation: "adaptive"` for cards on phones and a desktop table.
+Set `"compactFilters": true` to put secondary filters and sorting behind
+a native disclosure while keeping search visible. The disclosure shows the
+number of applied choices, and clearing those choices preserves search.
+An optional `description` of up to 500 characters appears below the heading.
 
 ### App and workflow access
 
