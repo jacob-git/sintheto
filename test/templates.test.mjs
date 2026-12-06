@@ -1,3 +1,4 @@
+import { workflowFields } from '../scripts/workflow-form-fixture.mjs';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -127,9 +128,10 @@ test('Studio starter apps are selectable, interactive, editable, and export only
   const queue = await get('/service-desk/queue');
   const action = [...queue.matchAll(/action="(\/service-desk\/tickets\/[0-9a-f-]{36})"/g)].at(-1)[1];
   assert.equal((await post(action, { current: 'new', next: 'resolved' })).status, 409);
-  assert.equal((await post(action, { current: 'new', next: 'assigned' })).status, 303);
-  assert.equal((await post(action, { current: 'assigned', next: 'in-progress' })).status, 303);
-  assert.equal((await post(action, { current: 'in-progress', next: 'resolved' })).status, 303);
+  const decide = async fields => post(action, workflowFields(await get('/service-desk/queue'), action, fields));
+  assert.equal((await decide({ current: 'new', next: 'assigned' })).status, 303);
+  assert.equal((await decide({ current: 'assigned', next: 'in-progress' })).status, 303);
+  assert.equal((await decide({ current: 'in-progress', next: 'resolved' })).status, 303);
   assert.match(await get('/service-desk'), /Resolved<\/dt><dd>2/);
   assert.match(await get('/service-desk/register'), /Replace desk monitor/);
 

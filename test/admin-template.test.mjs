@@ -1,3 +1,4 @@
+import { workflowFields } from '../scripts/workflow-form-fixture.mjs';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import test from 'node:test';
@@ -75,12 +76,16 @@ test('Admin Operations enforces request ownership and review permission in both 
   const history = await get(app + '/history', mia);
   const url = history.html.match(/href="(\/admin-operations\/request\/[0-9a-f-]+)">Issue a visitor badge/)[1];
   assert.equal((await get(url, mia)).status, 200);
-  assert.equal((await post(app + '/requests/' + miaId, { ...decision, approved: 'no' }, devon)).status, 422);
-  assert.equal((await post(app + '/requests/' + miaId, decision, devon)).status, 303);
+  const decide = async (recordId, fields) => {
+    const path = app + '/requests/' + recordId;
+    return post(path, workflowFields((await get(app + '/queue', devon)).html, path, fields), devon);
+  };
+  assert.equal((await decide(miaId, { ...decision, approved: 'no' })).status, 422);
+  assert.equal((await decide(miaId, decision)).status, 303);
   const record = await get(app + '/request/' + miaId, mia);
   assert.match(record.html, /Status: Approved/);
   assert.match(record.html, /Last decision: <strong>devon-reviewer<\/strong>/);
-  assert.equal((await post(app + '/requests/' + url.split('/').at(-1), decision, devon)).status, 303);
+  assert.equal((await decide(url.split('/').at(-1), decision)).status, 303);
   const exported = await get(studio + '/export');
   assert.equal(JSON.parse(exported.html).id, 'admin-operations');
   assert.doesNotMatch(exported.html, /Issue a visitor badge|mia-requester|devon-reviewer/);
@@ -101,8 +106,12 @@ test('trusted host identity is required and protected workflows reject automatic
   } }), t);
   assert.equal((await fetch(trusted + app + '/requests/' + miaId, { method: 'POST', body: decision, redirect: 'manual',
     headers: { origin: trusted, 'x-role': 'reviewer' } })).status, 401);
-  assert.equal((await fetch(trusted + app + '/requests/' + miaId, { method: 'POST', body: decision, redirect: 'manual',
-    headers: { origin: trusted, authorization: 'Bearer local-session-fixture' } })).status, 303);
+  const authorization = 'Bearer local-session-fixture';
+  const queue = await (await fetch(trusted + app + '/queue', { headers: { authorization } })).text();
+  const action = app + '/requests/' + miaId;
+  const fields = workflowFields(queue, action, Object.fromEntries(decision));
+  assert.equal((await fetch(trusted + action, { method: 'POST', body: new URLSearchParams(fields), redirect: 'manual',
+    headers: { origin: trusted, authorization } })).status, 303);
   assert.equal(storage.read('workflow', appDefinition.id, 'requests')[0].lastDecision.actorId, 'host-reviewer');
 
   const invalid = structuredClone(appDefinition);

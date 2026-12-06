@@ -88,7 +88,7 @@ export function advanceDurableTimer(block, record, now) {
       const result = !route.error && route.record.state !== record.state ?
         enterDurableState(block, route.record, record.state, now) : null;
       if (result?.record) {
-        updated = result.record;
+        updated = { ...result.record, revision: randomUUID() };
         updated.run.automaticTransitions += 1;
         rememberWorkflowStep(block, updated, { kind: 'timer', at: now, from: record.state });
       } else {

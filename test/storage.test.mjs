@@ -1,3 +1,4 @@
+import { workflowFields } from '../scripts/workflow-form-fixture.mjs';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { spawnSync } from 'node:child_process';
@@ -45,7 +46,9 @@ test('offline backup, state migration, and restore preserve data and resume an i
   };
   assert.equal(await send('/onboarding/provision', { text: 'Demo laptop' }), 303);
   const [row] = storage.read('workflow', 'onboarding', 'provision');
-  assert.equal(await send('/onboarding/provision/' + row.id, { current: 'approval', next: 'hold', approved: 'yes' }), 303);
+  const action = '/onboarding/provision/' + row.id;
+  const page = await (await fetch(running.url + '/onboarding')).text();
+  assert.equal(await send(action, workflowFields(page, action, { current: 'approval', next: 'hold', approved: 'yes' })), 303);
   await running.close();
 
   succeed('backup', backup, '--data-dir', initial);

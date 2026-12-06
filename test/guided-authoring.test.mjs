@@ -1,3 +1,4 @@
+import { workflowFields } from '../scripts/workflow-form-fixture.mjs';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import test from 'node:test';
@@ -62,7 +63,9 @@ test('guide asks who may release equipment, reports target gaps, and opens an au
   const close = { current: 'release-review', next: 'released', approved: 'yes' };
   assert.equal((await post(id + '/repairs/' + recordId, close, staff)).status, 403);
   const lead = await identity('demo-maintenance-supervisor');
-  assert.equal((await post(id + '/repairs/' + recordId, close, lead)).status, 303);
+  const decisionPath = id + '/repairs/' + recordId;
+  const queue = await (await get(id + '/queue', lead)).text();
+  assert.equal((await post(decisionPath, workflowFields(queue, decisionPath, close), lead)).status, 303);
   assert.match(await (await get(id + '/work-order/' + recordId, lead)).text(), /Status: Returned to service/);
 });
 

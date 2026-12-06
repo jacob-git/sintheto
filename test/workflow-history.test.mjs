@@ -1,3 +1,4 @@
+import { workflowFields } from '../scripts/workflow-form-fixture.mjs';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import test from 'node:test';
@@ -74,18 +75,30 @@ test('named decisions validate input and record a timeline on the authorized det
   assert.match(queue, /Approval reason[\s\S]*Approve request[\s\S]*What needs changing\?/);
   assert.equal((await post(endpoint, 'requester', { current: 'submitted', decision: 'approve', approved: 'yes', decisionReason: 'Self' })).status, 403);
   assert.equal((await post(endpoint, 'reviewer', { current: 'submitted', next: 'approved', approved: 'yes' })).status, 409);
-  const missing = await post(endpoint, 'reviewer', { current: 'submitted', decision: 'approve', approved: 'yes', decisionReason: '  ' });
+  const original = workflowFields(queue, endpoint, { current: 'submitted', decision: 'approve', approved: 'yes', decisionReason: 'Stale reason' });
+  const missing = await post(endpoint, 'reviewer', { ...original, decisionReason: '  ' });
   assert.equal(missing.status, 422);
   assert.match(await missing.text(), /textarea name="decisionReason"[^>]*aria-invalid="true"[^>]*autofocus/);
-  const unconfirmed = await post(endpoint, 'reviewer', { current: 'submitted', decision: 'return', decisionReason: 'Check vendor quote' });
+  const returnDecision = { ...original, decision: 'return', approved: 'no', decisionReason: 'Check vendor quote' };
+  const unconfirmed = await post(endpoint, 'reviewer', returnDecision);
   assert.equal(unconfirmed.status, 422);
   assert.match(await unconfirmed.text(), /Check vendor quote<\/textarea>[\s\S]*aria-invalid="true"/);
   assert.equal(rows()[0].history.length, 1);
   clock += 60_000;
-  assert.equal((await post(endpoint, 'reviewer', { current: 'submitted', decision: 'return', approved: 'yes', decisionReason: '  Need <quote>  ', actorId: 'fake' })).status, 303);
-  assert.equal((await post(endpoint, 'reviewer', { current: 'submitted', decision: 'approve', approved: 'yes', decisionReason: 'Stale' })).status, 409);
-  assert.equal((await post(endpoint, 'reviewer', { current: 'returned', next: 'submitted' })).status, 303);
-  assert.equal((await post(endpoint, 'reviewer', { current: 'submitted', decision: 'approve', approved: 'yes', decisionReason: 'Quote verified' })).status, 303);
+  assert.equal((await post(endpoint, 'reviewer', { ...returnDecision, approved: 'yes', decisionReason: '  Need <quote>  ', actorId: 'fake' })).status, 303);
+  const moved = await post(endpoint, 'reviewer', original);
+  assert.equal(moved.status, 409);
+  assert.match(await moved.text(), /Current status: Returned/);
+  const currentQueue = async () => (await get('/desk', 'reviewer')).text();
+  assert.equal((await post(endpoint, 'reviewer', workflowFields(await currentQueue(), endpoint, { current: 'returned', next: 'submitted' }))).status, 303);
+  const stale = await post(endpoint, 'reviewer', original);
+  assert.equal(stale.status, 409);
+  const conflict = await stale.text();
+  assert.match(conflict, /This decision was not saved[\s\S]*Current status: Submitted/);
+  assert.doesNotMatch(conflict, /Stale reason/);
+  const fresh = workflowFields(conflict, endpoint, { ...original, decisionReason: 'Quote verified' });
+  assert.notEqual(fresh._sintheto_revision, original._sintheto_revision);
+  assert.equal((await post(endpoint, 'reviewer', fresh)).status, 303);
   const final = rows()[0];
   assert.deepEqual(final.history.map(step => [step.kind, step.from, step.to]), [
     ['submitted', undefined, 'submitted'], ['decision', 'submitted', 'returned'],
@@ -113,6 +126,8 @@ test('automatic steps are visible without treating them as named human decisions
   rememberWorkflowStep(block, row, { kind: 'submitted', at: 0 });
   const later = advanceDurableTimer(block, row, 100);
   assert.equal(later.state, 'submitted');
+  assert.ok(later.revision);
+  assert.notEqual(later.revision, row.revision);
   assert.deepEqual(later.history.map(entry => [entry.kind, entry.to]), [['submitted', 'waiting'], ['timer', 'submitted']]);
   assert.equal(row.history.length, 1);
   block.events = { transitioned: [{ type: 'set-state', state: 'approved' }] };

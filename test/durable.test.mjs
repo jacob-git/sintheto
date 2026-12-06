@@ -1,3 +1,4 @@
+import { workflowFields } from '../scripts/workflow-form-fixture.mjs';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { cp, mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
@@ -55,8 +56,9 @@ test('approval, timer, and retry survive restart; lost acknowledgement creates o
   time += 10000;
   running = await start(apps, data, { now });
   assert.match(await html(), /Awaiting human confirmation/);
-  assert.equal(await post(path, { current: 'approval', next: 'hold' }), 422);
-  assert.equal(await post(path, { current: 'approval', next: 'hold', approved: 'yes' }), 303);
+  const approval = workflowFields(await html(), path, { current: 'approval', next: 'hold' });
+  assert.equal(await post(path, approval), 422);
+  assert.equal(await post(path, { ...approval, approved: 'yes' }), 303);
   const timer = (await read()).run.timer;
   assert.equal(timer.dueAt, time + 3000);
   assert.equal(await post(path, { current: 'hold', next: 'ready' }), 409);

@@ -1,3 +1,4 @@
+import { workflowFields } from '../scripts/workflow-form-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -79,7 +80,7 @@ test('one live CLI hosts two samples, then loads a third with no restart or code
     assert.match(html, /Projector &lt;portable&gt;/);
     const id = requestId(html, 'requests', 'equipment');
     approvedPath = '/requests/equipment/' + id;
-    const allowed = await post(running.url, approvedPath, { current: 'submitted', next: 'approved' });
+    const allowed = await post(running.url, approvedPath, workflowFields(html, approvedPath, { current: 'submitted', next: 'approved' }));
     assert.equal(allowed.status, 303);
     assert.match((await get(running.url, '/requests')).html, /Projector &lt;portable&gt;<\/strong><span class="record-state">Approved/);
     const forbidden = await post(running.url, approvedPath, { current: 'approved', next: 'declined' });
@@ -94,8 +95,8 @@ test('one live CLI hosts two samples, then loads a third with no restart or code
     const queued = (await get(running.url, '/volunteers')).html;
     assert.match(queued, /Saturday helper<\/strong><span class="record-state">Waitlisted/);
     const path = '/volunteers/signups/' + requestId(queued, 'volunteers', 'signups');
-    assert.equal((await post(running.url, path, { current: 'waitlisted', next: 'confirmed' })).status, 303);
-    assert.equal((await post(running.url, path, { current: 'confirmed', next: 'checked-in' })).status, 303);
+    assert.equal((await post(running.url, path, workflowFields(queued, path, { current: 'waitlisted', next: 'confirmed' }))).status, 303);
+    assert.equal((await post(running.url, path, workflowFields((await get(running.url, '/volunteers')).html, path, { current: 'confirmed', next: 'checked-in' }))).status, 303);
     assert.match((await get(running.url, '/volunteers')).html, /Saturday helper<\/strong><span class="record-state">Checked in/);
     assert.doesNotMatch((await get(running.url, '/requests')).html, /Saturday helper/);
   });
@@ -143,7 +144,8 @@ test('a definition composes nested layouts and navigates from a list to a live d
   assert.match(detail.html, /layout-section/);
   assert.match(detail.html, /Portable screen/);
   assert.match(detail.html, /Status: received/);
-  await post(url, '/review/items/' + id, { current: 'received', next: 'reviewed' });
+  const action = '/review/items/' + id;
+  await post(url, action, workflowFields(queue.html, action, { current: 'received', next: 'reviewed' }));
   assert.match((await get(url, path)).html, /Status: reviewed/);
   assert.equal((await get(url, '/review/record/not-there')).status, 404);
   assert.equal((await get(url, '/review/missing')).status, 404);
@@ -353,7 +355,9 @@ test('workflow events validate, branch by thresholds, and leave rejected transit
   await post(url, '/guarded-expenses/approvals', { text: 'Protected', amount: '600' });
   const guardedPath = join(data, 'guarded-expenses.approvals.json');
   const [protectedRow] = JSON.parse(await readFile(guardedPath, 'utf8'));
-  const rejected = await post(url, '/guarded-expenses/approvals/' + protectedRow.id, { current: 'manager-review', next: 'approved' });
+  const action = '/guarded-expenses/approvals/' + protectedRow.id;
+  const rejected = await post(url, action, workflowFields((await get(url, '/guarded-expenses')).html, action,
+    { current: 'manager-review', next: 'approved' }));
   assert.equal(rejected.status, 422);
   assert.equal(JSON.parse(await readFile(guardedPath, 'utf8'))[0].state, 'manager-review');
 });
@@ -376,7 +380,7 @@ test('host themes restyle the same JSON app and capability without changing save
   assert.match(dark, /class="theme-component" style="--sin-surface:#202941;--sin-accent-surface:#284657;--sin-accent-text:#f4fcff;--sin-radius:20px"/);
   assert.equal(requestId(dark, 'requests', 'equipment'), id);
   const action = '/requests/equipment/' + id;
-  assert.equal((await post(running.url, action, { current: 'submitted', next: 'approved' })).status, 303);
+  assert.equal((await post(running.url, action, workflowFields(dark, action, { current: 'submitted', next: 'approved' }))).status, 303);
   assert.match((await get(running.url, '/requests')).html, /Same app, same record<\/strong><span class="record-state">Approved/);
   assert.equal((await post(running.url, action, { current: 'approved', next: 'declined' })).status, 409);
 });
@@ -416,7 +420,7 @@ test('one volunteer workflow renders in Spanish and English and shares records a
   assert.match(roster, /Evening setup<\/strong><span class="record-state">En lista de espera/);
   assert.match(roster, /name="next" value="confirmed">Confirmada/);
   const id = requestId(roster, 'volunteers', 'signups');
-  assert.equal((await post(running.url, '/volunteers/signups/' + id, { current: 'waitlisted', next: 'confirmed' })).status, 303);
+  assert.equal((await post(running.url, '/volunteers/signups/' + id, workflowFields(roster, '/volunteers/signups/' + id, { current: 'waitlisted', next: 'confirmed' }))).status, 303);
   const english = await fetch(route, { headers: { 'accept-language': 'es;q=0, fr' } });
   assert.equal(english.headers.get('content-language'), 'en');
   assert.match(await english.text(), /Evening setup<\/strong><span class="record-state">Confirmed/);

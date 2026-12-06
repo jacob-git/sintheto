@@ -1,3 +1,4 @@
+import { workflowFields } from '../scripts/workflow-form-fixture.mjs';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import test from 'node:test';
@@ -55,13 +56,14 @@ test('hospital facilities ties one active repair to asset availability and requi
   assert.match(details, /Status: Reported/);
   assert.match(details, /<dt>Equipment<\/dt><dd>Transport chair · TC-104<\/dd>/);
   assert.equal((await post(action, { current: 'reported', next: 'released', approved: 'yes' })).status, 409);
+  const decide = async fields => post(action, workflowFields(await get(app + '/queue'), action, fields));
   for (const [current, next] of [['reported', 'triaged'], ['triaged', 'in-repair'], ['in-repair', 'release-review']]) {
-    assert.equal((await post(action, { current, next })).status, 303);
+    assert.equal((await decide({ current, next })).status, 303);
     assert.match(await get(board), /<td>On hold<\/td>/);
   }
-  assert.equal((await post(action, { current: 'release-review', next: 'released' })).status, 422);
+  assert.equal((await decide({ current: 'release-review', next: 'released' })).status, 422);
   assert.match(await get(board), /<td>On hold<\/td>/);
-  assert.equal((await post(action, { current: 'release-review', next: 'released', approved: 'yes' })).status, 303);
+  assert.equal((await decide({ current: 'release-review', next: 'released', approved: 'yes' })).status, 303);
   assert.match(await get(board + '&availability-board.availability=ready'), /<td>Available<\/td>/);
   assert.match(await get(item), /Status: Returned to service/);
   assert.match(await get(app), /Open repair orders<\/dt><dd>2<\/dd>/);

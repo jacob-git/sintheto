@@ -28,6 +28,13 @@ submissions must use the revision supplied by a fresh editor.
 A revision still changes when an edit restores old values, so an old form
 cannot become valid again. Existing records need no migration.
 
+Workflow decision forms also include a revision. It changes when a
+person or timer moves the record, even if the record later returns to the
+same state. An outdated decision is not applied or automatically retried;
+the queue shows the current status and where to review it. Receipt delivery
+alone does not invalidate a decision form. Direct submissions must carry
+the fresh hidden `_sintheto_revision` field as well as the current state.
+
 ## Offline backup and migration
 
 Stop Sintheto before taking a backup. The local format does not make a cross-file live snapshot. Use an output path outside the data directory:

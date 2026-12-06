@@ -1,6 +1,7 @@
 import { canReview, canSubmit, filterWorkflowRecords, hasRole, validateWorkflowAccess } from '../access.mjs';
 import { pagePath, walkBlocks } from '../application.mjs';
 import { randomUUID } from 'node:crypto';
+import { fingerprint } from '../fingerprint.mjs';
 import { recordLabel } from '../entities.mjs';
 import { esc } from '../render.mjs';
 import { fail, id, list, shape, text } from '../validation.mjs';
@@ -26,6 +27,11 @@ function describeRun(block, record, { t, date }) {
   }
   return pieces.length ? '<p class="workflow-run">' + esc(t('Run')) + ': ' + esc(pieces.join(' · ')) + '</p>' : '';
 }
+
+const revisionField = '_sintheto_revision';
+// Receipt acknowledgements do not invalidate the decision if the workflow
+// did not change state. The visit ID rotates on human and timed transitions.
+const decisionRevision = row => fingerprint([row.id, row.state, row.revision ?? null]);
 
 const pageKey = block => block.id + '.page';
 const searchKey = block => block.id + '.q';
@@ -209,14 +215,24 @@ export const workflowCapability = {
     const intakeIssue = issue && !issue.recordId ? issue : undefined;
     const result = pageRecords(block, readRecords(block.id), context);
     const issueOnRow = issue?.recordId && result.rows.some(record => record.id === issue.recordId);
-    const notice = issue && !issueOnRow && (!intakeIssue || !issue.error.field) ? formMessage(t(issue.error.message)) : '';
+    const feedback = error => {
+      if (error.code !== 'workflow-revision-conflict') return formMessage(t(error.message));
+      const label = block.states.find(state => state.id === error.currentState)?.label ?? error.currentState;
+      const target = block.detailPage ? pagePath(appId, block.detailPage, issue.recordId, appPrefix) :
+        pagePath(appId, context.pageId, undefined, appPrefix) + (block.queuePriority ? '?' + block.id + '.state=*' : '');
+      return formMessage(t(error.message) + ' ' + t('Current status') + ': ' + t(label) + '.') +
+        '<p><a href="' + esc(target) + '">' + esc(t(block.detailPage ? 'Review the current record' : 'Open the current queue')) + '</a></p>';
+    };
+    const notice = issue && !issueOnRow && (!intakeIssue || !issue.error.field) ? feedback(issue.error) : '';
     const rows = result.rows.map(record => {
       const current = block.states.find(state => state.id === record.state);
       const timed = record.run?.timer?.status === 'waiting' ? record.run.timer.next : null;
       const transitions = (canReview(block, actor, record) ? current?.next ?? [] : []).filter(next => next !== timed);
       const anchor = recordAnchor(block, record.id);
       const rowError = issueOnRow && issue.recordId === record.id ? issue.error : undefined;
-      const attempted = rowError ? issue.data.get('decision') : null;
+      const stale = rowError?.code === 'workflow-revision-conflict';
+      const attempted = rowError && !stale ? issue.data.get('decision') : null;
+      const revision = transitions.length ? decisionRevision(record) : '';
       const named = transitions.map(next => block.decisionActions?.find(action => action.from === record.state && action.to === next))
         .filter(Boolean);
       const plain = transitions.filter(next => !named.some(action => action.to === next));
@@ -225,7 +241,7 @@ export const workflowCapability = {
         (attempted ? named.some(action => action.id === attempted) : plain.length > 0);
       const confirmLabel = t('Confirm approval decision');
       function decisionForm(action, buttons) {
-        const active = !!rowError && attempted === (action?.id ?? null);
+        const active = !!rowError && !stale && attempted === (action?.id ?? null);
         const focusId = anchor + (action ? '-' + action.id : '');
         const checkboxError = confirmError && active;
         const textareaError = reasonError && active;
@@ -240,6 +256,7 @@ export const workflowCapability = {
           (active ? esc((issue.data.get('decisionReason') ?? '').slice(0, reasonLimit)) : '') + '</textarea></label>' +
           (textareaError ? fieldMessage(focusId + '-reason-error', t(rowError.message)) : '') : '';
         return '<form' + (action?.reasonLabel ? ' class="workflow-decision-form"' : '') + ' method="post" action="' + route + '/' + esc(record.id) + esc(result.actionQuery) + '">' + focusControl +
+          '<input type="hidden" name="' + revisionField + '" value="' + revision + '">' +
           '<input type="hidden" name="current" value="' + esc(record.state) + '">' +
           (action ? '<input type="hidden" name="decision" value="' + action.id + '">' : '') + reason + confirmation + buttons + '</form>';
       }
@@ -267,7 +284,7 @@ export const workflowCapability = {
       return '<li id="' + esc(anchor) + '" tabindex="-1"><div class="workflow-record-heading"><strong>' + title + '</strong><span class="record-state">' +
         esc(current ? t(current.label) : record.state) + '</span></div>' +
         (values ? '<dl class="workflow-values">' + values + '</dl>' : '') + describeRun(block, record, locale) +
-        (rowError && !confirmError && !reasonError ? formMessage(t(rowError.message)) : '') + actions + '</li>';
+        (rowError && !confirmError && !reasonError ? feedback(rowError) : '') + actions + '</li>';
     }).join('');
     const intake = block.intakePage ? '' : canSubmit(block, actor) ? renderIntake(block, route, context, intakeIssue) :
       '<p>Review-only view. This account cannot submit requests.</p>';
@@ -311,6 +328,11 @@ export const workflowCapability = {
       const row = rows.find(record => record.id === recordId);
       if (!row) return { status: 404, message: 'Record not found.' };
       if (block.access && !canReview(block, actor, row)) return { status: 403, message: 'A reviewer must be authorized and cannot review their own request.' };
+      const revisions = data.getAll(revisionField);
+      if (revisions.length !== 1 || revisions[0] !== decisionRevision(row)) {
+        return { status: 409, code: 'workflow-revision-conflict', currentState: row.state,
+          message: 'This decision was not saved. Review the current record before trying again.' };
+      }
       const current = block.states.find(state => state.id === row.state);
       const decision = data.get('decision');
       const named = decision === null ? undefined : block.decisionActions?.find(action => action.id === decision && action.from === row.state);
@@ -337,7 +359,7 @@ export const workflowCapability = {
       const entered = enterDurableState(block, result.record, row.state, at);
       if (entered.error) return entered.error;
       rememberWorkflowStep(block, entered.record, { kind: 'decision', at, from: current.id, action: named, actor, reason });
-      Object.assign(row, entered.record);
+      Object.assign(row, entered.record, { revision: randomUUID() });
       if (block.access) {
         row.lastDecision = { actorId: actor.id, at: new Date(at).toISOString(), from: current.id, to: row.state };
       }

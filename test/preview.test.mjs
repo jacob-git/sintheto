@@ -1,3 +1,4 @@
+import { workflowFields } from '../scripts/workflow-form-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
@@ -87,7 +88,7 @@ test('preview CLI compares the draft, simulates workflow receipts, and does not 
   const links = [...withNew.matchAll(/action="\/onboarding\/provision\/([0-9a-f-]{36})"/g)];
   assert.equal(links.length, 2);
   const action = '/onboarding/provision/' + links.at(-1)[1];
-  const fields = { current: 'approval', next: 'hold', approved: 'yes' };
+  const fields = workflowFields(withNew, action, { current: 'approval', next: 'hold', approved: 'yes' });
   const otherOrigin = await post(previewUrl, action, fields, liveUrl);
   assert.equal(otherOrigin.status, 403);
   await otherOrigin.text();

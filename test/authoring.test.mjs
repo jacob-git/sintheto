@@ -1,3 +1,4 @@
+import { workflowFields } from '../scripts/workflow-form-fixture.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
@@ -40,7 +41,8 @@ test('approval tracker and website go directly from offline intent to running bl
   await response.text();
   const html = await (await fetch(origin + '/gear-requests')).text();
   const id = html.match(/\/gear-requests\/requests\/([0-9a-f-]+)"/)[1];
-  const approve = await submit('/gear-requests/requests/' + id, { current: 'submitted', next: 'approved' });
+  const action = '/gear-requests/requests/' + id;
+  const approve = await submit(action, workflowFields(html, action, { current: 'submitted', next: 'approved' }));
   assert.equal(approve.status, 303);
   await approve.text();
   const updated = invoke(['draft', 'Rename this app to "Gear Desk"', '--base', join(directory, 'gear.json')]);

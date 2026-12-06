@@ -1,3 +1,4 @@
+import { workflowFields } from '../scripts/workflow-form-fixture.mjs';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import test from 'node:test';
@@ -62,7 +63,7 @@ test('workflow pagination applies after record permissions and preserves the pag
   assert.match(second, /action="\/desk\/requests\/item-c\?requests\.page=2"/);
   const post = await fetch(base + '/desk/requests/item-c?requests.page=2', {
     method: 'POST', redirect: 'manual', headers: { origin: base, cookie: 'fixture-reviewer' },
-    body: new URLSearchParams({ current: 'submitted', next: 'approved', _sintheto_focus: 'record' })
+    body: new URLSearchParams(workflowFields(second, '/desk/requests/item-c', { current: 'submitted', next: 'approved', _sintheto_focus: 'record' }))
   });
   assert.equal(post.status, 303);
   assert.equal(post.headers.get('location'), '/desk/queue?requests.page=2#workflow-requests.item-c');
@@ -78,7 +79,7 @@ test('workflow pagination applies after record permissions and preserves the pag
   const queue = '?requests.q=own&requests.state=submitted';
   const filteredReview = await fetch(base + '/desk/requests/item-e' + queue, {
     method: 'POST', redirect: 'manual', headers: { origin: base, cookie: 'fixture-reviewer' },
-    body: new URLSearchParams({ current: 'submitted', next: 'approved', _sintheto_focus: 'record' })
+    body: new URLSearchParams(workflowFields(await read(queue, 'reviewer'), '/desk/requests/item-e', { current: 'submitted', next: 'approved', _sintheto_focus: 'record' }))
   });
   assert.equal(filteredReview.headers.get('location'), '/desk/queue' + queue + '#workflow-filters-requests');
   const after = await read(queue, 'reviewer');
