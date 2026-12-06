@@ -39,3 +39,42 @@ each trial's elapsed time, browser and device, provider or offline mode,
 follow-up prompts, manual edits, unsupported features, and outcome.
 Report results separately by workflow and authoring mode. Keep failed
 and incomplete runs in the report. Time production approvals separately.
+
+## Scripted browser baseline
+
+The optional browser driver is development-only; install it outside the
+repository on Linux x64. It is not part of the Sintheto install or runtime.
+
+```sh
+driver="$(mktemp -d)"
+npm --cache "$driver/.cache" --prefix "$driver" install --no-audit --no-fund playwright@1.65.2 @sparticuz/chromium@158.0.0
+node scripts/benchmark-studio-browser.mjs "$driver" > browser-benchmark.json
+```
+
+The script drives the actual browser UI, opening a clean local Studio and
+browser context for each attempt. The clock starts at the first interaction
+with the flow and stops when the app content is visible within the iframe
+or an unsupported request is confirmed. The script reports every attempt,
+including failures. It blocks off-origin traffic. Untimed smoke checks also
+submit a fictional approval request and navigate to a building's equipment
+record list. No test requires editing a blueprint or creating app source.
+
+December 6, 2026 run: Chromium 158.0.8127.0, Node v24.22.3, Linux x64,
+five trials per row per viewport.
+
+| Job | Outcome | Desktop 1280×720 median (range) | Phone 390×844 median (range) | Follow-ups / blueprint edits |
+| --- | --- | --- | --- | --- |
+| Equipment approval tracker | Preview | 262 ms (199–488) | 224 ms (207–252) | 0 / 0 |
+| Community Club content site | Preview | 427 ms (216–483) | 254 ms (208–318) | 0 / 0 |
+| Multi-building maintenance | Preview | 709 ms (578–1,165) | 628 ms (616–779) | 1 / 0 |
+| Email after checkout | Unsupported; no draft | 103 ms (101–111) | 120 ms (109–129) | 0 / 0 |
+
+Result: 30 previews, 10 expected refusals, no failures or off-origin
+requests in the measured run. Guided maintenance includes one permission
+answer and one fictional identity selection. The phone is a Chromium
+viewport with touch emulation, not a physical iOS or Android device.
+
+This is a repeatable UI baseline, not a human 1–2 minute result. It excludes
+reading, typing speed, live-model latency, tool switching, production
+sign-in, and release approval. Run the human protocol above with an author
+and approved provider before making a general intent-to-preview claim.
