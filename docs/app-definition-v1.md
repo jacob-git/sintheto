@@ -259,6 +259,24 @@ a native disclosure while keeping search visible. The disclosure shows the
 number of applied choices, and clearing those choices preserves search.
 An optional `description` of up to 500 characters appears below the heading.
 
+### Assigning workflow records
+
+Configure `"assignment": { "field": "owner", "states": ["new", "assigned"] }`
+on a workflow to manage an optional reference field from the queue, rather
+than accepting it at intake. The field targets an entity in the same app,
+such as a directory of coordinators. Operators can assign and reassign
+only in the listed states. With workflow access enabled, the same review
+permissions apply, including the rule against reviewing your own request.
+An assignment does not grant access, change the workflow state, or trigger
+a receipt, timer, or external notification.
+
+Assignment changes rotate the record revision. Stale forms cannot overwrite
+a handoff, and invalid or unchanged choices do not add history. Work history
+retains the previous and new assignee labels as they were at the time. Use
+a `reference-present` rule to require an existing owner before a status
+change. The [Service Desk starter](../examples/templates/service-desk.json)
+shows this pattern without app-specific code.
+
 ### Runtime form limits
 
 Entity text fields accept up to 500 UTF-16 code units, workflow titles up

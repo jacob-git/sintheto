@@ -1,7 +1,11 @@
 [
+  { "scope": "entity", "collection": "coordinators", "rows": [
+    { "id": "nia-helpdesk", "values": { "name": "Nia Brooks" } },
+    { "id": "sam-workplace", "values": { "name": "Sam Rivera" } }
+  ] },
   { "scope": "workflow", "collection": "tickets", "rows": [
     { "id": "20000000-0000-4000-8000-000000000001", "text": "Replace damaged headset at reception", "state": "new", "values": { "category": "Hardware", "team": "Guest Services", "priority": "Routine" } },
-    { "id": "20000000-0000-4000-8000-000000000002", "text": "Provision queue access for new dispatcher", "state": "assigned", "values": { "category": "Access", "team": "Dispatch", "priority": "Time sensitive" } },
-    { "id": "20000000-0000-4000-8000-000000000003", "text": "Reconnect the east training room display", "state": "resolved", "values": { "category": "Workspace", "team": "Onboarding", "priority": "Routine" } }
+    { "id": "20000000-0000-4000-8000-000000000002", "text": "Provision queue access for new dispatcher", "state": "assigned", "values": { "owner": "nia-helpdesk", "category": "Access", "team": "Dispatch", "priority": "Time sensitive" } },
+    { "id": "20000000-0000-4000-8000-000000000003", "text": "Reconnect the east training room display", "state": "resolved", "values": { "owner": "sam-workplace", "category": "Workspace", "team": "Onboarding", "priority": "Routine" } }
   ] }
 ]

@@ -28,8 +28,8 @@ export function validateDecisionActions(block, at) {
   }
 }
 
-export function rememberWorkflowStep(block, record, { kind, at, from, action, actor, reason }) {
-  if (!block.decisionActions) return;
+export function rememberWorkflowStep(block, record, { kind, at, from, action, actor, reason, assignment }) {
+  if (!block.decisionActions && !block.assignment) return;
   const previous = record.history ?? [];
   if (previous.length >= historyLimit) record.historyTruncated = true;
   record.history = [...previous.slice(1 - historyLimit), {
@@ -37,6 +37,7 @@ export function rememberWorkflowStep(block, record, { kind, at, from, action, ac
     ...(from ? { from } : {}),
     ...(action ? { action: action.id, label: action.label } : {}),
     ...(actor ? { actorId: actor.id } : {}),
-    ...(reason ? { reason } : {})
+    ...(reason ? { reason } : {}),
+    ...(assignment ? { assignment } : {})
   }];
 }

@@ -125,15 +125,35 @@ test('Studio starter apps are selectable, interactive, editable, and export only
   assert.equal((await post('/service-desk/tickets', {
     text: 'Replace desk monitor', category: 'Hardware', team: 'Operations', priority: 'Routine'
   })).status, 303);
+  assert.equal((await post('/service-desk/tickets', {
+    text: 'No owner at intake', category: 'Hardware', team: 'Operations', priority: 'Routine', owner: 'nia-helpdesk'
+  })).status, 422);
   const queue = await get('/service-desk/queue');
-  const action = [...queue.matchAll(/action="(\/service-desk\/tickets\/[0-9a-f-]{36})"/g)].at(-1)[1];
+  const detailLink = queue.match(/href="(\/service-desk\/request\/[0-9a-f-]{36})">Replace desk monitor/)[1];
+  const action = '/service-desk/tickets/' + detailLink.split('/').at(-1);
   assert.equal((await post(action, { current: 'new', next: 'resolved' })).status, 409);
   const decide = async fields => post(action, workflowFields(await get('/service-desk/queue'), action, fields));
+  assert.equal((await decide({ current: 'new', next: 'assigned' })).status, 422);
+  assert.equal((await decide({ _sintheto_assignee: 'missing-owner' })).status, 422);
+  const stale = workflowFields(queue, action, { _sintheto_assignee: 'sam-workplace' });
+  assert.equal((await decide({ _sintheto_assignee: 'nia-helpdesk' })).status, 303);
+  assert.equal((await post(action, stale)).status, 409);
   assert.equal((await decide({ current: 'new', next: 'assigned' })).status, 303);
+  assert.equal((await decide({ _sintheto_assignee: 'sam-workplace' })).status, 303);
+  assert.equal((await decide({ _sintheto_assignee: 'sam-workplace' })).status, 303);
   assert.equal((await decide({ current: 'assigned', next: 'in-progress' })).status, 303);
-  assert.equal((await decide({ current: 'in-progress', next: 'resolved' })).status, 303);
+  assert.equal((await decide({ current: 'in-progress', decision: 'resolve' })).status, 422);
+  assert.equal((await decide({ current: 'in-progress', decision: 'resolve', decisionReason: 'Replacement installed and tested.' })).status, 303);
+  assert.equal((await decide({ _sintheto_assignee: 'nia-helpdesk' })).status, 409);
   assert.match(await get('/service-desk'), /Resolved<\/dt><dd>2/);
-  assert.match(await get('/service-desk/register'), /Replace desk monitor/);
+  assert.match(await get('/service-desk/register'), /Replace desk monitor[\s\S]*?<td>Sam Rivera<\/td>/);
+  assert.equal((await decide({ current: 'resolved', decision: 'reopen', decisionReason: 'Screen flickers again.' })).status, 303);
+  const detailPage = await get(detailLink);
+  assert.match(detailPage, /Status: Assigned/);
+  assert.match(detailPage, /Screen flickers again\./);
+  assert.match(detailPage, /Replacement installed and tested\./);
+  assert.match(detailPage, /Nia Brooks → Sam Rivera/);
+  assert.equal([...detailPage.matchAll(/Assignee changed/g)].length, 2);
 
   assert.equal((await use('asset-register', 2)).status, 303);
   const assets = await get('/asset-register?equipment.filter-available=false');

@@ -29,7 +29,9 @@ export function actionFormLimit(block, segments, entities) {
     }
   } else if (block.type === 'workflow') {
     if (segments.length) {
-      bytes += fieldBytes('decisionReason', encodedText(decisionReasonLimit));
+      bytes += block.assignment && segments.length === 1 ?
+        Math.max(fieldBytes('_sintheto_assignee', entityWireBytes.reference), fieldBytes('decisionReason', encodedText(decisionReasonLimit))) :
+        fieldBytes('decisionReason', encodedText(decisionReasonLimit));
     } else {
       bytes += fieldBytes('text', encodedText(workflowTitleLimit));
       for (const field of block.textFields ?? []) bytes += fieldBytes(field.id, encodedText(workflowTextLimit));

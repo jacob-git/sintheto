@@ -3,6 +3,12 @@
   "id": "service-desk",
   "title": "Service Desk",
   "presentation": "workspace",
+  "entities": [
+    {
+      "id": "coordinators", "label": "Service coordinators",
+      "fields": [{ "id": "name", "label": "Display name", "type": "text", "required": true }]
+    }
+  ],
   "pages": [
     {
       "id": "home", "title": "Service overview",
@@ -30,7 +36,9 @@
       "id": "queue", "title": "Request queue",
       "blocks": [{
         "type": "workflow", "id": "tickets", "heading": "Intake and triage", "fieldLabel": "Request summary",
-        "initial": "new",
+        "initial": "new", "queueFilters": true, "detailPage": "request",
+        "referenceFields": [{ "id": "owner", "label": "Assignee", "target": "coordinators" }],
+        "assignment": { "field": "owner", "states": ["new", "assigned", "in-progress"] },
         "textFields": [
           { "id": "category", "label": "Request category", "required": true, "choices": ["Access", "Hardware", "Workspace", "Other"] },
           { "id": "team", "label": "Requesting team", "required": true },
@@ -40,20 +48,33 @@
           { "id": "new", "label": "New", "next": ["assigned", "closed"] },
           { "id": "assigned", "label": "Assigned", "next": ["in-progress", "new"] },
           { "id": "in-progress", "label": "In progress", "next": ["resolved", "assigned"] },
-          { "id": "resolved", "label": "Resolved", "next": ["closed"] },
+          { "id": "resolved", "label": "Resolved", "next": ["closed", "assigned"] },
           { "id": "closed", "label": "Closed" }
+        ],
+        "events": {
+          "transitioned": [{
+            "type": "if", "when": { "op": "state-is", "state": "assigned" },
+            "then": [{
+              "type": "require", "when": { "op": "reference-present", "field": "owner" },
+              "message": "Assign a registered coordinator before moving this request to Assigned."
+            }]
+          }]
+        },
+        "decisionActions": [
+          { "id": "resolve", "label": "Resolve request", "from": "in-progress", "to": "resolved", "reasonLabel": "Resolution summary" },
+          { "id": "reopen", "label": "Reopen request", "from": "resolved", "to": "assigned", "reasonLabel": "Reason for reopening" }
         ]
       }]
     },
     {
       "id": "register", "title": "Request register",
       "blocks": [{
-        "type": "records", "heading": "Service requests", "source": "tickets", "detailPage": "request", "columns": ["category", "team", "priority"]
+        "type": "records", "heading": "Service requests", "source": "tickets", "detailPage": "request", "columns": ["owner", "category", "team", "priority"]
       }]
     },
     {
       "id": "request", "title": "Request details", "recordSource": "tickets",
-      "blocks": [{ "type": "record", "heading": "Request", "columns": ["category", "team", "priority"] }]
+      "blocks": [{ "type": "record", "heading": "Request", "columns": ["owner", "category", "team", "priority"] }]
     }
   ]
 }

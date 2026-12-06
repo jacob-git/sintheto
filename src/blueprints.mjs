@@ -93,6 +93,11 @@ function workflowGuide(block, path) {
     ...(durable.onEnter ?? []).map((effect, i) => jump([...path, 'durable', 'onEnter', i], 'Write a receipt when the request enters ' + states.get(effect.state)))
   ];
   const restrictions = [];
+  if (block.assignment) {
+    const field = block.referenceFields.find(field => field.id === block.assignment.field);
+    restrictions.push(jump([...path, 'assignment'], 'Manage ' + field.label.toLowerCase() + ' from the queue') +
+      '<small>Editable in ' + esc(block.assignment.states.map(id => states.get(id)).join(', ')) + '</small>');
+  }
   if (block.exclusiveActive) {
     const field = block.referenceFields.find(field => field.id === block.exclusiveActive.field);
     restrictions.push(jump([...path, 'exclusiveActive'], 'Allow one active request per ' + field.label.toLowerCase()) +

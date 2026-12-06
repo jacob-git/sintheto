@@ -7,6 +7,7 @@ import { recordLabel } from '../entities.mjs';
 import { esc } from '../render.mjs';
 import { fail, id, list, shape, text } from '../validation.mjs';
 import { checkExclusiveActive, readWorkflowReferences, readWorkflowTextFields, validateWorkflowReferences, validateWorkflowTextFields, workflowFields, workflowValue } from '../workflow-fields.mjs';
+import { assigneeInput, assignmentField, canChangeAssignment, prepareAssignment, validateAssignment } from '../workflow-assignment.mjs';
 import { reasonLimit, rememberWorkflowStep, validateDecisionActions } from '../workflow-history.mjs';
 import { readWorkflowNumbers, runWorkflowEvent, validateWorkflowRules } from '../workflow-rules.mjs';
 
@@ -144,7 +145,7 @@ function renderIntake(block, route, { locale: { t }, entities, readEntity }, iss
     '</option>' + options.map(([key, label]) => '<option value="' + esc(key) + '"' +
       (key === value.trim() ? ' selected' : '') + '>' + esc(label) + '</option>').join('') + '</select>';
   const title = field({ id: 'text', label: block.fieldLabel, required: true }, (attrs, value) => textInput(attrs, value, ' maxlength="' + workflowTitleLimit + '"'));
-  const references = (block.referenceFields ?? []).map(config => field(config, (attrs, value) =>
+  const references = (block.referenceFields ?? []).filter(config => config.id !== block.assignment?.field).map(config => field(config, (attrs, value) =>
     select(attrs, value, 'Select a record', readEntity(config.target).map(row => [row.id, recordLabel(row, entities.get(config.target))])))).join('');
   const strings = (block.textFields ?? []).map(config => field(config, (attrs, value) => config.choices ?
     select(attrs, value, 'Select an option', config.choices.map(choice => [choice, t(choice)])) : textInput(attrs, value, ' maxlength="' + workflowTextLimit + '"'))).join('');
@@ -156,7 +157,7 @@ function renderIntake(block, route, { locale: { t }, entities, readEntity }, iss
 
 export const workflowCapability = {
   validate(block, at) {
-    shape(block, ['type', 'id', 'heading', 'fieldLabel', 'initial', 'states', 'numberFields', 'textFields', 'referenceFields', 'exclusiveActive', 'events', 'durable', 'access', 'pageSize', 'queueFilters', 'compactDecisions', 'decisionActions', 'queuePriority', 'intakePage', 'detailPage'], at);
+    shape(block, ['type', 'id', 'heading', 'fieldLabel', 'initial', 'states', 'numberFields', 'textFields', 'referenceFields', 'assignment', 'exclusiveActive', 'events', 'durable', 'access', 'pageSize', 'queueFilters', 'compactDecisions', 'decisionActions', 'queuePriority', 'intakePage', 'detailPage'], at);
     text(block.heading, at + '.heading');
     if (Object.hasOwn(block, 'pageSize') && (!Number.isInteger(block.pageSize) || block.pageSize < 1 || block.pageSize > 100)) {
       fail(at + ': pageSize must be an integer from 1 to 100');
@@ -190,6 +191,7 @@ export const workflowCapability = {
     validateDecisionActions(block, at);
     validateWorkflowAccess(block, at);
     validateWorkflowReferences(block, at, states);
+    validateAssignment(block, at, states);
   },
   validateLinks(block, { entities, pages, page, registry, at }) {
     if (block.detailPage && pages.get(block.detailPage)?.recordSource !== block.id) {
@@ -209,7 +211,7 @@ export const workflowCapability = {
     }
   },
   render(block, context) {
-    const { appId, appPrefix = '', readRecords, locale, actor, formIssue } = context;
+    const { appId, appPrefix = '', readRecords, locale, actor, formIssue, entities, readEntity } = context;
     const { t } = locale;
     const route = appPrefix + '/' + appId + '/' + block.id;
     const issue = formIssue?.blockId === block.id ? formIssue : undefined;
@@ -225,15 +227,18 @@ export const workflowCapability = {
         '<p><a href="' + esc(target) + '">' + esc(t(block.detailPage ? 'Review the current record' : 'Open the current queue')) + '</a></p>';
     };
     const notice = issue && !issueOnRow && (!intakeIssue || !issue.error.field) ? feedback(issue.error) : '';
+    const assigned = assignmentField(block);
     const rows = result.rows.map(record => {
       const current = block.states.find(state => state.id === record.state);
       const timed = record.run?.timer?.status === 'waiting' ? record.run.timer.next : null;
-      const transitions = (canReview(block, actor, record) ? current?.next ?? [] : []).filter(next => next !== timed);
+      const reviewer = canReview(block, actor, record);
+      const transitions = (reviewer ? current?.next ?? [] : []).filter(next => next !== timed);
       const anchor = recordAnchor(block, record.id);
       const rowError = issueOnRow && issue.recordId === record.id ? issue.error : undefined;
       const stale = rowError?.code === 'workflow-revision-conflict';
       const attempted = rowError && !stale ? issue.data.get('decision') : null;
-      const revision = transitions.length ? decisionRevision(record) : '';
+      const mayAssign = reviewer && canChangeAssignment(block, record.state);
+      const revision = transitions.length || mayAssign ? decisionRevision(record) : '';
       const named = transitions.map(next => block.decisionActions?.find(action => action.from === record.state && action.to === next))
         .filter(Boolean);
       const plain = transitions.filter(next => !named.some(action => action.to === next));
@@ -276,6 +281,23 @@ export const workflowCapability = {
           (rowError && action.id === attempted ? ' open' : '') + '><summary aria-label="' +
           accessibleLabel + '">' + esc(label) + '</summary>' + form + '</details>';
       }).join('');
+      let assignmentForm = '';
+      if (mayAssign) {
+        const currentOwner = record.values?.[assigned.id];
+        const assignmentError = rowError && !stale && issue.data.has(assigneeInput);
+        const choices = readEntity(assigned.target).filter(row => row.id !== currentOwner);
+        const label = t(currentOwner ? 'Reassign request' : 'Assign request');
+        const inputId = anchor + '-assignee';
+        assignmentForm = '<div class="workflow-decision-options"><details' + (assignmentError ? ' open' : '') +
+          '><summary aria-label="' + esc(label + ' · ' + record.text) + '">' + esc(label) + '</summary>' +
+          (choices.length ? '<form method="post" action="' + route + '/' + esc(record.id) + esc(result.actionQuery) + '">' +
+            focusControl + '<input type="hidden" name="' + revisionField + '" value="' + revision + '">' +
+            '<label for="' + esc(inputId) + '">' + esc(t(assigned.label)) + '</label><select id="' + esc(inputId) +
+            '" name="' + assigneeInput + '" required><option value="">' + esc(t('Select an assignee')) + '</option>' +
+            choices.map(row => '<option value="' + esc(row.id) + '">' + esc(recordLabel(row, entities.get(assigned.target))) +
+              '</option>').join('') + '</select> <button type="submit">' + esc(t('Save assignment')) + '</button></form>' :
+            '<p>' + esc(t('No other assignees are registered.')) + '</p>') + '</details></div>';
+      }
       const actions = plainActions + (namedActions && block.compactDecisions ?
         '<div class="workflow-decision-options">' + namedActions + '</div>' : namedActions);
       const values = workflowFields(block).filter(field => record.values?.[field.id] !== undefined)
@@ -285,7 +307,7 @@ export const workflowCapability = {
       return '<li id="' + esc(anchor) + '" tabindex="-1"><div class="workflow-record-heading"><strong>' + title + '</strong><span class="record-state">' +
         esc(current ? t(current.label) : record.state) + '</span></div>' +
         (values ? '<dl class="workflow-values">' + values + '</dl>' : '') + describeRun(block, record, locale) +
-        (rowError && !confirmError && !reasonError ? feedback(rowError) : '') + actions + '</li>';
+        (rowError && !confirmError && !reasonError ? feedback(rowError) : '') + assignmentForm + actions + '</li>';
     }).join('');
     const intake = block.intakePage ? '' : canSubmit(block, actor) ? renderIntake(block, route, context, intakeIssue) :
       '<p>Review-only view. This account cannot submit requests.</p>';
@@ -294,7 +316,7 @@ export const workflowCapability = {
     return '<section><h2>' + esc(t(block.heading)) + '</h2>' + notice + intake + result.form + jump +
       (rows ? '<ul class="workflow-rows">' + rows + '</ul>' : '<p class="empty-state">' + esc(t(result.empty)) + '</p>') + result.controls + '</section>';
   },
-  action(block, { segments, data, query, readRecords, saveRecords, readEntity, actor, now = Date.now, ruleTrace }) {
+  action(block, { segments, data, query, readRecords, saveRecords, readEntity, entities, actor, now = Date.now, ruleTrace }) {
     // From read through save there is no await: one server process serializes these mutations.
     if (segments.length > 1) return { status: 404, message: 'Route not found.' };
     const [recordId] = segments;
@@ -303,6 +325,9 @@ export const workflowCapability = {
     const rows = readRecords();
     let saved;
     if (!recordId) {
+      if (block.assignment && (data.has(block.assignment.field) || data.has(assigneeInput))) {
+        return { status: 422, message: 'Assign the request from the queue after submitting it.' };
+      }
       const value = data.get('text')?.trim();
       if (!value || value.length > workflowTitleLimit) return { status: 422, message: 'Enter 1 to 200 characters.', field: 'text' };
       if (rows.length >= 1000) return { status: 409, message: 'This local demo supports 1,000 records per workflow.' };
@@ -333,6 +358,15 @@ export const workflowCapability = {
       if (revisions.length !== 1 || revisions[0] !== decisionRevision(row)) {
         return { status: 409, code: 'workflow-revision-conflict', currentState: row.state,
           message: 'This decision was not saved. Review the current record before trying again.' };
+      }
+      if (data.has(assigneeInput)) {
+        const outcome = prepareAssignment(block, row, data, { entities, readEntity });
+        if (outcome.error) return outcome.error;
+        if (!outcome.values) return {};
+        Object.assign(row, { values: outcome.values, revision: randomUUID() });
+        rememberWorkflowStep(block, row, { kind: 'assignment', at: now(), actor, assignment: outcome.assignment });
+        saveRecords(rows);
+        return data.get('_sintheto_focus') === 'record' ? { focus: recordAnchor(block, row.id) } : {};
       }
       const current = block.states.find(state => state.id === row.state);
       const decision = data.get('decision');

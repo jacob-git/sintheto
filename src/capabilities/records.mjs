@@ -61,17 +61,19 @@ export const recordsCapability = {
 };
 
 function renderHistory(record, workflow, { t, dateLabel }) {
-  if (!workflow?.decisionActions && !record.history?.length) return '';
+  if (!workflow?.decisionActions && !workflow?.assignment && !record.history?.length) return '';
   const entries = [...(record.history ?? [])].reverse().map(step => {
     const state = key => t(workflow.states.find(entry => entry.id === key)?.label ?? key);
-    const label = t(step.label ?? ({ submitted: 'Submitted', timer: 'Timer advanced', decision: 'Status changed' })[step.kind]);
-    const states = (step.from ? state(step.from) + ' → ' : '') + state(step.to);
+    const label = t(step.label ?? ({ submitted: 'Submitted', timer: 'Timer advanced', decision: 'Status changed', assignment: 'Assignee changed' })[step.kind]);
+    const states = step.assignment ?
+      (step.assignment.fromLabel ?? t(step.assignment.fromId ? 'Unavailable record' : 'Unassigned')) + ' → ' + step.assignment.toLabel :
+      (step.from ? state(step.from) + ' → ' : '') + state(step.to);
     return '<li><div><strong>' + esc(label) + '</strong> <span>' + esc(states) +
       '</span></div><p><time datetime="' + esc(step.at) + '">' + esc(dateLabel(Date.parse(step.at))) + '</time>' +
       (step.actorId ? ' · ' + esc(step.actorId) : '') + '</p>' +
       (step.reason ? '<p class="workflow-history-reason">' + esc(step.reason) + '</p>' : '') + '</li>';
   }).join('');
-  return '<div class="workflow-history"><h3>' + esc(t('Decision history')) + '</h3>' +
+  return '<div class="workflow-history"><h3>' + esc(t(workflow?.assignment ? 'Work history' : 'Decision history')) + '</h3>' +
     (entries ? '<ol>' + entries + '</ol>' : '<p>' + esc(t('No history has been recorded for this request.')) + '</p>') +
     (record.historyTruncated ? '<p>' + esc(t('Earlier entries are not shown.')) + '</p>' : '') + '</div>';
 }
