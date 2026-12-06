@@ -22,7 +22,7 @@ export function page(title, content, scripts = [], theme = defaultTheme, locale 
 export function index(definitions) {
   return '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width,initial-scale=1">' +
-    '<meta name="description" content="Sintheto runs declarative application definitions as-is.">' +
+    '<meta name="description" content="Build apps from blueprints and run them with one shared Sintheto runtime.">' +
     '<title>Sintheto | App workspace</title><style>' + homeCss + '</style></head>' +
     '<body class="home">' + homeContent(definitions, esc) + '</body></html>';
 }

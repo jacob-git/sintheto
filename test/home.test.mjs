@@ -11,7 +11,11 @@ test('homepage describes the runtime and renders usable, escaped workspace state
     apps: new Map([['sample', { id: 'sample', title: 'A <reference> & data app', entities: [{}] }]]),
     errors: ['invalid.json: <bad input>']
   });
-  assert.match(home, /<h1 id="home-title">The blueprint <em>is the app\.<\/em><\/h1>/);
+  assert.match(home, /<h1 id="home-title">Build apps from blueprints\. <em>Maintain one shared runtime\.<\/em><\/h1>/);
+  assert.match(home, /<h2 id="why-sintheto">Why Sintheto<\/h2>/);
+  assert.match(home, /<h3>Compose the app you need<\/h3>/);
+  assert.match(home, /<h3>See and test what the app does<\/h3>/);
+  assert.match(home, /<h3>Take on less code to maintain<\/h3>/);
   assert.match(home, /href="#apps">Skip to apps/);
   assert.match(home, /<h2 id="apps" tabindex="-1">Your apps<\/h2>/);
   assert.match(home, /id="how-it-works"/);

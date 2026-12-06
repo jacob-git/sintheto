@@ -93,8 +93,8 @@ export function homeContent({ apps, errors, blueprints = new Map(), studioHref }
     <main class="home-main">
       <section class="home-hero${featured ? '' : ' home-hero-compact'}" aria-labelledby="home-title">
         <div class="hero-copy">
-          <h1 id="home-title">The blueprint <em>is the app.</em></h1>
-          <p class="hero-summary">Build internal tools and workflows from JSON. Run Sintheto on your own server or add it to a Node.js project.</p>
+          <h1 id="home-title">Build apps from blueprints. <em>Maintain one shared runtime.</em></h1>
+          <p class="hero-summary">Define your app’s screens, data, and behavior in a blueprint. Sintheto runs it on infrastructure you control.</p>
           <div class="hero-actions">
             <a class="primary-action" href="${getStartedPath}">Run it yourself ${arrow}</a>
             <a class="outline-action" href="${getStartedPath}?path=embed">Embed in Node.js ${arrow}</a>
@@ -102,6 +102,23 @@ export function homeContent({ apps, errors, blueprints = new Map(), studioHref }
           </div>
         </div>
         ${featured ? northlinePreview(featured, escape) : ''}
+      </section>
+      <section class="home-section benefits-section" aria-labelledby="why-sintheto">
+        <div class="section-heading"><h2 id="why-sintheto">Why Sintheto</h2></div>
+        <div class="benefit-grid">
+          <div>
+            <h3>Compose the app you need</h3>
+            <p>Bring together pages, forms, records, and actions. Add a capability once and reuse it across apps.</p>
+          </div>
+          <div>
+            <h3>See and test what the app does</h3>
+            <p>Inspect the rules behind an app. Try changes with sample data in Studio before putting them into use.</p>
+          </div>
+          <div>
+            <h3>Take on less code to maintain</h3>
+            <p>AI can help write a blueprint. Apps built with shared capabilities run on the same runtime your team can update in one place.</p>
+          </div>
+        </div>
       </section>
       <section class="home-section" aria-labelledby="apps">
         <div class="section-heading"><h2 id="apps" tabindex="-1">Your apps</h2><span class="app-count">${count} ${count === 1 ? 'app' : 'apps'}</span></div>
@@ -114,7 +131,7 @@ export function homeContent({ apps, errors, blueprints = new Map(), studioHref }
       <section id="how-it-works" class="home-section how-section" aria-labelledby="how-title">
         <div>
           <h2 id="how-title">From definition<br>to working app.</h2>
-          <p>Choose the pages, forms, or workflows your app needs. Save the blueprint in your apps directory and refresh to open it.</p>
+          <p>This blueprint defines a complete one-page app. Save it in your apps directory and refresh to open it.</p>
         </div>
         <figure class="blueprint">
           <figcaption>welcome.json</figcaption>
@@ -148,8 +165,8 @@ export const homeCss = `
   .home .home-hero-compact{padding-bottom:clamp(3.5rem,7.5vw,7rem)}
   .hero-copy{max-width:67rem;margin-inline:auto}
   .home h1,.home h2,.home h3{line-height:1.08}
-  .home h1{margin:0;font-size:clamp(3rem,7.2vw,6rem);font-weight:730;letter-spacing:-.055em;word-spacing:.035em;text-wrap:balance}
-  .home h1 em{color:var(--accent);font-style:normal}
+  .home h1{margin:0;font-size:clamp(2.65rem,5.5vw,5.35rem);font-weight:730;letter-spacing:-.055em;text-wrap:balance}
+  .home h1 em{display:block;color:var(--accent);font-style:normal}
   .hero-summary{max-width:36rem;margin:1.25rem auto 0;color:var(--muted);font-size:clamp(1.05rem,1.8vw,1.32rem);line-height:1.5;text-wrap:pretty}
   .hero-actions{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:.5rem 1.4rem;margin-top:1.6rem}
   .home .primary-action,.home .outline-action,.home .secondary-action{display:inline-flex;justify-content:center;align-items:center;gap:.65rem;min-height:2.85rem;font-size:.95rem;font-weight:680}
@@ -199,6 +216,11 @@ export const homeCss = `
   .section-heading h2{font-size:clamp(1.9rem,4vw,2.75rem);scroll-margin-top:1.75rem;border-radius:.1em}
   .section-heading h2:focus-visible{outline-width:2px}
   .how-section h2{font-size:clamp(2.2rem,5vw,3.8rem)}
+  .home .benefits-section{margin-top:clamp(2.2rem,4.5vw,4rem)}
+  .benefit-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1.1rem clamp(1rem,2.5vw,2.25rem)}
+  .benefit-grid>div{border-top:1px solid var(--line);padding-top:.95rem}
+  .benefit-grid h3{margin:0 0 .45rem;font-size:clamp(1.08rem,1.6vw,1.27rem);letter-spacing:-.025em}
+  .benefit-grid p{margin:0;max-width:36ch;color:var(--muted);font-size:.94rem;text-wrap:pretty}
   .app-count{color:var(--muted);font-size:.88rem;white-space:nowrap}
   .flagship-links{display:flex;flex-wrap:wrap;gap:.55rem;margin:0 0 .9rem}
   .home .flagship-links a{display:inline-flex;align-items:center;gap:.5rem;padding:.44rem .7rem;border:1px solid var(--line);border-radius:.6rem;background:#f1ebfc;color:var(--accent-dark);font-size:.87rem;font-weight:650}
@@ -230,12 +252,16 @@ export const homeCss = `
     .preview-window{grid-template-columns:minmax(0,1fr) minmax(11.5rem,.58fr)}
     .preview-rail{display:none}
   }
+  @media(max-width:660px){
+    .benefit-grid{grid-template-columns:1fr}
+    .benefit-grid p{max-width:46ch}
+  }
   @media(max-width:560px){
     .header-inner{min-height:3.75rem;grid-template-columns:1fr auto;gap:.75rem}
     .brand{gap:.45rem;font-size:1.15rem}.brand svg{width:1.9rem;height:1.9rem}
     .home-header nav{gap:.95rem;font-size:.79rem}.runtime-label{display:none}
     .home .home-hero{padding-top:3.25rem}
-    .home h1{font-size:clamp(2.35rem,10.6vw,4rem)}
+    .home h1{font-size:clamp(2.05rem,8.55vw,3.25rem)}
     .hero-summary{font-size:1rem;margin-top:.95rem}
     .hero-actions{gap:.35rem .9rem;margin-top:1.1rem}
     .home .primary-action,.home .outline-action,.home .secondary-action{font-size:.86rem}
