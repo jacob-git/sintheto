@@ -16,10 +16,11 @@ import { blueprintDownload, blueprintPage, matchBlueprintRoute } from './bluepri
 import { validate } from './definition.mjs';
 import { lightPalette, sinthetoMark, uiFont } from './ui-design.mjs';
 import { tokenCss } from './theme.mjs';
-import { acceptAuthoringResponse, authorBlueprint, createAuthoringRequest } from './authoring.mjs';
+import { acceptAuthoringResponse, AuthoringMigrationError, authorBlueprint, createAuthoringRequest } from './authoring.mjs';
 import { compareBlueprints, createPreviewWorkspace } from './preview.mjs';
 import { setupCopyPath } from './get-started.mjs';
 import { esc, render } from './render.mjs';
+import { workflowComparisonLabels } from './workflow-rules.mjs';
 import { planWorkflowRehearsal, runWorkflowRehearsal } from './workflow-rehearsal.mjs';
 import { maxBlueprintBytes, text } from './validation.mjs';
 
@@ -228,7 +229,7 @@ function handoffPage({ version, draft, flow, message, response, registry, starte
   const goal = flow?.request.goal ?? '';
   const starterSource = starter ?? flow?.starter;
   const exactDiff = flow?.candidate && compareBlueprints(flow.request.base ?? {}, flow.candidate);
-  const exactNotes = exactDiff?.entries.length ? '<details><summary>Exact blueprint diff</summary><ol>' +
+  const exactNotes = exactDiff?.entries.length ? '<details id="proposal-diff"><summary>Exact blueprint diff</summary><ol>' +
     exactDiff.entries.map(({ kind, path, before, after }) => '<li><strong>' + esc(kind + ': ' + path) +
       '</strong><dl><dt>Before</dt><dd><code>' + esc(before ?? '(not present)') + '</code></dd><dt>After</dt><dd><code>' +
       esc(after ?? '(not present)') + '</code></dd></dl></li>').join('') + '</ol>' +
@@ -260,8 +261,24 @@ function handoffPage({ version, draft, flow, message, response, registry, starte
         '<br>Rule: ' + esc(item.rule) + '</small></th><td>' + esc(item.expectedLabel) + '</td><td>' +
         esc(result?.actual ?? 'Not run') + '</td><td>' + (result ? result.matched ? 'Pass' : 'Mismatch' : 'Not run') + '</td></tr>';
     }).join('') + '</tbody></table></div>' +
+    (flow.results ? '<details><summary>Why each result happened</summary><p>Read the checks the workflow actually ran, ' +
+      'in order, and compare with the <a href="#proposal-diff">exact blueprint diff</a>.</p>' +
+      flow.results.map(({ trace }, index) => '<h4>' + esc(rehearsal.cases[index].fieldLabel) + ': ' +
+        esc(rehearsal.cases[index].amount) + '</h4>' + (trace.length ? '<ol>' +
+          trace.map(step => '<li><code>' + esc(step.path) + '</code>: ' + (step.kind === 'set-state' ?
+            'Set state to <strong>' + esc(step.state) + '</strong>' :
+            esc(step.field ?? 'State') + ' = <strong>' + esc(step.value ?? '(not set)') + '</strong>; rule ' +
+            esc(workflowComparisonLabels[step.comparison] ?? 'equals') + ' <strong>' + esc(step.operand) +
+            '</strong> — ' + (step.matched ? 'matched' : 'did not match')) + '</li>').join('') + '</ol>' :
+          '<p>No rule was reached; see the submission outcome above.</p>')).join('') + '</details>' : '') +
     form(handoffPath + '/test', token + '<button type="submit" class="secondary">Run fictional tests</button>') + '</section>' :
     rehearsal ? '<p class="hint">' + esc(rehearsal.note) + '</p>' : '';
+  const migration = flow?.migration;
+  const migrationNote = migration ? '<section class="card" aria-label="Migration required"><h2>Why this needs a migration</h2>' +
+    '<p><code>' + esc(migration.subject) + '</code>: <strong>' + esc(migration.before) + '</strong> → <strong>' +
+    esc(migration.after) + '</strong>.</p><p>Existing records can still use the previous field or state. Keep the existing ' +
+    'definition and add a new field if appropriate, or plan and test a separate data migration against a backup.</p>' +
+    '<p>No records were inspected or changed. This proposal cannot be applied.</p></section>' : '';
   const reviewed = flow?.candidate ? '<section class="card"><h2>4. Review before applying</h2>' +
     '<p role="status">Response validated. The editor has not changed.</p>' +
     appReview(flow.request.base, flow.candidate, registry) + exactNotes + scenarios +
@@ -280,7 +297,7 @@ function handoffPage({ version, draft, flow, message, response, registry, starte
         '<label for="handoff-mode">Blueprint context</label><select id="handoff-mode" name="mode"><option value="create">Start a new app</option>' +
         (draft ? '<option value="edit"' + (flow?.request.base ? ' selected' : '') + '>Include the current blueprint: ' +
           esc(draft.title) + '</option>' : '') + '</select>') + '<button type="submit">Prepare request</button>') + '</section>' +
-    prepared + reviewed + '</main>' + (flow ? '<script type="module" src="' + setupCopyPath + '"></script>' : '') + '</body></html>',
+    prepared + migrationNote + reviewed + '</main>' + (flow ? '<script type="module" src="' + setupCopyPath + '"></script>' : '') + '</body></html>',
     allowScript: Boolean(flow) };
 }
 
@@ -415,7 +432,7 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
         ...(starter ? { flow: null } : {}) }) };
     };
     const showRepair = (status, error) => importCurrent() ?
-      { status, body: studioRepairPage({ ...pendingImport, error }) } :
+      { status, body: studioRepairPage({ ...pendingImport, error, diff: compareBlueprints(pendingImport.original, pendingImport.definition) }) } :
       screen(409, 'This pending import is no longer current. Choose the file again.');
     const section = structureSection(url.searchParams.get('section'));
     let structureForm;
@@ -565,6 +582,7 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
           return flowPage(409, 'This authoring request is no longer current. Prepare a new request and try again.');
         }
         if (checking) {
+          delete flow.migration;
           delete flow.candidate;
           delete flow.rehearsal;
           delete flow.results;
@@ -600,6 +618,7 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
         revision++;
         return { status: 303, body: 'Draft ready.', headers: { location: route } };
       } catch (error) {
+        if (error instanceof AuthoringMigrationError && pendingHandoff) pendingHandoff.migration = error;
         return flowPage(error instanceof StaleStudioSaveError ? 409 : 422, error.message,
           typeof raw === 'string' && Buffer.byteLength(raw) <= maxBlueprintBytes + 4096 ? raw : undefined, selectedStarter);
       }
@@ -734,7 +753,7 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
       if (action === '/import') {
         const issue = inspectStudioImport(candidate, workspace.registry);
         if (issue) {
-          pendingImport = { definition: candidate, issue, version: structureVersion(), token: randomUUID() };
+          pendingImport = { definition: candidate, original: candidate, issue, version: structureVersion(), token: randomUUID() };
           return showRepair(422);
         }
         pendingImport = null;

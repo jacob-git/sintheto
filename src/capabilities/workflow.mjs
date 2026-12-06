@@ -265,7 +265,7 @@ export const workflowCapability = {
     return '<section><h2>' + esc(t(block.heading)) + '</h2>' + notice + intake + result.form + jump +
       (rows ? '<ul class="workflow-rows">' + rows + '</ul>' : '<p class="empty-state">' + esc(t(result.empty)) + '</p>') + result.controls + '</section>';
   },
-  action(block, { segments, data, query, readRecords, saveRecords, readEntity, actor, now = Date.now }) {
+  action(block, { segments, data, query, readRecords, saveRecords, readEntity, actor, now = Date.now, ruleTrace }) {
     // From read through save there is no await: one server process serializes these mutations.
     if (segments.length > 1) return { status: 404, message: 'Route not found.' };
     const [recordId] = segments;
@@ -286,7 +286,7 @@ export const workflowCapability = {
       if (refs.error) return { status: 422, message: refs.error, field: refs.field };
       const values = { ...strings.values, ...numeric.values, ...refs.values };
       if (Object.keys(values).length) newRow.values = values;
-      const result = runWorkflowEvent(block, 'created', newRow);
+      const result = runWorkflowEvent(block, 'created', newRow, ruleTrace);
       if (result.error) return result.error;
       const conflict = checkExclusiveActive(block, result.record, rows);
       if (conflict) return { ...conflict, field: block.exclusiveActive.field };

@@ -174,6 +174,8 @@ test('Studio repairs a title, a disabled component, and broken links before acti
   assert.equal((await fetch(base + '/repair-demo')).status, 404);
   page = await screen();
   assert.match(page, /Blueprint passed validation/);
+  assert.match(page, /Review the repair diff[\s\S]*entities \/ #2 \/ fields \/ #1 \/ target[\s\S]*<code>missing<\/code> → <code>assets<\/code>/);
+  assert.match(page, /links \/ #1 \/ page[\s\S]*<code>missing<\/code> → <code>help<\/code>/);
   assert.equal((await fix(tokenOf(page), undefined, 'open')).status, 303);
   assert.equal(await currentTitle(), 'Repaired equipment desk');
   assert.match(await (await fetch(base + '/repair-demo')).text(), /href="\/repair-demo\/help">Help/);

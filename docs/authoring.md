@@ -77,7 +77,13 @@ handler. Other required text and numeric fields use synthetic values. A
 prior rule can reject a case; review any mismatch rather than treating the
 proposal as verified. These tests do not cover protected workflows, required
 references, nested branches, transitions, timers, or live integrations.
-No test rows are saved. Applying the proposal opens a separate draft with fictional starter
+No test rows are saved. Open **Why each result happened** after running
+the tests to see the submitted value, each evaluated condition, its
+location in the blueprint, and the resulting state changes. The explanation
+reports what ran for the fictional submission; it does not infer why an
+existing live record reached a state. If a proposal would remove or retype
+a field, Studio explains the old and new types and blocks applying it.
+Plan a separate migration or keep the existing field. Applying the proposal opens a separate draft with fictional starter
 records. It does not change the released example or replace an existing
 saved draft. You can preview and export the revised blueprint from Studio.
 

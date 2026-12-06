@@ -5,9 +5,10 @@ import { workflowComparisonLabels } from './workflow-rules.mjs';
 const caseLimit = 12;
 function rules(app, registry) {
   const result = new Map();
-  for (const page of appPages(app)) {
-    for (const { block, capability } of walkBlocks(page.blocks, registry)) {
-      if (block.type === 'workflow') result.set(block.id, { block, capability });
+  for (const [index, page] of appPages(app).entries()) {
+    const root = app.pages ? 'pages[' + index + '].blocks' : 'blocks';
+    for (const { block, capability, at } of walkBlocks(page.blocks, registry, root)) {
+      if (block.type === 'workflow') result.set(block.id, { block, capability, at });
     }
   }
   return result;
@@ -53,7 +54,7 @@ export function planWorkflowRehearsal(previous, candidate, registry) {
 export function runWorkflowRehearsal(candidate, registry, cases) {
   const workflows = rules(candidate, registry);
   return cases.map(test => {
-    const { block, capability } = workflows.get(test.workflow);
+    const { block, capability, at } = workflows.get(test.workflow);
     // Give each case a fresh collection. No storage, session, timers or live effect hooks are passed.
     let rows = [];
     const data = new URLSearchParams({ text: 'Fictional rule rehearsal' });
@@ -61,11 +62,13 @@ export function runWorkflowRehearsal(candidate, registry, cases) {
     for (const field of block.textFields ?? []) {
       if (field.required) data.set(field.id, field.choices?.[0] ?? 'Fictional preview value');
     }
+    const trace = [];
     const outcome = capability.action(block, { segments: [], data, readEntity: () => [],
-      readRecords: () => rows, saveRecords: records => { rows = records; }, now: () => 0 });
+      readRecords: () => rows, saveRecords: records => { rows = records; }, now: () => 0, ruleTrace: trace });
     const actual = rows[0]?.state;
     return {
       matched: actual === test.expected && !outcome?.status,
+      trace: trace.map(({ location, ...entry }) => ({ ...entry, path: at + '.' + location })),
       actual: outcome?.status ? 'Rejected: ' + outcome.message :
         block.states.find(state => state.id === actual)?.label ?? 'No record was created'
     };

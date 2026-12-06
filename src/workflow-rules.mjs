@@ -80,21 +80,32 @@ export function readWorkflowNumbers(block, data) {
   return { values: Object.fromEntries(entries) };
 }
 
-export function runWorkflowEvent(block, event, source) {
+export function runWorkflowEvent(block, event, source, trace) {
   const record = { ...source };
   function matches(condition) {
     if (condition.op === 'state-is') return record.state === condition.state;
     const value = record.values?.[condition.field];
     return finite(value) && numberOps.get(condition.op)(value, condition.value);
   }
-  function run(actions) {
-    for (const action of actions ?? []) {
-      if (action.type === 'require' && !matches(action.when)) {
-        return { status: 422, message: action.message, field: action.when.field };
-      }
-      if (action.type === 'if') {
-        const error = run(matches(action.when) ? action.then : action.else);
-        if (error) return error;
+  function run(actions, path) {
+    for (const [index, action] of (actions ?? []).entries()) {
+      const location = trace ? path + '[' + index + ']' : '';
+      if (action.type === 'require' || action.type === 'if') {
+        const matched = matches(action.when);
+        if (trace && trace.length < 20) {
+          const field = action.when.field;
+          trace.push({ location: location + '.when', kind: action.type, field,
+            value: field ? record.values?.[field] : record.state, comparison: action.when.op,
+            operand: field ? action.when.value : action.when.state, matched });
+        }
+        if (action.type === 'require' && !matched) {
+          return { status: 422, message: action.message, field: action.when.field };
+        }
+        if (action.type === 'if') {
+          const next = matched ? 'then' : 'else';
+          const error = run(action[next], trace ? location + '.' + next : '');
+          if (error) return error;
+        }
       }
       if (action.type === 'set-state' && action.state !== record.state) {
         if (block.durable?.approvalStates?.includes(record.state)) {
@@ -106,10 +117,11 @@ export function runWorkflowEvent(block, event, source) {
         if (event === 'transitioned' && !block.states.find(state => state.id === record.state)?.next?.includes(action.state)) {
           return { status: 409, message: 'A workflow rule requested a disallowed state transition.' };
         }
+        if (trace && trace.length < 20) trace.push({ location: location + '.state', kind: 'set-state', state: action.state });
         record.state = action.state;
       }
     }
   }
-  const error = run(block.events?.[event]);
+  const error = run(block.events?.[event], 'events.' + event);
   return error ? { error } : { record };
 }

@@ -126,10 +126,11 @@ const css = `
   label{display:block;font-weight:650}
   input:not([type=hidden]),select{display:block;width:100%;margin:.38rem 0 .8rem;padding:.55rem .7rem;border:1px solid var(--sin-input-border);border-radius:.5rem;font:inherit;background:var(--sin-surface);color:var(--sin-text)}
   button,.button{min-height:2.65rem;display:inline-flex;align-items:center;padding:.5rem .8rem;border:1px solid var(--sin-accent);border-radius:.55rem;background:var(--sin-accent);color:#fff;font:inherit;font-weight:680;font-size:.9rem;text-decoration:none;cursor:pointer}
+  .repair-diff li{overflow-wrap:anywhere;margin:.5rem 0}.repair-diff code{white-space:pre-wrap}
   .actions{display:flex;gap:.65rem 1rem;flex-wrap:wrap;align-items:center}
 `;
 
-export function studioRepairPage({ definition, issue, token, error }) {
+export function studioRepairPage({ definition, issue, token, error, diff }) {
   const offer = issue && control(definition, issue);
   const body = issue ? issueSummary(definition, issue, offer) : '<section><h2>Blueprint passed validation</h2>' +
     '<p>Open this blueprint to replace the draft in the editor.</p></section>';
@@ -142,6 +143,11 @@ export function studioRepairPage({ definition, issue, token, error }) {
         '<option value="' + esc(value) + '">' + esc(label) + '</option>').join('') + '</select>' :
         '<input id="repair-value" name="value" maxlength="' + maxBlueprintLabelLength + '" required>')) +
     '<button type="submit">' + (offer.mode === 'replace-block' ? offer.label : 'Apply repair') + '</button></form></section>' : '';
+  const review = diff?.entries.length ? '<section class="repair-diff"><h2>Review the repair diff</h2>' +
+    '<p>Compared with the original import. These edits are not in the open draft.</p><ul>' +
+    diff.entries.map(({ path, before, after }) => '<li><strong>' + esc(path) + '</strong><br><code>' +
+      esc(before ?? '(not present)') + '</code> → <code>' + esc(after ?? '(not present)') + '</code></li>').join('') + '</ul>' +
+    (diff.truncated ? '<p>Diff abbreviated. Review the complete blueprint before publishing.</p>' : '') + '</section>' : '';
   const open = issue ? '' : '<form method="post" action="' + repairPath + '">' +
     '<input type="hidden" name="token" value="' + esc(token) + '"><input type="hidden" name="operation" value="open">' +
     '<button type="submit">Open repaired blueprint</button></form>';
@@ -150,7 +156,7 @@ export function studioRepairPage({ definition, issue, token, error }) {
     '<a class="brand" href="' + studioPath + '">' + sinthetoMark + '<span>Sintheto Studio</span></a>' +
     '<a href="' + studioPath + '">Back to Studio</a></div></header><main class="wrap">' +
     '<h1>Repair import</h1><p class="muted">The uploaded blueprint is held separately from the open draft.</p>' +
-    (error ? '<p role="alert">' + esc(error) + '</p>' : '') + body + editor +
+    (error ? '<p role="alert">' + esc(error) + '</p>' : '') + body + editor + review +
     '<div class="actions">' + open + '<a href="' + importLink + '">Choose another file</a>' +
     '<a href="' + catalogLink + '">Installed capabilities and schema</a></div></main></body></html>';
 }

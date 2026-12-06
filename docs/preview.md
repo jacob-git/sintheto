@@ -95,3 +95,12 @@ workflows the role can submit to or review, assuming another user owns the
 request. Adding a role to the target list does not grant it locally or on
 the target. Verify identity-provider mappings, actual credentials, tenant
 access, and data grants separately before release.
+
+## Review a repaired import
+
+When an import contains a broken page or entity reference, Studio identifies
+the referenced field and offers valid replacements. Applying a correction
+updates the pending import only. **Review the repair diff** shows the old
+and new values against the original upload. Only **Open repaired blueprint**
+changes the editor, and only once the complete blueprint passes validation.
+Use the normal Studio preview to test it with disposable data before export.

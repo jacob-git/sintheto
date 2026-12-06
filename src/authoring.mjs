@@ -42,17 +42,30 @@ export function createAuthoringRequest({ goal, existing, registry }) {
     catalog: exportCatalog(registry)
   };
 }
+export class AuthoringMigrationError extends Error {
+  constructor(message, { subject, before, after }) {
+    super(message);
+    this.subject = subject;
+    this.before = before;
+    this.after = after;
+  }
+}
 function preserveEditIdentity(base, candidate, registry) {
   if (!isDeepStrictEqual(base.access, candidate.access)) throw new Error('An edit cannot change app access policy');
   if (base.id !== candidate.id) throw new Error('An edit cannot change the app ID');
   const afterEntities = new Map((candidate.entities ?? []).map(entity => [entity.id, entity]));
   for (const entity of base.entities ?? []) {
     const next = afterEntities.get(entity.id);
-    if (!next) throw new Error('An edit cannot remove entity ' + entity.id + ' without migration');
+    if (!next) throw new AuthoringMigrationError('An edit cannot remove entity ' + entity.id + ' without migration',
+      { subject: 'Entity ' + entity.id, before: 'Stored record collection', after: 'Collection removed' });
     const fields = new Map(next.fields.map(field => [field.id, field]));
     for (const field of entity.fields) {
       if (fields.get(field.id)?.type !== field.type || fields.get(field.id)?.target !== field.target) {
-        throw new Error('An edit cannot remove or retype existing field ' + entity.id + '.' + field.id + ' without migration');
+        const nextField = fields.get(field.id);
+        throw new AuthoringMigrationError('An edit cannot remove or retype existing field ' + entity.id + '.' + field.id + ' without migration', {
+          subject: entity.id + '.' + field.id, before: field.type + (field.target ? ' → ' + field.target : ''),
+          after: nextField ? nextField.type + (nextField.target ? ' → ' + nextField.target : '') : 'Field removed'
+        });
       }
     }
   }
@@ -75,13 +88,23 @@ function preserveEditIdentity(base, candidate, registry) {
           for (const field of block[kind] ?? []) {
             if (!after[kind]?.some(candidate => candidate.id === field.id && candidate.target === field.target)) {
               const affected = kind === 'referenceFields' ? 'workflow reference ' : 'workflow field ';
-              throw new Error('An edit cannot remove or rebind ' + affected + field.id + ' without migration');
+              const replacement = ['numberFields', 'textFields', 'referenceFields'].find(key => after[key]?.some(item => item.id === field.id));
+              const label = key => ({ numberFields: 'Number', textFields: 'Text', referenceFields: 'Reference' })[key];
+              const newField = replacement && after[replacement].find(item => item.id === field.id);
+              throw new AuthoringMigrationError('An edit cannot remove or rebind ' + affected + field.id + ' without migration', {
+                subject: block.id + '.' + field.id, before: label(kind) + (field.target ? ' → ' + field.target : ''),
+                after: newField ? label(replacement) + (newField.target ? ' → ' + newField.target : '') : 'Field removed'
+              });
             }
           }
         }
       }
       for (const state of block.type === 'workflow' ? block.states : []) {
-        if (!after.states.some(nextState => nextState.id === state.id)) throw new Error('An edit cannot remove workflow state ' + state.id + ' without migration');
+        if (!after.states.some(nextState => nextState.id === state.id)) {
+          throw new AuthoringMigrationError('An edit cannot remove workflow state ' + state.id + ' without migration', {
+            subject: block.id + '.' + state.id, before: 'Workflow state ' + state.label, after: 'State removed'
+          });
+        }
       }
     }
   }

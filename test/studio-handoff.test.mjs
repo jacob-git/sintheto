@@ -139,6 +139,8 @@ test('Northline remix starts from the shared starter, checks migrations, and rev
   assert.equal(refused.status, 422);
   const correction = await refused.text();
   assert.match(correction, /remove or rebind workflow field supplier without migration/);
+  assert.match(correction, /Why this needs a migration[\s\S]*spend.supplier<\/code>: <strong>Text<\/strong> → <strong>Number/);
+  assert.doesNotMatch(correction, /Apply to Studio draft/);
 
   const response = await respond(correction, definition);
   assert.equal(response.status, 200);
@@ -151,6 +153,8 @@ test('Northline remix starts from the shared starter, checks migrations, and rev
   const results = await ran.text();
   assert.match(results, /9,999[\s\S]*Standard review<\/td><td>Standard review<\/td><td>Pass/);
   assert.match(results, /10,000[\s\S]*Escalated review<\/td><td>Escalated review<\/td><td>Pass/);
+  assert.match(results, /Why each result happened[\s\S]*pages\[2\]\.blocks\[1\]\.events\.created\[2\]\.when<\/code>: amount = <strong>10000<\/strong>; rule is at least <strong>10000<\/strong> — matched/);
+  assert.match(results, /events\.created\[2\]\.then\[0\]\.state<\/code>: Set state to <strong>escalated-review/);
   assert.equal((await get(studio + '/export')).status, 404);
 
   assert.equal((await post(handoff + '/accept', { revision: '0', token: token(review) })).status, 303);
