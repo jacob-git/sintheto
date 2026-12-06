@@ -5,7 +5,7 @@ import { workflowReturnQuery } from './capabilities/workflow.mjs';
 import { entityListReturnQuery } from './capabilities/entity-list.mjs';
 import { createBuiltinRegistry } from './capabilities/builtins.mjs';
 import { CollectionLimitError, createFileStorage } from './storage.mjs';
-import { appAction, appPages, getStartedPath, pagePath, previewPath, studioPath, walkBlocks } from './application.mjs';
+import { appAction, appPages, getStartedPath, pagePath, previewPath, remixStarterPath, studioPath, walkBlocks } from './application.mjs';
 import { entityCollection } from './entities.mjs';
 import { exportCatalog } from './catalog.mjs';
 import { DefinitionLimitError, loadApps } from './definition.mjs';
@@ -15,6 +15,7 @@ import { createTheme } from './theme.mjs';
 import { esc, index, page, render } from './render.mjs';
 import { fingerprint } from './fingerprint.mjs';
 import { blueprintDownload, blueprintPage, blueprintsPath, blueprintScript, blueprintScriptPath, matchBlueprintRoute } from './blueprints.mjs';
+import { sampleRemixStarter } from './starter-templates.mjs';
 import { getStartedPage, setupCopyPath, setupCopyScript, starterDownloadPath, welcomeBlueprint } from './get-started.mjs';
 
 const headers = {
@@ -161,8 +162,10 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
         const match = req.method === 'GET' && matchBlueprintRoute(url.pathname, blueprintsPath);
         const app = match && definitions.apps.get(match.id);
         if (!app || !canReadApp(app, actor) || !shared(app)) return problem(res, 404, 'Blueprint not found.');
+        const starter = showcaseStudio && sampleRemixStarter(app.id);
         const result = match.download ? blueprintDownload(app) : blueprintPage(app, registryForApp(app.id), {
-          href: url.pathname, back: '/#apps', backLabel: 'All apps', open: '/' + app.id
+          href: url.pathname, back: '/#apps', backLabel: 'All apps', open: '/' + app.id,
+          remix: starter ? remixStarterPath(starter) : undefined
         });
         return respond(res, result.status, result.body, match.download ? result.headers : scriptHeaders);
       }

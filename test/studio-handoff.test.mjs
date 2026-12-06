@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import test from 'node:test';
-import { createStudioServer } from '../src/studio.mjs';
+import { fileURLToPath } from 'node:url';
+import { createAppServer } from '../src/server.mjs';
+import { createMemoryStorage } from '../src/preview.mjs';
+import { loadSampleBlueprints } from '../src/sample-blueprints.mjs';
+import { mountShowcaseStudio, createStudioServer } from '../src/studio.mjs';
 
 const studio = '/__sintheto/studio', handoff = studio + '/handoff';
 const unwrap = html => JSON.parse(html.match(/<code id="handoff-request">([\s\S]*?)<\/code>/)[1]
@@ -85,4 +89,65 @@ test('Studio can exchange and approve a portable authoring request without calli
   assert.match(await stale.text(), /Prepare a new request/);
   assert.equal((await current()).title, 'Updated in another tab');
   assert.equal(providerCalls, 0);
+});
+
+test('Northline remix starts from the shared starter, checks migrations, and reviews one exact change', async t => {
+  const directory = fileURLToPath(new URL('../apps/', import.meta.url));
+  const server = createAppServer({ directory, storage: createMemoryStorage(), mountStudio: listener => mountShowcaseStudio(listener),
+    sharedBlueprints: await loadSampleBlueprints(directory) });
+  const ready = once(server, 'listening');
+  server.listen(0, '127.0.0.1');
+  await ready;
+  t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const get = path => fetch(origin + path);
+  const post = (path, values, raw) => {
+    const body = raw === undefined ? new URLSearchParams(values) : new FormData();
+    if (raw !== undefined) {
+      for (const [key, value] of Object.entries(values)) body.set(key, value);
+      body.set('response', JSON.stringify(raw));
+    }
+    return fetch(origin + path, { method: 'POST', headers: { origin }, body, redirect: 'manual' });
+  };
+  const source = handoff + '?starter=purchase-approvals';
+  for (const path of ['/__sintheto/blueprints/northline', studio + '/blueprints/purchase-approvals']) {
+    const html = await (await get(path)).text();
+    assert.ok(html.includes('href="' + source + '">Remix with AI'));
+  }
+  assert.match(await (await get(studio)).text(), /Remix Purchase approvals with AI/);
+  assert.match(await (await get(source)).text(), /Starting with <strong>Northline Spend Desk<\/strong>/);
+  assert.equal((await get(handoff + '?starter=../test')).status, 404);
+  assert.equal((await get(studio + '/export')).status, 404);
+
+  const prepared = await post(handoff, { revision: '0', mode: 'starter', starter: 'purchase-approvals',
+    goal: 'Change the escalation threshold from $5,000 to $10,000.' });
+  assert.equal(prepared.status, 303);
+  const payload = await (await get(handoff)).text();
+  const request = unwrap(payload);
+  const definition = structuredClone(request.base);
+  const workflow = app => app.pages.find(page => page.id === 'requests').blocks.find(block => block.type === 'workflow');
+  const branch = app => workflow(app).events.created.find(rule => rule.type === 'if').when;
+  assert.equal(branch(request.base).value, 5000);
+  assert.doesNotMatch(JSON.stringify(request), /createdBy|fixtures|studio-drafts/);
+  branch(definition).value = 10000;
+  const respond = (html, candidate) => post(handoff + '/response', { revision: '0', token: token(html) },
+    { kind: 'draft', baseFingerprint: request.baseFingerprint, definition: candidate });
+  const unsafeEdit = structuredClone(definition);
+  workflow(unsafeEdit).numberFields.push({ id: 'supplier', label: 'Supplier number' });
+  workflow(unsafeEdit).textFields = workflow(unsafeEdit).textFields.filter(field => field.id !== 'supplier');
+  const refused = await respond(payload, unsafeEdit);
+  assert.equal(refused.status, 422);
+  const correction = await refused.text();
+  assert.match(correction, /remove or rebind workflow field supplier without migration/);
+
+  const response = await respond(correction, definition);
+  assert.equal(response.status, 200);
+  const review = await response.text();
+  assert.match(review, /Exact blueprint diff[\s\S]*events \/ created \/ #3 \/ when \/ value[\s\S]*<code>5000<\/code>[\s\S]*<code>10000<\/code>/);
+  assert.equal((await get(studio + '/export')).status, 404);
+  assert.equal((await post(handoff + '/accept', { revision: '0', token: token(review) })).status, 303);
+  const exported = await (await get(studio + '/export')).json();
+  assert.deepEqual(exported, definition);
+  assert.equal(branch(await (await get('/__sintheto/blueprints/northline/download')).json()).value, 5000);
+  assert.equal((await get(studio + '/apps/northline/intake')).status, 200);
 });

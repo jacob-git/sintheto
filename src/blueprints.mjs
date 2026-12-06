@@ -190,7 +190,7 @@ const css = `
   }
 `;
 
-export function blueprintPage(app, registry, { href, back, backLabel, open }) {
+export function blueprintPage(app, registry, { href, back, backLabel, open, remix }) {
   return { status: 200, body: `<!doctype html><html lang="en"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(app.title)} | Blueprint</title>
     <style>${css}</style></head><body>
@@ -199,6 +199,7 @@ export function blueprintPage(app, registry, { href, back, backLabel, open }) {
     <main class="wrap">
       <header class="intro"><div><p class="eyebrow">Read-only blueprint</p><h1>${esc(app.title)}</h1></div>
         <div class="actions">${open ? '<a class="button secondary" href="' + esc(open) + '">Open app</a>' : ''}
+          ${remix ? '<a class="button secondary" href="' + esc(remix) + '">Remix with AI</a>' : ''}
           <button class="button secondary" id="copy-json" type="button" hidden>Copy JSON</button>
           <a class="button" href="${esc(href)}/download">Download JSON</a></div></header>
       <div class="columns"><div class="guide">${walkthrough(app, registry)}</div>

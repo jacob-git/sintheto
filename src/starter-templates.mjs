@@ -25,6 +25,9 @@ const entries = [
     file: '../examples/templates/resource-hub.json' }
 ];
 
+const remixSources = new Map([['northline', 'purchase-approvals'], ['hospital-facilities', 'hospital-facilities']]);
+export const sampleRemixStarter = id => remixSources.get(id);
+
 const readJson = async path => JSON.parse(await readFile(new URL(path, import.meta.url), 'utf8'));
 
 export async function loadStarterBlueprint(id) {

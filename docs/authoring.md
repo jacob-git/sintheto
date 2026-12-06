@@ -40,6 +40,21 @@ does not open the draft. Review the grouped changes, then choose **Apply
 to Studio draft**. Edits to a named draft save a revision; creating a new
 draft opens it without replacing a saved draft on disk. Nothing is published.
 
+### Remix Northline without editing JSON in Studio
+
+From **Purchase approvals** in the Studio gallery or the Northline
+**View blueprint** page in Showcase, choose **Remix with AI**. Enter:
+“Change the escalation threshold from $5,000 to $10,000. Leave everything
+else unchanged.” Copy the request to your approved chat tool, then paste
+the returned JSON into Studio.
+
+Open **Exact blueprint diff** before applying. A focused proposal has one
+change: **events / created / #3 / when / value**, from **5000** to **10000**.
+The migration guard rejects changes such as removing or retyping a workflow
+field. Applying the proposal opens a separate draft with fictional starter
+records. It does not change the released example or replace an existing
+saved draft. You can preview and export the revised blueprint from Studio.
+
 ## Use an AI author from the CLI
 
 Run `author-request '<goal>'`, with the same pack flags that the target runtime

@@ -70,9 +70,14 @@ function preserveEditIdentity(base, candidate, registry) {
         throw new Error('An edit cannot remove, move, or rebind action ' + block.id);
       }
       if (block.type === 'workflow' && !isDeepStrictEqual(block.access, after.access)) throw new Error('An edit cannot change workflow access policy');
-      for (const field of block.type === 'workflow' ? block.referenceFields ?? [] : []) {
-        if (!after.referenceFields?.some(nextField => nextField.id === field.id && nextField.target === field.target)) {
-          throw new Error('An edit cannot remove or rebind workflow reference ' + field.id + ' without migration');
+      if (block.type === 'workflow') {
+        for (const kind of ['numberFields', 'textFields', 'referenceFields']) {
+          for (const field of block[kind] ?? []) {
+            if (!after[kind]?.some(candidate => candidate.id === field.id && candidate.target === field.target)) {
+              const affected = kind === 'referenceFields' ? 'workflow reference ' : 'workflow field ';
+              throw new Error('An edit cannot remove or rebind ' + affected + field.id + ' without migration');
+            }
+          }
         }
       }
       for (const state of block.type === 'workflow' ? block.states : []) {
