@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fail, id, list, shape } from './validation.mjs';
+import { rehearseStorageChanges } from './storage-migration.mjs';
+import { fail, shape } from './validation.mjs';
 
 const format = 'sintheto-data/1';
 const slug = '[a-z][a-z0-9-]{0,47}';
@@ -97,44 +98,22 @@ export function restoreStorage(input, directory) {
   return files.length;
 }
 
-export function migrateStorage(input, planFile, output) {
+export class MigrationVerificationError extends Error {
+  constructor(message, report) { super(message); this.report = report; }
+}
+
+export function migrateStorage(input, planFile, output, options = {}) {
   const original = checkedSnapshot(JSON.parse(boundedRead(input)));
   const plan = JSON.parse(boundedRead(planFile));
-  list(plan, 'migration plan');
-  const byPath = new Map();
-  for (const entry of plan) {
-    shape(entry, ['app', 'workflow', 'states'], 'workflow state migration');
-    id(entry.app, 'migration app'); id(entry.workflow, 'migration workflow');
-    if (!entry.states || Array.isArray(entry.states) || typeof entry.states !== 'object' ||
-        !Object.keys(entry.states).length || Object.keys(entry.states).length > 100) fail('Expected a state mapping');
-    for (const [from, to] of Object.entries(entry.states)) {
-      id(from, 'old state'); id(to, 'new state');
-    }
-    const path = entry.app + '.' + entry.workflow + '.json';
-    if (byPath.has(path)) fail('Duplicate migration for ' + path);
-    byPath.set(path, entry.states);
+  const { files, report } = rehearseStorageChanges(original, plan, options);
+  const candidate = snapshot(files);
+  report.resultDigest = candidate.digest;
+  const blocked = Boolean(report.targetCheck?.issues || report.targetCheck?.orphanedCount);
+  if (!output) return { ...report, blocked };
+  if (blocked) throw new MigrationVerificationError('Migration would leave incompatible records. No snapshot written.', report);
+  if (options.expectedDigest !== undefined && options.expectedDigest !== candidate.digest) {
+    throw new MigrationVerificationError('The result does not match the rehearsed snapshot. No snapshot written.', report);
   }
-  const files = original.files.map(entry => {
-    const map = byPath.get(entry.path);
-    if (!map) return entry;
-    byPath.delete(entry.path);
-    const rename = value => Object.hasOwn(map, value) ? map[value] : value;
-    const rows = JSON.parse(entry.content);
-    for (const row of rows) {
-      if (typeof row.state !== 'string') fail('Cannot migrate a record without a workflow state');
-      row.state = rename(row.state);
-      if (row.run?.timer) {
-        row.run.timer.state = rename(row.run.timer.state);
-        row.run.timer.next = rename(row.run.timer.next);
-      }
-      for (const job of row.run?.jobs ?? []) {
-        // Completed jobs and existing receipts are audit records, not live definitions.
-        if (job.status === 'pending') job.state = rename(job.state);
-      }
-    }
-    return { ...entry, content: JSON.stringify(rows) + '\n' };
-  });
-  if (byPath.size) fail('Migration refers to a workflow not found in the snapshot: ' + [...byPath.keys()].join(', '));
-  writeNewSnapshot(output, snapshot(files));
-  return plan.length;
+  writeNewSnapshot(output, candidate);
+  return { ...report, blocked };
 }

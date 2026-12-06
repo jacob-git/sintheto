@@ -1,8 +1,9 @@
+import { enterDurableState } from '../src/workflow-durable.mjs';
 import { workflowFields } from '../scripts/workflow-form-fixture.mjs';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { spawnSync } from 'node:child_process';
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -25,14 +26,18 @@ async function start(directory, dataDirectory, now) {
   } };
 }
 
-test('offline backup, state migration, and restore preserve data and resume an in-flight timer', async t => {
+test('offline migration rehearses backfills, references and states, restores recovery point and resumes work', async t => {
   const root = await mkdtemp(join(tmpdir(), 'sintheto-backup-test-'));
   const initial = join(root, 'initial'), restored = join(root, 'restored'), directory = join(root, 'apps');
   const backup = join(root, 'backup.json'), migrated = join(root, 'migrated.json'), plan = join(root, 'plan.json');
   const oldReceipt = { id: '00000000-0000-4000-8000-000000000001', state: 'hold', message: 'Historical receipt' };
   await cp('apps', directory, { recursive: true });
   const storage = createFileStorage(initial);
-  storage.save('entity', 'inventory', 'equipment', [{ id: 'sample', values: { name: 'Demo camera', quantity: 2 } }]);
+  storage.save('entity', 'inventory', 'equipment', [
+    { id: 'sample', values: { name: 'Demo camera', quantity: 2 } },
+    { id: 'replacement', values: { name: 'Replacement camera', quantity: 1, 'asset-label': 'Existing label' } }
+  ]);
+  storage.save('entity', 'inventory', 'requests', [{ id: 'request-fixture', values: { requester: 'Demo volunteer', item: 'sample' } }]);
   storage.writeReceipt('onboarding', 'provision', oldReceipt);
   let time = 5000;
   let running = await start(directory, initial, () => time);
@@ -51,25 +56,67 @@ test('offline backup, state migration, and restore preserve data and resume an i
   assert.equal(await send(action, workflowFields(page, action, { current: 'approval', next: 'hold', approved: 'yes' })), 303);
   await running.close();
 
+  const appPath = join(directory, 'onboarding.json');
+  const originalBlueprint = await readFile(appPath, 'utf8');
+  const workflow = JSON.parse(originalBlueprint).blocks.find(block => block.id === 'provision');
+  const alreadyPending = enterDurableState(workflow, { id: 'queued-receipt', text: 'Other device', state: 'ready' }, 'hold', 100_000).record;
+  storage.save('workflow', 'onboarding', 'provision', [...storage.read('workflow', 'onboarding', 'provision'), alreadyPending]);
   succeed('backup', backup, '--data-dir', initial);
   assert.notEqual(run('backup', backup, '--data-dir', initial).status, 0);
-  await writeFile(plan, JSON.stringify([{ app: 'onboarding', workflow: 'provision', states: { hold: 'cooldown', ready: 'provisioned' } }]));
-  succeed('migrate', backup, '--plan', plan, '--output', migrated);
+  const originalBytes = await readFile(backup, 'utf8');
+  const inventoryPath = join(directory, 'inventory.json');
+  const inventory = JSON.parse(await readFile(inventoryPath, 'utf8'));
+  inventory.entities[0].fields.push({ id: 'asset-label', label: 'Asset label', type: 'text', required: true });
+  await writeFile(inventoryPath, JSON.stringify(inventory));
+  await writeFile(appPath, originalBlueprint.replaceAll('"hold"', '"cooldown"').replaceAll('"ready"', '"provisioned"'));
+  const commands = ['migrate', backup, '--plan', plan, '--target-apps', directory];
+  const steps = item => [
+    { app: 'onboarding', workflow: 'provision', states: { hold: 'cooldown', ready: 'provisioned' } },
+    { app: 'inventory', entity: 'equipment', backfill: { 'asset-label': 'Backfilled label' } },
+    { app: 'inventory', entity: 'requests', references: { item: { sample: item } } }
+  ];
+  await writeFile(plan, JSON.stringify(steps('missing-asset')));
+  const blocked = run(...commands, '--dry-run');
+  assert.equal(blocked.status, 1);
+  assert.ok(JSON.parse(blocked.stdout).targetCheck.examples.some(issue => issue.code === 'broken-reference'));
+  assert.notEqual(run(...commands, '--output', migrated).status, 0);
+  await assert.rejects(stat(migrated), { code: 'ENOENT' });
+
+  await writeFile(plan, JSON.stringify(steps('replacement')));
+  const preview = run(...commands, '--dry-run');
+  assert.equal(preview.status, 0, preview.stderr);
+  const rehearsal = JSON.parse(preview.stdout);
+  assert.deepEqual(rehearsal.before, { records: 5, waitingTimers: 1, pendingReceipts: 1, receiptFiles: 1 });
+  assert.deepEqual(rehearsal.after, rehearsal.before);
+  assert.equal(rehearsal.targetCheck.issues, 0);
+  assert.equal(rehearsal.collections.reduce((sum, collection) => sum + collection.records, 0), 4);
+  assert.notEqual(run(...commands, '--output', migrated, '--expect-digest', '0'.repeat(64)).status, 0);
+  await assert.rejects(stat(migrated), { code: 'ENOENT' });
+  const applied = run(...commands, '--output', migrated, '--expect-digest', rehearsal.resultDigest);
+  assert.equal(applied.status, 0, applied.stderr);
+  assert.deepEqual(JSON.parse(applied.stdout), rehearsal);
+  assert.equal(await readFile(backup, 'utf8'), originalBytes);
+
   succeed('restore', migrated, '--data-dir', restored);
   assert.notEqual(run('restore', migrated, '--data-dir', restored).status, 0);
   const restoredStorage = createFileStorage(restored);
-  assert.deepEqual(restoredStorage.read('entity', 'inventory', 'equipment'), storage.read('entity', 'inventory', 'equipment'));
-  const [restoredRow] = restoredStorage.read('workflow', 'onboarding', 'provision');
+  const [equipment, replacement] = restoredStorage.read('entity', 'inventory', 'equipment');
+  assert.equal(equipment.values['asset-label'], 'Backfilled label');
+  assert.equal(replacement.values['asset-label'], 'Existing label');
+  assert.equal(restoredStorage.read('entity', 'inventory', 'requests')[0].values.item, 'replacement');
+  assert.equal(storage.read('entity', 'inventory', 'requests')[0].values.item, 'sample');
+  const [restoredRow, migratedPending] = restoredStorage.read('workflow', 'onboarding', 'provision');
   assert.equal(restoredRow.id, row.id);
   assert.equal(restoredRow.state, 'cooldown');
   assert.equal(restoredRow.run.timer.next, 'provisioned');
   assert.equal(restoredRow.run.timer.dueAt, storage.read('workflow', 'onboarding', 'provision')[0].run.timer.dueAt);
+  assert.deepEqual(migratedPending.run.jobs, [{ ...alreadyPending.run.jobs[0], state: 'provisioned' }]);
   const receiptPath = join(restored, 'receipts', 'onboarding.provision.' + oldReceipt.id + '.json');
   assert.deepEqual(JSON.parse(await readFile(receiptPath, 'utf8')), oldReceipt);
 
-  const appPath = join(directory, 'onboarding.json');
-  const updated = (await readFile(appPath, 'utf8')).replaceAll('"hold"', '"cooldown"').replaceAll('"ready"', '"provisioned"');
-  await writeFile(appPath, updated);
+  const recovered = join(root, 'recovered-original');
+  succeed('restore', backup, '--data-dir', recovered);
+  assert.deepEqual(createFileStorage(recovered).read('workflow', 'onboarding', 'provision'), storage.read('workflow', 'onboarding', 'provision'));
   time = restoredRow.run.timer.dueAt;
   running = await start(directory, restored, () => time);
   let provisioned;

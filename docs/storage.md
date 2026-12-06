@@ -46,7 +46,11 @@ node src/cli.mjs restore ./snapshot.json --data-dir ./.sintheto-restored
 
 The checksum detects accidental corruption, not authenticity. Treat snapshots as sensitive if their source records are sensitive. Backup and migration refuse to overwrite existing snapshots; restore refuses to write into an existing directory.
 
-For a definition change that renames workflow states, first back up the current data and create a plan. Use original state names as keys and new names from the updated app as values:
+A migration plan names each changed collection. A workflow entry can remap
+states. An entity or workflow entry can backfill missing fields and remap
+IDs in a declared reference field. Backfills never replace existing values.
+This example renames workflow states, fills in an equipment label, and
+changes one request reference to an existing replacement record:
 
 ```json
 [
@@ -54,15 +58,46 @@ For a definition change that renames workflow states, first back up the current 
     "app": "onboarding",
     "workflow": "provision",
     "states": { "hold": "cooldown", "ready": "provisioned" }
+  },
+  {
+    "app": "inventory",
+    "entity": "equipment",
+    "backfill": { "asset-label": "Imported equipment" }
+  },
+  {
+    "app": "inventory",
+    "entity": "requests",
+    "references": { "item": { "sample": "replacement" } }
   }
 ]
 ```
 
+Rehearse against the proposed definitions before writing a snapshot:
+
 ```sh
-node src/cli.mjs migrate ./snapshot.json --plan ./state-plan.json --output ./migrated.json
+node src/cli.mjs migrate ./snapshot.json --plan ./plan.json --target-apps ./candidate-apps --dry-run
+node src/cli.mjs migrate ./snapshot.json --plan ./plan.json --target-apps ./candidate-apps \
+  --output ./migrated.json --expect-digest <resultDigest-from-dry-run>
 node src/cli.mjs restore ./migrated.json --data-dir ./.sintheto-migrated
-node src/cli.mjs validate ./apps
-node src/cli.mjs serve ./apps --data-dir ./.sintheto-migrated
+node src/cli.mjs serve ./candidate-apps --data-dir ./.sintheto-migrated
 ```
 
-Migration preserves record IDs, timer deadlines, pending job IDs, and entity records. It remaps active states, pending timer edges, and pending job state references. It leaves completed receipt history intact. Review the new definition and test against the restored copy before relying on it. App or collection renames, live upgrades, multi-writer storage, and production database providers are not supported by this command.
+The report counts records, waiting timers, pending receipts, and receipt
+files before and after and summarizes each changed collection. The optional
+expected digest pins the migrated snapshot, not the candidate blueprints.
+Keep the same candidate definitions for rehearsal and activation. Backfills
+and reference changes require `--target-apps`; state-only plans still run
+without it for compatibility, but then no target-data check is performed.
+An invalid candidate or an incompatible result cannot produce a migrated
+snapshot when the data check is enabled.
+
+Migrations preserve record IDs, timer deadlines, pending job IDs, and
+finished receipts. They remap active workflow states, timer edges, and
+pending job state references. Keep the original snapshot and definitions
+as a recovery point: restore the original snapshot into a separate new
+directory and verify that combination before retiring the old setup. An
+offline migration does not modify the source store or activate any
+release. For structural definition changes, verify the restored copy
+with a separate managed release directory; the existing ledger's strict
+rollback contract cannot be bypassed. App or collection renames, live
+upgrades, and a production database migration are outside this command.
