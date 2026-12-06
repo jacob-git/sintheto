@@ -270,18 +270,18 @@ export function createStudioServer(options) {
   return studioRuntime(options);
 }
 
-export function mountShowcaseStudio(server, draftDirectory, target) {
-  return studioRuntime({ draftDirectory, target }, server);
+export function mountShowcaseStudio(server, draftDirectory, target, rehearseIntegrations) {
+  return studioRuntime({ draftDirectory, target, rehearseIntegrations }, server);
 }
 
-function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, target } = {}, server) {
+function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, target, rehearseIntegrations } = {}, server) {
   if (propose !== undefined && typeof propose !== 'function') throw new TypeError('Studio propose must be a function');
   if (!Number.isInteger(modelTimeoutMs) || modelTimeoutMs < 1 || modelTimeoutMs > 120_000) {
     throw new RangeError('Studio model timeout must be between 1 and 120000 milliseconds');
   }
   const model = propose && modelAdapter(propose, modelTimeoutMs);
   let modelPending = false;
-  const workspace = createPreviewWorkspace({ target });
+  const workspace = createPreviewWorkspace({ target, rehearseIntegrations });
   const savedDrafts = draftDirectory === undefined ? null : createStudioDraftStore(draftDirectory, workspace.registry);
   const boot = randomUUID() + ':';
   const demos = server ? createDemoIdentity({ cookieName: 'sin_showcase_demo', path: route }) : createDemoIdentity();

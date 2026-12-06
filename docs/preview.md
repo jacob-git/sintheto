@@ -30,10 +30,10 @@ You can enter your own fictional records, choose actions, and watch supported
 local timers and receipts run in memory. Stop and restart the preview to
 reset it. Nothing is published.
 
-Only built-in capabilities run here. Optional packs, custom capabilities
-and renderers, connector calls, and external or filesystem effects are not
-available in preview. A draft requiring such a capability is rejected rather
-than running that capability with access to live data.
+Only built-in capabilities run by default. Preview rejects custom renderers,
+optional packs, live connector calls, and external or filesystem effects.
+The explicit fictional catalog rehearsal below is the only connector UI
+exception; it does not run a connector handler.
 
 ## Compare with a release target
 
@@ -60,7 +60,29 @@ the target's runtime or installed capabilities change.
 
 This is a comparison against a supplied snapshot. It does not install target
 packs, execute the target runtime, grant permissions, validate live identity
-or connector credentials, or certify publishing. Preview still runs only
-its built-in capabilities and disposable records. Use validation on the
+or connector credentials, or certify publishing. Preview continues to use
+disposable records and does not load target code. Use validation on the
 actual target before release. A Node host can supply the same data with
 `createStudioServer({ target: { catalog, roles } })`.
+
+## Rehearse integration and role behavior
+
+```sh
+node src/cli.mjs preview examples/mock-catalog/apps/equipment.json --rehearse-integrations
+```
+
+Open **Integration rehearsal** under the app frame. The frame shows the
+available case. The panel shows both the same table with fictional rows and
+the same renderer's unavailable message. The flag accepts only the
+repository's fixed `demo-catalog.list` fixture contract; it does not import
+target connectors, run operation handlers, accept credentials, or fetch data.
+Use the same flag on `studio` or `showcase` before importing the example.
+The Node SDK option is `rehearseIntegrations: true`.
+
+In Studio, open **Admin Operations**, switch to a fictional account, and
+open preview. **Role rehearsal** shows what signed-out and single-role
+accounts could do under the blueprint rules. The counts show protected
+workflows the role can submit to or review, assuming another user owns the
+request. Adding a role to the target list does not grant it locally or on
+the target. Verify identity-provider mappings, actual credentials, tenant
+access, and data grants separately before release.

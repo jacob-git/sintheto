@@ -32,19 +32,22 @@ const connectorTable = {
   },
   render(block, { registry }) {
     const operation = registry.getConnector(block.connector).operations[block.operation];
-    const heading = '<h2>' + esc(block.heading) + '</h2>';
-    let rows;
-    try { rows = invokeConnector(operation, block.input); }
-    catch {
-      return '<section>' + heading + '<p role="status">Catalog data is unavailable. Refresh to try again.</p></section>';
-    }
-    const labels = block.columns.map(column => '<th scope="col">' + esc(column) + '</th>').join('');
-    const content = rows.map(row => '<tr>' + block.columns.map(column => '<td>' + esc(row[column]) + '</td>').join('') + '</tr>').join('');
-    return '<section>' + heading + (rows.length ? '<div class="entity-table"><table><caption>' + esc(block.heading) +
-      '</caption><thead><tr>' + labels + '</tr></thead><tbody>' + content + '</tbody></table></div>' :
-      '<p>No catalog entries.</p>') + '</section>';
+    try { return renderConnectorTable(block, invokeConnector(operation, block.input)); }
+    catch { return renderConnectorTable(block, null); }
   }
 };
+
+function renderConnectorTable(block, rows) {
+  const heading = '<h2>' + esc(block.heading) + '</h2>';
+  if (rows === null) {
+    return '<section>' + heading + '<p role="status">Catalog data is unavailable. Refresh to try again.</p></section>';
+  }
+  const labels = block.columns.map(column => '<th scope="col">' + esc(column) + '</th>').join('');
+  const content = rows.map(row => '<tr>' + block.columns.map(column => '<td>' + esc(row[column]) + '</td>').join('') + '</tr>').join('');
+  return '<section>' + heading + (rows.length ? '<div class="entity-table"><table><caption>' + esc(block.heading) +
+    '</caption><thead><tr>' + labels + '</tr></thead><tbody>' + content + '</tbody></table></div>' :
+    '<p>No catalog entries.</p>') + '</section>';
+}
 
 export const mockCatalogPack = {
   id: 'mock-catalog',
@@ -63,3 +66,20 @@ export const mockCatalogPack = {
     }
   }
 };
+
+// This adapter checks the same contract but its renderer never invokes any operation handler.
+export function renderCatalogFixture(block, outcome) {
+  return renderConnectorTable(block, outcome === 'available' ? catalogs[block.input.catalog] : null);
+}
+
+export function installCatalogRehearsal(registry) {
+  const connector = mockCatalogPack.connectors['demo-catalog'];
+  registry.installPack({
+    id: mockCatalogPack.id,
+    version,
+    capabilities: { 'connector-table': { ...connectorTable, render: block => renderCatalogFixture(block, 'available') } },
+    connectors: { 'demo-catalog': { ...connector, operations: { list: {
+      ...connector.operations.list, run() { throw new Error('Operation handlers are disabled in preview.'); }
+    } } } }
+  }, ['fixtures:read']);
+}

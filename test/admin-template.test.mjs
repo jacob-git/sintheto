@@ -6,6 +6,7 @@ import { createAppServer } from '../src/server.mjs';
 import { createMemoryStorage } from '../src/preview.mjs';
 import { loadStarter } from '../src/starter-templates.mjs';
 import { createBuiltinRegistry } from '../src/capabilities/builtins.mjs';
+import { exportCatalog } from '../src/catalog.mjs';
 import { validate } from '../src/definition.mjs';
 
 const studio = '/__sintheto/studio';
@@ -21,7 +22,7 @@ async function launch(server, t) {
 }
 
 test('Admin Operations enforces request ownership and review permission in both UI and direct requests', async t => {
-  const origin = await launch(createStudioServer(), t);
+  const origin = await launch(createStudioServer({ target: { catalog: exportCatalog(createBuiltinRegistry()), roles: ['requester'] } }), t);
   const get = async (path, cookie, extra = {}) => {
     const r = await fetch(origin + path, { headers: { ...extra, ...(cookie ? { cookie } : {}) } });
     return { status: r.status, html: await r.text() };
@@ -48,7 +49,12 @@ test('Admin Operations enforces request ownership and review permission in both 
   const mia = await actor('mia-requester');
   const devon = await actor('devon-reviewer');
   const taylor = await actor('taylor-dual-role');
-  assert.match((await get('/__sintheto/preview', mia)).html, /Admin Operations Desk/);
+  const rehearsal = (await get('/__sintheto/preview', mia)).html;
+  assert.match(rehearsal, /Admin Operations Desk/);
+  assert.match(rehearsal, /Role rehearsal · blueprint rules/);
+  assert.ok(rehearsal.includes('<th scope="row">Signed out</th><td>Not applicable</td><td>Denied</td><td>Denied</td><td>0 of 1</td><td>0 of 1</td>'));
+  assert.ok(rehearsal.includes('<th scope="row">requester</th><td>Listed</td><td>Allowed</td><td>Allowed</td><td>1 of 1</td><td>0 of 1</td>'));
+  assert.ok(rehearsal.includes('<th scope="row">reviewer</th><td>Not listed</td><td>Allowed</td><td>Allowed</td><td>0 of 1</td><td>1 of 1</td>'));
   assert.match((await get(app, mia)).html, /Visible requests<\/dt><dd>2<\/dd>/);
   const queue = await get(app + '/queue', mia);
   assert.match(queue.html, /Read-only shipment dashboard access/);

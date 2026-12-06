@@ -112,13 +112,15 @@ export function createPreviewTargetCheck(target, registry) {
       const reason = compare(type);
       if (reason) issues.push({ label: type + ' · ' + [...pages].join(', '), reason });
     }
+    let roleCheck;
     if (roles) {
       const missing = [...requiredRoles].filter(role => !roles.has(role));
+      roleCheck = { present: [...requiredRoles].filter(role => roles.has(role)), missing };
       if (missing.length) issues.push({ label: 'Roles', reason: 'Not listed by the target: ' + missing.join(', ') +
         '. Configure the role mapping on the target or update the blueprint access rules.' });
     } else if (requiredRoles.size) issues.push({
       label: 'Roles not checked', reason: 'Supply a target role list to compare the draft’s access requirements.'
     });
-    return { version: catalog.runtimeVersion, issues };
+    return { version: catalog.runtimeVersion, issues, roles: roleCheck };
   };
 }

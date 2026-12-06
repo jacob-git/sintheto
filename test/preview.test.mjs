@@ -178,3 +178,32 @@ test('preview samples require a valid related record and preserve explicit fixtu
   assert.doesNotMatch(await get(queue), /Sample request \(preview only\)/);
   assert.match(await get('/hospital-facilities/equipment'), /QA-23[\s\S]*Available/);
 });
+
+test('opt-in connector rehearsal renders both outcomes without enabling live operations', async t => {
+  const draft = JSON.parse(await readFile('examples/mock-catalog/apps/equipment.json', 'utf8'));
+  const block = draft.blocks[0];
+  block.heading = 'Equipment <fixture>';
+  draft.blocks = [{ type: 'layout', mode: 'stack', blocks: [block] }];
+
+  assert.throws(() => createDraftPreviewServer({ draft }), /unsupported block type/);
+  const workspace = createPreviewWorkspace({ rehearseIntegrations: true });
+  workspace.replace(draft);
+  const operation = workspace.registry.getConnector('demo-catalog').operations.list;
+  assert.throws(() => operation.run({ catalog: 'equipment' }), /disabled in preview/);
+  const server = workspace.runtime();
+  const origin = await listen(server);
+  t.after(() => stop(server));
+  const html = await (await fetch(origin + '/__sintheto/preview?device=phone')).text();
+  assert.match(html, /class="phone"/);
+  assert.match(html, /Available · fictional rows[\s\S]*Projector[\s\S]*Unavailable · simulated failure[\s\S]*Catalog data is unavailable/);
+  assert.match(html, /Equipment &lt;fixture&gt;/);
+  const frame = await (await fetch(origin + '/equipment-catalog')).text();
+  assert.match(frame, /<td>Projector<\/td>/);
+  assert.doesNotMatch(frame, /Catalog data is unavailable/);
+  for (const patch of [{ connector: 'real-catalog' }, { operation: 'real-operation' }, { input: { catalog: 'https://example.invalid' } }]) {
+    const invalid = { ...draft, blocks: [{ ...block, ...patch }] };
+    assert.throws(() => workspace.replace(invalid), /not installed|invalid field catalog/);
+  }
+  assert.deepEqual(workspace.current(), draft);
+  assert.equal(spawnSync(process.execPath, ['src/cli.mjs', 'catalog', '--rehearse-integrations']).status, 1);
+});
