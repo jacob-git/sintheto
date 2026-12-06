@@ -49,7 +49,7 @@ async function verifyApps(base) {
   assert.match(await get('/directory'), /Community Directory/);
 }
 
-test('one offline tarball installation serves two apps from the CLI and public embedding API', async t => {
+test('one offline tarball installation runs the CLI and the Node.js quickstart', async t => {
   const root = await mkdtemp(join(tmpdir(), 'sintheto-install-'));
   const host = join(root, 'host');
   const cache = join(root, 'npm-cache');
@@ -67,7 +67,33 @@ test('one offline tarball installation serves two apps from the CLI and public e
   await mkdir(blueprints);
   for (const app of ['requests.json', 'directory.json']) await copyFile(join(installed, 'apps', app), join(blueprints, app));
   assert.match(command(host, npm, ['--cache', cache, 'exec', '--offline', '--', 'sintheto', 'validate', './blueprints']), /Validated 2 app definitions/);
-  await verifyApps(await launch(t, host, join(installed, manifest.bin.sintheto), 'serve', './blueprints', '--data-dir', './cli-records', '--port', '0'));
+  const cliBase = await launch(t, host, join(installed, manifest.bin.sintheto), 'serve', './blueprints', '--data-dir', './cli-records', '--port', '0');
+  await verifyApps(cliBase);
+  const guide = '/__sintheto/get-started';
+  const run = await fetch(cliBase + guide);
+  assert.equal(run.status, 200);
+  assert.match(run.headers.get('content-security-policy'), /script-src 'self'/);
+  const setup = await run.text();
+  assert.ok(setup.includes('/path/to/' + packed.filename));
+  assert.match(setup, /sintheto serve \.\/blueprints --data-dir \.\/records/);
+  const download = await fetch(cliBase + guide + '/welcome.json');
+  assert.equal(download.status, 200);
+  assert.equal(download.headers.get('content-disposition'), 'attachment; filename="welcome.json"');
+  await writeFile(join(blueprints, 'welcome.json'), await download.text());
+  assert.match(await (await fetch(cliBase + '/welcome')).text(), /Your first Sintheto app is running/);
+  const copyScript = await fetch(cliBase + guide + '/copy.js');
+  assert.match(copyScript.headers.get('content-type'), /text\/javascript/);
+  assert.match(await copyScript.text(), /clipboard\.writeText/);
+  const embed = await fetch(cliBase + guide + '?path=embed');
+  assert.equal(embed.status, 200);
+  const embedPage = await embed.text();
+  const entities = { amp: '&', quot: '"', lt: '<', gt: '>', '#39': "'" };
+  const code = embedPage.match(/<code id="embed-code">([\s\S]*?)<\/code>/)[1]
+    .replace(/&(amp|quot|lt|gt|#39);/g, (_, key) => entities[key]);
+  await writeFile(join(host, 'server.mjs'), code.replace('server.listen(3000,', 'server.listen(0,'));
+  const embedBase = await launch(t, host, 'server.mjs');
+  await verifyApps(embedBase);
+  assert.match(await (await fetch(embedBase + '/welcome')).text(), /Your first Sintheto app is running/);
   await writeFile(join(host, 'host.mjs'), `
     import { createAppServer, createBuiltinRegistry, validateBlueprint } from '@pallattu/sintheto';
     const registry = createBuiltinRegistry();
@@ -78,5 +104,5 @@ test('one offline tarball installation serves two apps from the CLI and public e
     server.listen(0, '127.0.0.1', () => console.log('http://127.0.0.1:' + server.address().port));
   `);
   await verifyApps(await launch(t, host, 'host.mjs'));
-  assert.deepEqual((await readdir(blueprints)).sort(), ['directory.json', 'requests.json']);
+  assert.deepEqual((await readdir(blueprints)).sort(), ['directory.json', 'requests.json', 'welcome.json']);
 });

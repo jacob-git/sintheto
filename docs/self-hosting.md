@@ -5,6 +5,10 @@ JSON blueprints. Give each app a distinct `id`; that ID determines
 its URL and separates its stored records from other apps. You do not
 need a repository, package, server, or generated source tree per app.
 
+On the workspace homepage, choose **Run it yourself** or **Embed in Node.js**
+for copyable commands and a downloadable `welcome.json`. Both paths begin
+with the same private local package.
+
 ## Install a private local build
 
 Build a tarball from a checkout of the private repository:
@@ -27,17 +31,17 @@ not a data location.
 
 ## Serve many blueprints with one command
 
-Put your `requests.json` and `directory.json` into `./blueprints`. They
-can be exported from Studio, written by hand, or copied from the package's
-example apps. Then run:
+Create `./blueprints` in your project. Start with `welcome.json` from the
+homepage guide or use a blueprint exported from Studio, written by hand,
+or copied from the package’s example apps. Then run:
 
 ```sh
 npm exec --offline -- sintheto validate ./blueprints
 npm exec --offline -- sintheto serve ./blueprints --data-dir ./records
 ```
 
-Open the printed local address. For example, IDs `requests` and
-`directory` are available at `/requests` and `/directory` respectively.
+Open the printed local address and append the blueprint’s `id`. For
+example, `welcome` is available at `/welcome`.
 This serves the draft directory directly; edits are picked up without
 a restart. To separate mutable drafts from active versions, set up
 [managed publish and rollback](releases.md) instead.
@@ -54,8 +58,12 @@ const server = createAppServer({
   directory: './blueprints',
   dataDirectory: './records'
 });
-server.listen(3000, '127.0.0.1');
+server.listen(3000, '127.0.0.1', () => {
+  console.log('Open http://127.0.0.1:' + server.address().port + '/welcome');
+});
 ```
+
+Save this as `server.mjs` and run `node server.mjs` from your project root.
 
 The package also exposes `validateBlueprint(blueprint, registry)`,
 `loadApps(directory, registry)`, `createBuiltinRegistry()`,

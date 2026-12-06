@@ -10,7 +10,7 @@ This section records the six-record browser baseline before the intake split
 and fixture update. For the current 24-record fixture and expected totals,
 use the [showcase walkthrough](showcase.md).
 
-1. Start `npm run showcase`. Open the printed homepage, choose **Explore flagship demos**, and select **Open Northline**.
+1. Start `npm run showcase`. Open the printed homepage, choose **Explore demos**, and select **Open Northline**.
 2. Confirm the starting overview shows **6** requests, **3** awaiting a decision, **1** escalated, and **$3,615.00** approved. For a fresh run, restart the showcase process.
 3. Use **Facilities** and **Example Supply Co.** for both purchases. Submit **QA · Storage crates** at **$4,999** and **QA · Inventory scanners** at **$5,000**. Try **−$5** for the crates first to exercise error recovery.
 4. Approve the scanners and decline the crates. The two decisions should leave **8** requests, **3** awaiting a decision, **1** escalated, and **$8,615.00** approved. The approved total rises by exactly $5,000.

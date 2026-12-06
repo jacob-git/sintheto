@@ -49,8 +49,9 @@ test('one showcase serves the Northline and Facilities flagship workflows with i
   const post = async (route, values) => (await submit(route, values)).status;
   const home = await get('/');
   const studio = '/__sintheto/studio';
-  assert.match(home, /class="primary-action" href="\/__sintheto\/studio">Open Studio/);
-  assert.match(home, /Explore flagship demos/);
+  assert.match(home, /href="\/__sintheto\/studio">Open Studio/);
+  assert.match(home, /href="#apps">Explore demos/);
+  assert.match(await get('/__sintheto/get-started'), /href="\/__sintheto\/studio">Open Studio/);
   assert.match(home, /href="\/hospital-facilities">Open Facilities Desk/);
   assert.match(home, /href="\/northline">Open Northline/);
   const directory = home.match(/<ul class="app-grid">([\s\S]*?)<\/ul>/)?.[1];

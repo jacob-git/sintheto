@@ -1,7 +1,7 @@
 # Northline Spend Desk
 
 Run **`npm run showcase`** and open the printed local address. Choose
-**Open Studio** to build an app, or **Explore flagship demos** and choose
+**Open Studio** to build an app, or **Explore demos** and choose
 **Northline Spend Desk**. The same showcase also runs the
 [Hospital Facilities Desk](hospital-facilities.md). The app directory includes
 smaller examples for individual capabilities.

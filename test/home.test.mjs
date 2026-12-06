@@ -4,6 +4,7 @@ import test from 'node:test';
 import { index } from '../src/render.mjs';
 import { createMemoryStorage } from '../src/preview.mjs';
 import { createAppServer } from '../src/server.mjs';
+import { welcomeBlueprint } from '../src/get-started.mjs';
 
 test('homepage describes the runtime and renders usable, escaped workspace states', () => {
   const home = index({
@@ -14,6 +15,8 @@ test('homepage describes the runtime and renders usable, escaped workspace state
   assert.match(home, /href="#apps">Skip to apps/);
   assert.match(home, /<h2 id="apps" tabindex="-1">Your apps<\/h2>/);
   assert.match(home, /id="how-it-works"/);
+  assert.match(home, /class="primary-action" href="\/__sintheto\/get-started">Run it yourself/);
+  assert.match(home, /href="\/__sintheto\/get-started\?path=embed">Embed in Node.js/);
   assert.match(home, /href="\/sample"/);
   assert.match(home, /A &lt;reference&gt; &amp; data app/);
   assert.match(home, /1 app<\/span>/);
@@ -23,7 +26,7 @@ test('homepage describes the runtime and renders usable, escaped workspace state
   assert.doesNotMatch(home, /Sample purchase approval workspace/);
   assert.doesNotMatch(home, /Open Studio/);
   const blueprint = home.match(/<pre><code>([\s\S]*?)<\/code><\/pre>/)[1].replace(/<[^>]*>/g, '');
-  assert.deepEqual(JSON.parse(blueprint).blocks[0], { type: 'text', heading: 'Hello.', body: 'Made with Sintheto.' });
+  assert.deepEqual(JSON.parse(blueprint), welcomeBlueprint);
 
   const empty = index({ apps: new Map(), errors: [] });
   assert.match(empty, /0 apps<\/span>/);
@@ -33,7 +36,7 @@ test('homepage describes the runtime and renders usable, escaped workspace state
 
 test('homepage previews the sample workspace only when the flagship is installed', () => {
   const home = index({ apps: new Map([['northline', { id: 'northline', title: 'Northline Spend Desk' }]]), errors: [] });
-  assert.match(home, /href="\/northline">Open the flagship demo/);
+  assert.match(home, /href="\/northline">Explore the demo/);
   assert.match(home, /<a class="app-card" href="\/northline">\s*<span class="card-title">Northline Spend Desk<\/span>/);
   assert.match(home, /<figcaption><span>Northline Spend Desk<\/span><span>Sample data<\/span><\/figcaption>/);
   assert.match(home, /Replace two warehouse lift batteries/);

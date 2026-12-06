@@ -2,11 +2,22 @@
 
 **The blueprint is the app.** One runtime, many apps, no generated source code per app.
 
-This local proof of concept interprets JSON definitions directly. A definition can combine content blocks with a reusable workflow that collects records and runs declared state transitions.
+Sintheto runs internal tools and workflows from JSON blueprints. Run the CLI
+on your infrastructure or embed the runtime in a Node.js project. Keep
+blueprints in your repository and store records separately.
 
-## Run it
+## Get started
 
-Requires Node.js 22+. No third-party packages are needed.
+You’ll need Node.js 22 or newer. The runtime has no third-party dependencies.
+
+- [Run it yourself](docs/self-hosting.md#serve-many-blueprints-with-one-command) uses the CLI to serve a folder of blueprints.
+- [Embed in Node.js](docs/self-hosting.md#embed-once-in-an-existing-node-host) starts the same runtime from your own project.
+
+Both paths use a [private package build](docs/self-hosting.md#install-a-private-local-build). The homepage also has both guides and a starter blueprint you can download.
+
+## Try the samples from a checkout
+
+To serve the bundled apps from a Sintheto checkout, run:
 
 ```sh
 npm start
@@ -25,7 +36,8 @@ Open **http://127.0.0.1:3000/**. The workspace homepage explains how Sintheto us
 
 Workflows keep separate records in `./.sintheto` across restarts.
 
-To try the CLI directly: `node src/cli.mjs serve ./apps --port 3000`. Use `--data-dir` to put local records elsewhere. The npm package is not published; `npm start` is the supported local entry point.
+To try the CLI directly, run `node src/cli.mjs serve ./apps --port 3000`.
+Use `--data-dir` to put local records elsewhere.
 
 ## Validate and try the packed CLI
 
@@ -103,7 +115,11 @@ See [offline storage operations](docs/storage.md) for checksummed backups, resto
 
 ## Scope
 
-This is a local, single-process demo, not a hosted platform. It binds to the loopback interface and does not provide a real identity provider or tenant isolation. Protected workflows enforce role and ownership checks against a verified actor supplied by the host. Do not expose it to a network or use real sensitive records. Keep app and workflow IDs stable. Use an offline migration for supported state renames; the runtime does not automatically migrate records when definitions change. See [BACKLOG.md](BACKLOG.md) for upcoming work. AI authoring comes after the app contract is proven.
+The quickstart runs a single process bound to loopback. Protected workflows
+use a verified identity supplied by the host. For team access, use the
+[host sign-in guide](docs/host-sessions.md). Keep app and workflow IDs stable
+and use an [offline migration](docs/storage.md) for supported state renames.
+See the [backlog](BACKLOG.md) for upcoming work.
 
 ### Design-system themes
 
@@ -136,7 +152,7 @@ See [Studio](docs/studio.md) for the supported prompt shapes and limits.
 
 ### Flagship examples
 
-Select **Explore flagship demos** on the showcase homepage to find two
+Select **Explore demos** on the showcase homepage to find two
 complete workspaces with resettable sample data.
 
 - [Northline Spend Desk](docs/showcase.md): route a purchase by amount and track the decision in the register.

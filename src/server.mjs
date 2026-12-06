@@ -5,7 +5,7 @@ import { workflowReturnQuery } from './capabilities/workflow.mjs';
 import { entityListReturnQuery } from './capabilities/entity-list.mjs';
 import { createBuiltinRegistry } from './capabilities/builtins.mjs';
 import { CollectionLimitError, createFileStorage } from './storage.mjs';
-import { appAction, appPages, pagePath, previewPath, studioPath, walkBlocks } from './application.mjs';
+import { appAction, appPages, getStartedPath, pagePath, previewPath, studioPath, walkBlocks } from './application.mjs';
 import { entityCollection } from './entities.mjs';
 import { exportCatalog } from './catalog.mjs';
 import { DefinitionLimitError, loadApps } from './definition.mjs';
@@ -15,6 +15,7 @@ import { createTheme } from './theme.mjs';
 import { esc, index, page, render } from './render.mjs';
 import { fingerprint } from './fingerprint.mjs';
 import { blueprintDownload, blueprintPage, blueprintsPath, blueprintScript, blueprintScriptPath, matchBlueprintRoute } from './blueprints.mjs';
+import { getStartedPage, setupCopyPath, setupCopyScript, starterDownloadPath, welcomeBlueprint } from './get-started.mjs';
 
 const headers = {
   'content-type': 'text/html; charset=utf-8',
@@ -113,6 +114,18 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
       if (isAsset) {
         const type = url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript';
         return respond(res, 200, assets.get(url.pathname), { 'content-type': type + '; charset=utf-8' });
+      }
+      if (req.method === 'GET') {
+        if (url.pathname === getStartedPath) {
+          return respond(res, 200, getStartedPage(url.searchParams.get('path'), Boolean(studioRoutes || showcaseStudio)), scriptHeaders);
+        }
+        if (url.pathname === starterDownloadPath) {
+          const result = blueprintDownload(welcomeBlueprint);
+          return respond(res, result.status, result.body, result.headers);
+        }
+        if (url.pathname === setupCopyPath) {
+          return respond(res, 200, setupCopyScript, { 'content-type': 'text/javascript; charset=utf-8' });
+        }
       }
       if (req.method === 'GET' && url.pathname === blueprintScriptPath && (studioRoutes || showcaseStudio || sharedDefinitions.size)) {
         return respond(res, 200, blueprintScript, { 'content-type': 'text/javascript; charset=utf-8' });

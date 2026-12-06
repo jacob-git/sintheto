@@ -1,4 +1,5 @@
 import northlineFixtures from '../examples/northline-fixtures.json' with { type: 'json' };
+import { getStartedPath } from './application.mjs';
 import { lightPalette, sinthetoMark, uiFont } from './ui-design.mjs';
 
 const arrow = '<span class="arrow" aria-hidden="true">→</span>';
@@ -17,8 +18,8 @@ const code = [
   '  <span class="syn-key">"title"</span>: <span class="syn-string">"Welcome"</span>,',
   '  <span class="syn-key">"blocks"</span>: [{',
   '    <span class="syn-key">"type"</span>: <span class="syn-string">"text"</span>,',
-  '    <span class="syn-key">"heading"</span>: <span class="syn-string">"Hello."</span>,',
-  '    <span class="syn-key">"body"</span>: <span class="syn-string">"Made with Sintheto."</span>',
+  '    <span class="syn-key">"heading"</span>: <span class="syn-string">"Welcome"</span>,',
+  '    <span class="syn-key">"body"</span>: <span class="syn-string">"Your first Sintheto app is running."</span>',
   '  }]',
   '<span class="syn-punctuation">}</span>'
 ].join('\n');
@@ -68,7 +69,7 @@ export function homeContent({ apps, errors, blueprints = new Map(), studioHref }
   const bothFlagships = featured && facilities;
   const demo = featured ?? facilities;
   const demoHref = demo && !bothFlagships ? '/' + escape(demo.id) : '#apps';
-  const demoLabel = bothFlagships ? 'Explore flagship demos' : demo ? 'Open the flagship demo' : 'Explore your apps';
+  const demoLabel = bothFlagships ? 'Explore demos' : demo ? 'Explore the demo' : 'Browse apps';
   const cards = [...apps.values()].map(app => `
     <li${blueprints.has(app.id) ? ' class="with-blueprint"' : ''}><a class="app-card" href="/${escape(app.id)}">
       <span class="card-title">${escape(app.title)}</span>
@@ -85,7 +86,7 @@ export function homeContent({ apps, errors, blueprints = new Map(), studioHref }
     <header class="home-header">
       <div class="header-inner">
         <a class="brand" href="/" aria-label="Sintheto home">${sinthetoMark}<span>Sintheto</span></a>
-        <nav aria-label="Workspace"><a href="#apps">Apps</a>${studioHref ? '<a href="' + escape(studioHref) + '">Studio</a>' : ''}<a href="#how-it-works">How it works</a></nav>
+        <nav aria-label="Workspace"><a href="#apps">Apps</a>${studioHref ? '<a href="' + escape(studioHref) + '">Open Studio</a>' : ''}<a href="#how-it-works">How it works</a></nav>
         <span class="runtime-label"><span></span>Local workspace</span>
       </div>
     </header>
@@ -93,11 +94,11 @@ export function homeContent({ apps, errors, blueprints = new Map(), studioHref }
       <section class="home-hero${featured ? '' : ' home-hero-compact'}" aria-labelledby="home-title">
         <div class="hero-copy">
           <h1 id="home-title">The blueprint <em>is the app.</em></h1>
-          <p class="hero-summary">Build internal tools, workflows, and sites from a single JSON definition.</p>
+          <p class="hero-summary">Build internal tools and workflows from JSON. Run Sintheto on your own server or add it to a Node.js project.</p>
           <div class="hero-actions">
-            ${studioHref ? '<a class="primary-action" href="' + escape(studioHref) + '">Open Studio ' + arrow + '</a>' : ''}
-            <a class="${studioHref ? 'secondary-action' : 'primary-action'}" href="${demoHref}">${demoLabel} ${arrow}</a>
-            ${studioHref ? '' : '<a class="secondary-action" href="#how-it-works">See how it works</a>'}
+            <a class="primary-action" href="${getStartedPath}">Run it yourself ${arrow}</a>
+            <a class="outline-action" href="${getStartedPath}?path=embed">Embed in Node.js ${arrow}</a>
+            <a class="secondary-action" href="${demoHref}">${demoLabel} ${arrow}</a>
           </div>
         </div>
         ${featured ? northlinePreview(featured, escape) : ''}
@@ -151,9 +152,11 @@ export const homeCss = `
   .home h1 em{color:var(--accent);font-style:normal}
   .hero-summary{max-width:36rem;margin:1.25rem auto 0;color:var(--muted);font-size:clamp(1.05rem,1.8vw,1.32rem);line-height:1.5;text-wrap:pretty}
   .hero-actions{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:.5rem 1.4rem;margin-top:1.6rem}
-  .home .primary-action,.home .secondary-action{display:inline-flex;justify-content:center;align-items:center;gap:.8rem;min-height:2.85rem;font-size:.95rem;font-weight:680}
+  .home .primary-action,.home .outline-action,.home .secondary-action{display:inline-flex;justify-content:center;align-items:center;gap:.65rem;min-height:2.85rem;font-size:.95rem;font-weight:680}
   .home .primary-action{padding:.65rem 1.15rem;border-radius:999px;background:var(--accent);color:white;box-shadow:0 5px 14px #4829a62b}
   .home .primary-action:hover{background:var(--accent-dark)}
+  .home .outline-action{padding:.6rem 1rem;border:1px solid #c7bae2;border-radius:999px;background:#fcfbfe;color:var(--accent-dark)}
+  .home .outline-action:hover{border-color:var(--accent)}
   .home .secondary-action{color:var(--accent-dark)}
   .arrow{font-size:1.12em;line-height:1;flex:none}
   .app-preview{max-width:63rem;margin:clamp(2.5rem,4vw,3.4rem) auto 0;text-align:left}
@@ -235,7 +238,7 @@ export const homeCss = `
     .home h1{font-size:clamp(2.35rem,10.6vw,4rem)}
     .hero-summary{font-size:1rem;margin-top:.95rem}
     .hero-actions{gap:.35rem .9rem;margin-top:1.1rem}
-    .home .primary-action,.home .secondary-action{font-size:.86rem}
+    .home .primary-action,.home .outline-action,.home .secondary-action{font-size:.86rem}
     .app-preview{margin-top:2rem}
     .preview-window{grid-template-columns:minmax(0,1fr);border-radius:.9rem}
     .preview-detail,.preview-activity li+li{display:none}
