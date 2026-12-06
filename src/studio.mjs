@@ -12,10 +12,11 @@ import { createPreviewTargetCheck } from './preview-target.mjs';
 import { createDemoIdentity, demoActors } from './demo-identity.mjs';
 import { appPages, handoffPath, pagePath, previewPath, remixStarterPath, studioPath as route, studioPreviewPath } from './application.mjs';
 import { loadStarter, loadStarterBlueprint, loadStarterCards } from './starter-templates.mjs';
+import flagshipThemes from '../examples/flagship-themes.json' with { type: 'json' };
 import { blueprintDownload, blueprintPage, matchBlueprintRoute } from './blueprints.mjs';
 import { validate } from './definition.mjs';
 import { lightPalette, sinthetoMark, uiFont } from './ui-design.mjs';
-import { tokenCss } from './theme.mjs';
+import { createTheme, tokenCss } from './theme.mjs';
 import { acceptAuthoringResponse, AuthoringMigrationError, authorBlueprint, createAuthoringRequest } from './authoring.mjs';
 import { compareBlueprints, createPreviewWorkspace } from './preview.mjs';
 import { setupCopyPath } from './get-started.mjs';
@@ -388,7 +389,7 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
   }
   const model = propose && modelAdapter(propose, modelTimeoutMs);
   let modelPending = false;
-  const workspace = createPreviewWorkspace({ target, rehearseIntegrations });
+  const workspace = createPreviewWorkspace({ target, rehearseIntegrations, appThemes: flagshipThemes });
   const savedDrafts = draftDirectory === undefined ? null : createStudioDraftStore(draftDirectory, workspace.registry);
   const boot = randomUUID() + ':';
   const demos = server ? createDemoIdentity({ cookieName: 'sin_showcase_demo', path: route }) : createDemoIdentity();
@@ -467,11 +468,12 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
           const selected = appId === saved.definition.id && appPages(saved.definition)
             .find(page => page.id === (pageId ?? 'home') && !page.recordSource);
           if (!selected) return screen(404, 'That revision page is not available.');
+          const theme = Object.hasOwn(flagshipThemes, appId) ? createTheme(flagshipThemes[appId], workspace.registry) : undefined;
           return { status: 200, headers: {
             'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; frame-ancestors 'self'; base-uri 'none'"
           }, body: render(saved.definition, selected, workspace.registry, () => [], undefined, {
             actor, preview: true, appPrefix: prefix, entities: entityCollection(saved.definition), readEntity: () => []
-          }) };
+          }, theme) };
         }
         if (appId) return screen(404, 'That saved revision is not available for review.');
         return { status: 200, headers: {

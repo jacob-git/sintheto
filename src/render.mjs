@@ -15,7 +15,8 @@ export function page(title, content, scripts = [], theme = defaultTheme, locale 
   const stylesheet = appCss + (shell === 'workspace' ? workspaceCss : shell === 'editorial' ? editorialCss : '');
   const fallbackTarget = navigation ? '' : ' id="main-content" tabindex="-1"';
   return '<!doctype html><html lang="' + esc(locale.lang) + '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(title) +
-    '</title><style>' + stylesheet + '</style></head><body class="app-body' + layout + '" style="color-scheme:' + theme.scheme + ';' + tokenCss(theme.tokens) +
+    '</title><style>' + stylesheet + '</style></head><body class="app-body' + layout + '" data-typography="' + theme.typography +
+    '" data-density="' + theme.density + '" style="color-scheme:' + theme.scheme + ';' + tokenCss(theme.tokens) +
     '"><a class="skip-link" href="#main-content">' + esc(locale.t('Skip to content')) + '</a>' + navigation +
     '<main' + fallbackTarget + '>' + content + '</main>' + scripts.map(path => '<script type="module" src="' + esc(path) + '"></script>').join('') + '</body></html>';
 }

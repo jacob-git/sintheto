@@ -82,6 +82,8 @@ test('one showcase serves the Northline and Facilities flagship workflows with i
   assert.equal((await fetch(origin + blueprintPath + '/download', { method: 'POST' })).status, 404);
   const overview = await get('/northline');
   assert.match(overview, /class="app-body workspace-app"/);
+  assert.match(overview, /data-density="compact"[^>]+--sin-accent:#4338ca/);
+  assert.match(await get('/directory'), /data-density="comfortable"[^>]+--sin-accent:#5234bc/);
   assert.match(overview, /Requests in register<\/dt><dd>24<\/dd>/);
   assert.match(overview, /Awaiting a decision<\/dt><dd>14<\/dd>/);
   assert.match(overview, /Escalated review<\/dt><dd>4<\/dd>/);
@@ -138,6 +140,7 @@ test('one showcase serves the Northline and Facilities flagship workflows with i
   const approval = workflowFields(queue, approvalPath, { current: 'escalated-review', decision: 'approve-escalated' });
   const noConfirmation = await submit(approvalPath, approval);
   assert.equal(noConfirmation.status, 422);
+  assert.match(noConfirmation.html, /data-density="compact"[^>]+--sin-accent:#4338ca/);
   assert.match(noConfirmation.html, /aria-label="Confirm approval decision · Inventory scanners" aria-invalid="true"[^>]*autofocus/);
   assert.match(noConfirmation.html, /<details name="workflow-spend\.[0-9a-f-]{36}-decisions" open><summary aria-label="Approve purchase · Inventory scanners">/);
   assert.equal((noConfirmation.html.match(/-decisions" open/g) ?? []).length, 1);
@@ -157,6 +160,7 @@ test('one showcase serves the Northline and Facilities flagship workflows with i
   const board = hospital + '/equipment?availability-board.q=LC-042';
   assert.match(await get(hospital), /Awaiting release review<\/dt><dd>1<\/dd>/);
   const onHold = await get(board);
+  assert.match(onHold, /data-typography="humanist" data-density="comfortable"[^>]+--sin-accent:#006b68/);
   assert.match(onHold, /Linen cart · LC-042/);
   assert.match(onHold, /<td>On hold<\/td>/);
   assert.match(onHold, /1 matching record/);
@@ -176,7 +180,9 @@ test('one showcase serves the Northline and Facilities flagship workflows with i
   assert.match(await get(studio), /href="\/__sintheto\/studio\/preview">Open preview/);
   const draft = studio + '/apps/northline';
   assert.match(await get(studio + '/preview?device=phone'), /class="phone"[^>]+src="\/__sintheto\/studio\/apps\/northline"/);
-  assert.match(await get(draft), /href="\/__sintheto\/studio\/apps\/northline\/requests"/);
+  const draftOverview = await get(draft);
+  assert.match(draftOverview, /href="\/__sintheto\/studio\/apps\/northline\/requests"/);
+  assert.match(draftOverview, /data-density="compact"[^>]+--sin-accent:#4338ca/);
   assert.match(await get(draft + '/intake'), /action="\/__sintheto\/studio\/apps\/northline\/spend"/);
   const draftRequest = await submit(draft + '/spend', { text: 'Draft-only monitor', team: 'Technology', supplier, amount: '6000' });
   assert.equal(draftRequest.status, 303);

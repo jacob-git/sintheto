@@ -377,6 +377,7 @@ test('host themes restyle the same JSON app and capability without changing save
   running = await start('apps', data, ['--theme-file', 'examples/midnight-theme.json']);
   const dark = (await get(running.url, '/requests')).html;
   assert.match(dark, /style="color-scheme:dark;--sin-canvas:#101525/);
+  assert.match((await get(running.url, '/northline')).html, /style="color-scheme:dark;--sin-canvas:#101525/);
   assert.match(dark, /class="theme-component" style="--sin-surface:#202941;--sin-accent-surface:#284657;--sin-accent-text:#f4fcff;--sin-radius:20px"/);
   assert.equal(requestId(dark, 'requests', 'equipment'), id);
   const action = '/requests/equipment/' + id;
@@ -390,9 +391,11 @@ test('theme configuration accepts typed tokens and fails closed on unknown data'
   const { createBuiltinRegistry } = await import('../src/capabilities/builtins.mjs');
   const registry = createBuiltinRegistry();
   assert.equal(createTheme('midnight').scheme, 'dark');
+  assert.equal(createTheme({ typography: 'humanist', density: 'compact' }).typography, 'humanist');
   assert.equal(tokenCss(createTheme({ tokens: { radius: 0 } }).tokens).endsWith('--sin-radius:0px'), true);
   for (const input of [
     'unknown', { base: null }, { tokens: null }, { style: 'red' }, { tokens: { radius: '4px' } },
+    { typography: 'custom' }, { density: null }, { components: { workflow: { navigationSurface: '#222222' } } },
     { tokens: { text: '#222222; background:red' } }, { components: { missing: {} } },
     { components: { workflow: { canvas: '#222222' } } }, JSON.parse('{"tokens":{"__proto__":"#000000"}}')
   ]) assert.throws(() => createTheme(input, registry), /Theme|theme/);
@@ -441,21 +444,29 @@ test('translation dictionaries are validated and number display follows the nego
   }
 });
 
-test('both built-in themes meet default text and keyboard focus contrast thresholds', async () => {
+test('built-in and flagship themes meet text, control and keyboard focus contrast thresholds', async () => {
   const { createTheme } = await import('../src/theme.mjs');
+  const { default: flagships } = await import('../examples/flagship-themes.json', { with: { type: 'json' } });
   const luminance = color => [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16) / 255)
     .map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
     .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
-  for (const name of ['light', 'midnight']) {
-    const { tokens } = createTheme(name);
+  for (const [name, spec] of Object.entries({ light: 'light', midnight: 'midnight', ...flagships })) {
+    const { tokens } = createTheme(spec);
     const ratio = (a, b) => {
       const colors = [luminance(tokens[a]), luminance(tokens[b])].sort((a,b) => b-a);
       return (colors[0] + 0.05) / (colors[1] + 0.05);
     };
     for (const [text, bg] of [
       ['text', 'canvas'], ['text', 'surface'], ['text', 'accentSurface'],
-      ['muted', 'surface'], ['accent', 'surface'], ['accent', 'canvas'], ['accentText', 'accentSurface']
+      ['muted', 'surface'], ['muted', 'canvas'], ['accent', 'surface'], ['accent', 'canvas'], ['accentText', 'accentSurface']
     ]) assert.ok(ratio(text, bg) >= 4.5, name + ': ' + text + ' vs ' + bg);
-    for (const bg of ['canvas', 'surface', 'accentSurface']) assert.ok(ratio('focus', bg) >= 3, name + ': focus vs ' + bg);
+    for (const color of ['focus', 'inputBorder']) {
+      for (const bg of ['canvas', 'surface', 'accentSurface']) assert.ok(ratio(color, bg) >= 3, name + ': ' + color + ' vs ' + bg);
+    }
+    if (tokens.navigationSurface) {
+      assert.ok(ratio('text', 'navigationSurface') >= 4.5, name + ': identity text vs navigation');
+      assert.ok(ratio('muted', 'navigationSurface') >= 4.5, name + ': link text vs navigation');
+      assert.ok(ratio('focus', 'navigationSurface') >= 3, name + ': focus vs navigation');
+    }
   }
 });

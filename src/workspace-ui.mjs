@@ -2,6 +2,9 @@ import { uiFont } from './ui-design.mjs';
 
 export const appCss = `
 .app-body{--gutter:clamp(1rem,4vw,3.5rem);--panel-padding:clamp(1rem,2.5vw,1.65rem);margin:0;min-height:100vh;background:var(--sin-canvas);color:var(--sin-text);font:1rem/1.55 ${uiFont}}
+.app-body[data-typography="humanist"]{font-family:"Avenir Next","Segoe UI",Arial,sans-serif}
+.app-body[data-typography="humanist"] :is(h1,.ops-metrics dd,.app-identity,.app-nav a[aria-current="page"]){font-weight:700}
+.app-body[data-density="compact"]{--panel-padding:clamp(.9rem,2vw,1.25rem);--app-panel-gap:.85rem;--app-row-gap:.5rem;--app-row-padding:.65rem;--app-cell-padding:.48rem}
 .app-body *{box-sizing:border-box}
 .app-body main{width:min(100%,74rem);min-width:0;margin-inline:auto;padding:clamp(1.8rem,5vw,4rem) var(--gutter) 4rem}
 .app-body h1,.app-body h2,.app-body h3{line-height:1.12;overflow-wrap:anywhere;text-wrap:balance}
@@ -15,7 +18,7 @@ export const appCss = `
 .app-body .skip-link{position:absolute;top:.65rem;left:var(--gutter);z-index:2;padding:.6rem .9rem;border:1px solid var(--sin-border);border-radius:.5rem;background:var(--sin-surface)}
 .app-body .skip-link:not(:focus){clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}
 .app-page-heading{margin-bottom:clamp(1.25rem,3vw,2rem)}
-.app-panels{display:grid;gap:1.15rem;min-width:0}
+.app-panels{display:grid;gap:var(--app-panel-gap,1.15rem);min-width:0}
 .app-panels section{min-width:0;margin:0;padding:var(--panel-padding);border:1px solid var(--sin-border);border-radius:var(--sin-radius);background:var(--sin-surface);color:var(--sin-text)}
 .app-panels section>h2:first-child,.app-panels section>h3:first-child{margin:0 0 .8rem}
 .app-panels section>p:last-child{margin-bottom:0}
@@ -28,7 +31,7 @@ export const appCss = `
 .theme-component{display:contents}
 .app-body pre{white-space:pre-wrap;overflow-wrap:anywhere}
 
-.app-masthead{background:var(--sin-surface);border-bottom:1px solid var(--sin-border)}
+.app-masthead{background:var(--sin-navigation-surface,var(--sin-surface));border-bottom:1px solid var(--sin-border)}
 .app-masthead-inner{display:flex;align-items:center;justify-content:space-between;gap:.6rem 1.2rem;width:min(100%,74rem);min-height:4.5rem;margin-inline:auto;padding:.8rem var(--gutter)}
 .app-body .app-identity{display:inline-flex;align-items:center;gap:.65rem;color:var(--sin-text);font-weight:720;letter-spacing:-.025em;text-decoration:none;overflow-wrap:anywhere;line-height:1.28}
 .app-identity svg{width:2rem;height:2rem;flex:none}
@@ -55,9 +58,9 @@ export const appCss = `
 .app-body :is(.workflow-entry,.entity-entry,.entity-controls,.entity-detail form) button{justify-self:start;background:var(--sin-accent);color:var(--sin-canvas)}
 .app-body .workflow-entry{margin:0 0 1.25rem}
 .workflow-entry+.empty-state,.entity-entry+.empty-state{margin-top:1rem}
-.workflow-rows,.entity-saved,.records-list{display:grid;gap:.65rem;margin:0;padding:0;list-style:none}
+.workflow-rows,.entity-saved,.records-list{display:grid;gap:var(--app-row-gap,.65rem);margin:0;padding:0;list-style:none}
 .entity-saved{margin-top:1rem}
-.workflow-rows>li,.entity-saved>li,.records-list>li{min-width:0;padding:.8rem 1rem;border:1px solid var(--sin-border);border-radius:.75rem;background:var(--sin-canvas);overflow-wrap:anywhere}
+.workflow-rows>li,.entity-saved>li,.records-list>li{min-width:0;padding:var(--app-row-padding,.8rem) 1rem;border:1px solid var(--sin-border);border-radius:.75rem;background:var(--sin-canvas);overflow-wrap:anywhere}
 .workflow-record-heading{display:flex;align-items:center;justify-content:space-between;gap:.35rem .8rem;flex-wrap:wrap}
 .workflow-record-heading strong{font-size:1.03rem;font-weight:700}
 .record-state{display:inline-block;padding:.2rem .55rem;border-radius:999px;background:var(--sin-accent-surface);color:var(--sin-accent-text);font-size:.76rem;font-weight:680;line-height:1.4}
@@ -85,7 +88,7 @@ export const appCss = `
 .entity-table{max-width:100%;overflow:auto;margin:.9rem 0;border:1px solid var(--sin-border);border-radius:.75rem}
 .app-body table{width:100%;border-collapse:collapse;font-size:.9rem;text-align:start}
 .app-body caption{text-align:start;padding:.67rem .8rem;color:var(--sin-muted);font-size:.8rem;font-weight:620}
-.app-body :is(th,td){padding:.67rem .75rem;text-align:start;border-bottom:1px solid var(--sin-border);overflow-wrap:anywhere}
+.app-body :is(th,td){padding:var(--app-cell-padding,.67rem) .75rem;text-align:start;border-bottom:1px solid var(--sin-border);overflow-wrap:anywhere}
 .app-body th{background:var(--sin-accent-surface);color:var(--sin-accent-text);font-size:.8rem;font-weight:700}
 .app-body tbody tr:last-child td{border-bottom:0}
 .entity-table tr[data-selected]{background:var(--sin-accent-surface)}
@@ -111,7 +114,7 @@ export const appCss = `
 .app-panels .entity-detail{margin-top:.8rem}
 .app-panels .browse-detail-panel .entity-detail{margin-top:0}
 .entity-mobile-cards,.workflow-register-cards{display:none;list-style:none;margin:.75rem 0;padding:0}
-:is(.entity-mobile-cards,.workflow-register-cards)>li{min-width:0;margin:0;padding:.8rem .9rem;border:1px solid var(--sin-border);border-radius:.75rem;background:var(--sin-surface)}
+:is(.entity-mobile-cards,.workflow-register-cards)>li{min-width:0;margin:0;padding:var(--app-row-padding,.8rem) .9rem;border:1px solid var(--sin-border);border-radius:.75rem;background:var(--sin-surface)}
 .entity-mobile-cards dl{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:.22rem .65rem;margin:0 0 .5rem}
 .entity-mobile-cards dt{color:var(--sin-muted);font-size:.8rem;font-weight:620;overflow-wrap:anywhere}
 .entity-mobile-cards dd{margin:0;overflow-wrap:anywhere}
@@ -158,7 +161,7 @@ export const appCss = `
  [data-table-mount] .pt-table-root>div:first-child details>div{inset-inline-start:0;inline-size:max-content;max-inline-size:calc(100vw - 4rem)}
 }
 @media(max-width:430px){
- .app-body{--panel-padding:.88rem}
+ .app-body,.app-body[data-density="compact"]{--panel-padding:.88rem}
  .app-body main{padding-top:1.55rem}
  .ops-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
  .ops-metrics>div{padding:.7rem}
@@ -177,7 +180,7 @@ export const appCss = `
 
 export const workspaceCss = `
 .workspace-app{display:grid;grid-template-columns:14rem minmax(0,1fr)}
-.workspace-rail{position:sticky;top:0;align-self:start;height:100svh;overflow:auto;min-width:0;padding:1.25rem 1rem;border-inline-end:1px solid var(--sin-border);background:var(--sin-surface)}
+.workspace-rail{position:sticky;top:0;align-self:start;height:100svh;overflow:auto;min-width:0;padding:1.25rem 1rem;border-inline-end:1px solid var(--sin-border);background:var(--sin-navigation-surface,var(--sin-surface))}
 .workspace-rail .app-identity{padding:.2rem .38rem;margin-bottom:1.25rem}
 .workspace-rail .app-nav{display:grid;gap:.3rem;padding-top:.85rem;border-top:1px solid var(--sin-border)}
 .workspace-rail .app-nav .back-to-apps{margin:.65rem 0 0;padding-inline-start:.65rem;border-inline-start:0;border-radius:.55rem}

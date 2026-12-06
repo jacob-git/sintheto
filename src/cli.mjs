@@ -10,6 +10,7 @@ import { acceptAuthoringResponse, authorBlueprint, createAuthoringRequest } from
 import { createStudioServer, mountShowcaseStudio } from './studio.mjs';
 import { loadStarter } from './starter-templates.mjs';
 import { loadSampleBlueprints } from './sample-blueprints.mjs';
+import flagshipThemes from '../examples/flagship-themes.json' with { type: 'json' };
 import { createDraftPreviewServer, createMemoryStorage } from './preview.mjs';
 import { targetCatalogByteLimit } from './preview-target.mjs';
 import { exportCatalog } from './catalog.mjs';
@@ -81,7 +82,7 @@ async function run() {
       const { definition, fixtures } = await loadStarter(key);
       for (const { scope, collection, rows } of fixtures) storage.save(scope, definition.id, collection, rows);
     }
-    const server = createAppServer({ directory, storage, mountStudio: server => mountShowcaseStudio(server, draftDirectory, target, rehearseIntegrations),
+    const server = createAppServer({ directory, storage, appThemes: flagshipThemes, mountStudio: server => mountShowcaseStudio(server, draftDirectory, target, rehearseIntegrations),
       sharedBlueprints: await loadSampleBlueprints(directory) });
     server.once('error', error => { console.error('Sintheto:', error.message); process.exitCode = 1; });
     server.listen(parsePort('3000'), '127.0.0.1', () => {
@@ -213,8 +214,12 @@ async function run() {
     directory: releaseDir, registry, recordStore: fingerprint(canonicalData)
   }) : undefined;
   if (getDefinitions) await getDefinitions();
-  const server = createAppServer({ directory, dataDirectory, registry, assets, theme, getDefinitions,
-    sharedBlueprints: releaseDir ? undefined : await loadSampleBlueprints(directory),
+  const sharedBlueprints = releaseDir ? [] : await loadSampleBlueprints(directory);
+  const appThemes = theme === undefined ? Object.fromEntries(sharedBlueprints
+    .filter(app => Object.hasOwn(flagshipThemes, app.id))
+    .map(app => [app.id, flagshipThemes[app.id]])) : undefined;
+  const server = createAppServer({ directory, dataDirectory, registry, assets, theme, appThemes, getDefinitions,
+    sharedBlueprints,
     writeAudit: releaseDir ? createLocalAudit(dataDirectory) : undefined });
   server.once('error', error => { console.error('Sintheto:', error.message); process.exitCode = 1; });
   server.listen(parsePort('3000'), '127.0.0.1', () => {

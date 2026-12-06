@@ -1,0 +1,34 @@
+{
+  "northline": {
+    "density": "compact",
+    "tokens": {
+      "canvas": "#eef2f8",
+      "navigationSurface": "#e1e8f4",
+      "text": "#18243a",
+      "muted": "#45546b",
+      "border": "#d3ddec",
+      "inputBorder": "#64748b",
+      "accent": "#4338ca",
+      "accentSurface": "#e6eaff",
+      "accentText": "#312e81",
+      "focus": "#4338ca",
+      "radius": 12
+    }
+  },
+  "hospital-facilities": {
+    "typography": "humanist",
+    "tokens": {
+      "canvas": "#f0f7f7",
+      "navigationSurface": "#e0efee",
+      "text": "#102c31",
+      "muted": "#3e5c60",
+      "border": "#c9dfe1",
+      "inputBorder": "#5c7e85",
+      "accent": "#006b68",
+      "accentSurface": "#dcf2ee",
+      "accentText": "#07524e",
+      "focus": "#006b68",
+      "radius": 18
+    }
+  }
+}

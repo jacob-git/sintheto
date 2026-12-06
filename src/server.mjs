@@ -52,7 +52,7 @@ export function createAppServer(options) {
 }
 
 export function attachAppRuntime(server, { directory, dataDirectory, registry = createBuiltinRegistry(), assets = new Map(), workflow = {}, theme, renderers, storage = createFileStorage(dataDirectory),
-  registryForApp = () => registry, getDefinitions = () => loadApps(directory, registry, { registryForApp }),
+  registryForApp = () => registry, appThemes = {}, getDefinitions = () => loadApps(directory, registry, { registryForApp }),
   previewReview, reviewPath = previewPath, appPrefix = '', studioRoutes, mountStudio, sharedBlueprints = [],
   authenticate, requireIdentity = false, maxRequests = Infinity, writeAudit, onDiagnostic }) {
   if (onDiagnostic !== undefined && typeof onDiagnostic !== 'function') throw new TypeError('onDiagnostic must be a function');
@@ -72,6 +72,8 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
     }
   };
   const activeTheme = createTheme(theme, registry);
+  if (!appThemes || typeof appThemes !== 'object' || Array.isArray(appThemes)) throw new TypeError('appThemes must be an object keyed by app ID.');
+  const themesByApp = new Map(Object.entries(appThemes).map(([id, spec]) => [id, createTheme(spec, registryForApp(id))]));
   const presentation = createPresentation(renderers);
   const now = workflow.now ?? Date.now;
   const deliverReceipt = workflow.deliverReceipt ?? ((_receipt, persist) => persist());
@@ -205,7 +207,8 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
         const locale = localize(app, req.headers['accept-language']);
         const languageHeaders = { ...appHeaders, 'content-language': locale.lang, vary: 'Accept-Language' };
         const context = { ...entityAccess, query: url.searchParams, formIssue };
-        return respond(res, status, render(app, page, appRegistry, readRecords, record, context, activeTheme, locale, presentation), languageHeaders);
+        const pageTheme = themesByApp.get(appId) ?? activeTheme;
+        return respond(res, status, render(app, page, appRegistry, readRecords, record, context, pageTheme, locale, presentation), languageHeaders);
       };
       if (req.method === 'GET') {
         const page = appPages(app).find(candidate => candidate.id === (blockId ?? 'home'));

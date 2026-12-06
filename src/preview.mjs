@@ -200,7 +200,7 @@ function review(app, diff, mode, studio, appPrefix, skippedSamples, targetReport
     (diff.truncated ? '<p>Only the first ' + maxChanges + ' changes are shown.</p>' : '') + '</details></main></body></html>';
 }
 
-export function createPreviewWorkspace({ target, rehearseIntegrations = false } = {}) {
+export function createPreviewWorkspace({ target, rehearseIntegrations = false, appThemes } = {}) {
   // Never share the live registry, assets, storage or effect hooks.
   const registry = createBuiltinRegistry();
   if (rehearseIntegrations === true) installCatalogRehearsal(registry);
@@ -235,7 +235,7 @@ export function createPreviewWorkspace({ target, rehearseIntegrations = false } 
     runtime(studioRoutes, authenticate, server) {
       const appPrefix = server ? studioAppPrefix : '';
       const options = {
-        registry, storage, getDefinitions: () => definitions, studioRoutes, authenticate, appPrefix,
+        registry, storage, getDefinitions: () => definitions, studioRoutes, authenticate, appPrefix, appThemes,
         reviewPath: server ? studioPreviewPath : previewPath,
         previewReview: (mode, actor) => current && canReadApp(current, actor) ?
           review(current, diff, mode, Boolean(studioRoutes), appPrefix, skippedSamples, targetReport, rehearsal, summary) : null

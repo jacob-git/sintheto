@@ -7,13 +7,16 @@ node src/cli.mjs serve ./apps --theme midnight
 node src/cli.mjs serve ./apps --theme-file examples/midnight-theme.json
 ```
 
-Open the Equipment Requests app to see the example's workflow-specific styling. Omitting the flags uses the light theme. Embedded hosts can pass the same preset name or JSON object as the `theme` option to `createAppServer`.
+Open the Equipment Requests app to see the example's workflow-specific styling. With no flags, bundled Northline and Hospital Facilities use the palettes in [flagship-themes.json](../examples/flagship-themes.json). The same palettes appear in Studio's app previews. Other apps use the light theme by default. Either CLI flag applies its theme to every app in that run.
 
-A theme file accepts `base` (`light` or `midnight`, default `light`), global `tokens`, and `components`. Component overrides are keyed by registered capability type (for example `workflow` or `entity-list`). They apply only within that rendered component; a nested capability's overrides take precedence for the tokens it sets. Optional capabilities must be enabled by the host before their types can be used in a theme.
+Embedded hosts can pass a preset or theme object as `theme` in `createAppServer`. To set a theme for an individual app, pass `appThemes` keyed by app ID, such as `{ northline: { density: 'compact' } }`. Apps without an entry use the host's `theme`.
+
+A theme file accepts `base` (`light` or `midnight`, default `light`), global `tokens`, and `components`. Set `typography` to `humanist` to use the alternate system font stack. Set `density` to `compact` to tighten panel gaps and record spacing. The defaults are `system` and `comfortable`. Component overrides are keyed by registered capability type (for example `workflow` or `entity-list`). They apply only within that rendered component; a nested capability's overrides take precedence for the tokens it sets. Optional capabilities must be enabled by the host before their types can be used in a theme.
 
 | Tokens | Use |
 | --- | --- |
 | `canvas`, `surface` | App background and panel/control backgrounds; `canvas` is global only. |
+| `navigationSurface` | App navigation background, which defaults to `surface`. This is a global token. |
 | `text`, `muted`, `accent` | Main, secondary, and interactive text. |
 | `border`, `inputBorder`, `focus` | Panel outlines, input borders, and keyboard focus ring. |
 | `accentSurface`, `accentText` | Selected rows and emphasis backgrounds, plus button text. |
