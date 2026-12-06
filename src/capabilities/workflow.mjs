@@ -8,7 +8,7 @@ import { checkExclusiveActive, readWorkflowReferences, readWorkflowTextFields, v
 import { reasonLimit, rememberWorkflowStep, validateDecisionActions } from '../workflow-history.mjs';
 import { readWorkflowNumbers, runWorkflowEvent, validateWorkflowRules } from '../workflow-rules.mjs';
 
-import { enterDurableState, isApprovalState, tickDurableRecord, validateDurable } from '../workflow-durable.mjs';
+import { advanceDurableTimer, deliverDurableReceipts, enterDurableState, isApprovalState, validateDurable } from '../workflow-durable.mjs';
 
 function describeRun(block, record, { t, date }) {
   if (!record.run) return '';
@@ -356,8 +356,12 @@ export const workflowCapability = {
   tick(block, { now, readRecords, saveRecords, writeReceipt }) {
     if (!block.durable) return;
     const rows = readRecords();
-    const advanced = rows.map(row => tickDurableRecord(block, row, now, writeReceipt));
+    const advanced = rows.map(row => advanceDurableTimer(block, row, now));
+    // Commit transitions and pending IDs before exposing any receipts. A
+    // failed acknowledgement save can replay only an already committed ID.
     if (advanced.some((row, index) => row !== rows[index])) saveRecords(advanced);
+    const delivered = advanced.map(row => deliverDurableReceipts(row, now, writeReceipt));
+    if (delivered.some((row, index) => row !== advanced[index])) saveRecords(delivered);
   }
 };
 

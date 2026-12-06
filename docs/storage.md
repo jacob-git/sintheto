@@ -2,6 +2,23 @@
 
 The server takes a synchronous storage provider with `read(scope, appId, collectionId)`, `save(scope, appId, collectionId, rows)`, and `writeReceipt(appId, workflowId, receipt)`. The default provider uses local JSON files: workflow rows at the root, typed entity rows in `entities/`, and idempotent receipts in `receipts/`. A storage provider's receipt writer must be idempotent for the supplied receipt ID. A custom provider is trusted host code, not something an app definition loads. The existing reader and worker assume a single writer; this is not a production datastore or live migration service.
 
+## Timer and receipt ordering
+
+The worker first saves the new workflow state and pending job ID together
+in the workflow collection. Only then does it deliver the local receipt.
+A failed transition save cannot produce a receipt. If receipt publication
+succeeds and the acknowledgement save fails, restarting or retrying uses
+the persisted ID. The local writer leaves an existing receipt unchanged,
+and the worker can then mark that job complete. Both failure points are
+covered by restart tests with the file provider.
+
+This ordering assumes one synchronous writer and an idempotent receipt
+sink. It covers process interruption and save failure, not a guarantee
+against filesystem or power loss. It does not provide exactly-once
+delivery for external systems.
+
+## Offline backup and migration
+
 Stop Sintheto before taking a backup. The local format does not make a cross-file live snapshot. Use an output path outside the data directory:
 
 ```sh

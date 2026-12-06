@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import test from 'node:test';
 import { createAppServer } from '../src/server.mjs';
-import { tickDurableRecord, validateDurable } from '../src/workflow-durable.mjs';
+import { deliverDurableReceipts, enterDurableState, validateDurable } from '../src/workflow-durable.mjs';
+import { createFileStorage } from '../src/storage.mjs';
 import { runWorkflowEvent } from '../src/workflow-rules.mjs';
 
 async function until(read, condition) {
@@ -17,8 +18,8 @@ async function until(read, condition) {
   }
   throw Error('Timed out waiting for expected durable workflow state.');
 }
-async function start(apps, data, workflow) {
-  const server = createAppServer({ directory: apps, dataDirectory: data, workflow: { pollMs: 15, ...workflow } });
+async function start(apps, data, workflow, storage) {
+  const server = createAppServer({ directory: apps, dataDirectory: data, storage, workflow: { pollMs: 15, ...workflow } });
   const listening = once(server, 'listening');
   server.listen(0, '127.0.0.1');
   await listening;
@@ -97,8 +98,71 @@ test('durable validation prevents timer cycles and rule-driven approval bypass; 
   const block = { states, durable: { approvalStates: ['a'] }, events: { created: [{ type: 'set-state', state: 'b' }] } };
   assert.match(runWorkflowEvent(block, 'created', { state: 'a' }).error.message, /cannot bypass/);
   const record = { id: 'demo', state: 'b', run: { jobs: [{ status: 'pending', attempts: 1, maxAttempts: 2, dueAt: 0 }] } };
-  const result = tickDurableRecord(block, record, 100, () => { throw Error('unavailable'); });
+  const result = deliverDurableReceipts(record, 100, () => { throw Error('unavailable'); });
   assert.equal(result.run.jobs[0].status, 'failed');
   assert.equal(result.run.jobs[0].attempts, 2);
-  assert.equal(tickDurableRecord(block, result, 1000, () => assert.fail('no third attempt')), result);
+  assert.equal(deliverDurableReceipts(result, 1000, () => assert.fail('no third attempt')), result);
+});
+
+test('timer commits a job ID before delivery and reuses it after acknowledgement persistence fails', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'sintheto-timer-commit-'));
+  const apps = join(root, 'apps'), data = join(root, 'data');
+  let running;
+  t.after(async () => { await running?.close(); await rm(root, { recursive: true, force: true }); });
+  await cp('apps', apps, { recursive: true });
+  const block = JSON.parse(await readFile(join(apps, 'onboarding.json'), 'utf8')).blocks.find(item => item.type === 'workflow');
+  const original = enterDurableState(block, { id: 'sample-record', state: 'hold', text: 'Demo device' }, 'approval', 0).record;
+  const store = createFileStorage(data);
+  const receipts = join(data, 'receipts');
+  const read = () => store.read('workflow', 'onboarding', 'provision')[0];
+  store.save('workflow', 'onboarding', 'provision', [original]);
+  let now = original.run.timer.dueAt;
+  const clock = () => now;
+
+  let attemptedSaves = 0;
+  let deliveryCalls = 0;
+  running = await start(apps, data, { now: clock, deliverReceipt(_receipt, persist) {
+    deliveryCalls++;
+    persist();
+  } }, { ...store, save() {
+    attemptedSaves++;
+    throw new Error('Simulated failure persisting the timer transition');
+  } });
+  await until(() => attemptedSaves, count => count > 0);
+  await running.close();
+  assert.equal(deliveryCalls, 0);
+  assert.deepEqual(read(), original);
+  await assert.rejects(readdir(receipts), { code: 'ENOENT' });
+
+  let foundOnDiskAtDelivery;
+  let acknowledgementSaves = 0;
+  running = await start(apps, data, { now: clock, deliverReceipt(_receipt, persist) {
+    foundOnDiskAtDelivery ??= read();
+    persist();
+  } }, { ...store, save(scope, app, collection, rows) {
+    if (rows[0].run.jobs[0]?.status === 'completed') {
+      acknowledgementSaves++;
+      throw new Error('Simulated failure saving acknowledgement after receipt publication');
+    }
+    store.save(scope, app, collection, rows);
+  } });
+  await until(() => acknowledgementSaves, count => count > 0);
+  await running.close();
+  const pending = read();
+  assert.equal(foundOnDiskAtDelivery.state, 'ready');
+  assert.deepEqual(foundOnDiskAtDelivery, pending);
+  assert.equal(pending.run.jobs[0].status, 'pending');
+  assert.equal(pending.run.jobs[0].attempts, 0);
+  const [filename, ...extras] = await readdir(receipts);
+  assert.deepEqual(extras, []);
+  const firstReceipt = await readFile(join(receipts, filename), 'utf8');
+  assert.equal(JSON.parse(firstReceipt).id, pending.run.jobs[0].id);
+
+  now += 10000;
+  running = await start(apps, data, { now: clock });
+  const completed = await until(read, row => row.run.jobs[0]?.status === 'completed');
+  assert.equal(completed.run.jobs[0].id, pending.run.jobs[0].id);
+  assert.equal(completed.run.jobs[0].attempts, 1);
+  assert.deepEqual(await readdir(receipts), [filename]);
+  assert.equal(await readFile(join(receipts, filename), 'utf8'), firstReceipt);
 });

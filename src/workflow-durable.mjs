@@ -75,7 +75,7 @@ export function enterDurableState(block, record, previousState, now) {
   return { record: { ...record, run } };
 }
 
-export function tickDurableRecord(block, record, now, writeReceipt) {
+export function advanceDurableTimer(block, record, now) {
   if (!record.run) return record;
   let updated = record;
   const { timer } = record.run;
@@ -96,13 +96,18 @@ export function tickDurableRecord(block, record, now, writeReceipt) {
       }
     }
   }
+  return updated;
+}
+
+export function deliverDurableReceipts(record, now, writeReceipt) {
+  if (!record.run) return record;
   let changed = false;
-  const jobs = updated.run.jobs.map(job => {
+  const jobs = record.run.jobs.map(job => {
     if (job.status !== 'pending' || now < job.dueAt) return job;
     changed = true;
     const attempts = job.attempts + 1;
     try {
-      writeReceipt({ id: job.id, recordId: updated.id, state: job.state, message: job.message, createdAt: now });
+      writeReceipt({ id: job.id, recordId: record.id, state: job.state, message: job.message, createdAt: now });
       return { ...job, attempts, status: 'completed', completedAt: now };
     } catch {
       return attempts >= job.maxAttempts
@@ -110,5 +115,5 @@ export function tickDurableRecord(block, record, now, writeReceipt) {
         : { ...job, attempts, dueAt: now + job.delayMs };
     }
   });
-  return changed ? { ...updated, run: { ...updated.run, jobs } } : updated;
+  return changed ? { ...record, run: { ...record.run, jobs } } : record;
 }

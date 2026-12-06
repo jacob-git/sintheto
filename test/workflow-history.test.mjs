@@ -102,7 +102,7 @@ test('named decisions validate input and record a timeline on the authorized det
 
 test('automatic steps are visible without treating them as named human decisions', async () => {
   const { runWorkflowEvent } = await import('../src/workflow-rules.mjs');
-  const { enterDurableState, tickDurableRecord } = await import('../src/workflow-durable.mjs');
+  const { advanceDurableTimer, enterDurableState } = await import('../src/workflow-durable.mjs');
   const { rememberWorkflowStep } = await import('../src/workflow-history.mjs');
   const block = {
     decisionActions: [{ id: 'approve', from: 'submitted', to: 'approved' }],
@@ -111,7 +111,7 @@ test('automatic steps are visible without treating them as named human decisions
   };
   const row = enterDurableState(block, { id: 'example', state: 'waiting' }, undefined, 0).record;
   rememberWorkflowStep(block, row, { kind: 'submitted', at: 0 });
-  const later = tickDurableRecord(block, row, 100, () => {});
+  const later = advanceDurableTimer(block, row, 100);
   assert.equal(later.state, 'submitted');
   assert.deepEqual(later.history.map(entry => [entry.kind, entry.to]), [['submitted', 'waiting'], ['timer', 'submitted']]);
   assert.equal(row.history.length, 1);
