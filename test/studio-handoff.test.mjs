@@ -145,9 +145,18 @@ test('Northline remix starts from the shared starter, checks migrations, and rev
   const review = await response.text();
   assert.match(review, /Exact blueprint diff[\s\S]*events \/ created \/ #3 \/ when \/ value[\s\S]*<code>5000<\/code>[\s\S]*<code>10000<\/code>/);
   assert.equal((await get(studio + '/export')).status, 404);
+  assert.match(review, /9,999[\s\S]*Standard review<\/td><td>Not run[\s\S]*10,000[\s\S]*Escalated review<\/td><td>Not run/);
+  const ran = await post(handoff + '/test', { revision: '0', token: token(review) });
+  assert.equal(ran.status, 200);
+  const results = await ran.text();
+  assert.match(results, /9,999[\s\S]*Standard review<\/td><td>Standard review<\/td><td>Pass/);
+  assert.match(results, /10,000[\s\S]*Escalated review<\/td><td>Escalated review<\/td><td>Pass/);
+  assert.equal((await get(studio + '/export')).status, 404);
+
   assert.equal((await post(handoff + '/accept', { revision: '0', token: token(review) })).status, 303);
   const exported = await (await get(studio + '/export')).json();
   assert.deepEqual(exported, definition);
   assert.equal(branch(await (await get('/__sintheto/blueprints/northline/download')).json()).value, 5000);
   assert.equal((await get(studio + '/apps/northline/intake')).status, 200);
+  assert.doesNotMatch(await (await get(studio + '/apps/northline/register')).text(), /Fictional rule rehearsal/);
 });

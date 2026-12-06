@@ -18,6 +18,7 @@ import { acceptAuthoringResponse, authorBlueprint, createAuthoringRequest } from
 import { compareBlueprints, createPreviewWorkspace } from './preview.mjs';
 import { setupCopyPath } from './get-started.mjs';
 import { esc, render } from './render.mjs';
+import { planWorkflowRehearsal, runWorkflowRehearsal } from './workflow-rehearsal.mjs';
 import { maxBlueprintBytes, text } from './validation.mjs';
 
 const blueprints = route + '/blueprints';
@@ -78,6 +79,8 @@ const css = `
   .revision-review .diff>li{margin:.65rem 0}
   .handoff{max-width:55rem}.handoff .card{margin-block:1rem}
   .handoff h1{font-size:clamp(2rem,6vw,3.4rem)}.handoff pre{max-height:22rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:.75rem;background:var(--sin-canvas);border-radius:.55rem}
+  .handoff .test-table{overflow:auto}.handoff table{width:100%;border-collapse:collapse}
+  .handoff th,.handoff td{text-align:left;padding:.5rem;border-bottom:1px solid var(--sin-border)}
   .handoff code{overflow-wrap:anywhere}.handoff textarea{resize:vertical}
   .recovery{margin-top:.75rem;padding:.75rem;border:1px solid var(--sin-input-border);border-radius:.65rem}
   .recovery dl{margin:.6rem 0}.recovery dd{margin:0 0 .6rem;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -231,9 +234,25 @@ function handoffPage({ version, draft, flow, message, response, registry, starte
     form(handoffPath + '/response', token + '<label for="response">AI response JSON</label>' +
       '<textarea id="response" name="response" rows="8" required>' + esc(response ?? '') + '</textarea>' +
       '<button type="submit">Validate response</button>', true) + '</section>' : '';
+  const rehearsal = flow?.rehearsal;
+  const scenarios = rehearsal?.cases.length ? '<section aria-label="Test changed rules"><h3>Test changed rules</h3>' +
+    '<p>These fictional submissions run against the proposal only. Expected outcomes come from each changed branch; ' +
+    'actual outcomes use the full workflow. No records are kept and no real actions run.</p>' +
+    (rehearsal.note ? '<p>' + esc(rehearsal.note) + '</p>' : '') +
+    '<div class="test-table" tabindex="0" role="region" aria-label="Rule rehearsal results"><table><thead><tr><th scope="col">Scenario</th>' +
+    '<th scope="col">Expected</th><th scope="col">Actual</th><th scope="col">Result</th></tr></thead><tbody>' +
+    rehearsal.cases.map((item, index) => {
+      const result = flow.results?.[index];
+      return '<tr><th scope="row">' + esc(item.heading) + '<br><small>' + esc(item.fieldLabel) + ': ' +
+        esc(new Intl.NumberFormat('en-US', { maximumSignificantDigits: 17 }).format(item.amount)) +
+        '<br>Rule: ' + esc(item.rule) + '</small></th><td>' + esc(item.expectedLabel) + '</td><td>' +
+        esc(result?.actual ?? 'Not run') + '</td><td>' + (result ? result.matched ? 'Pass' : 'Mismatch' : 'Not run') + '</td></tr>';
+    }).join('') + '</tbody></table></div>' +
+    form(handoffPath + '/test', token + '<button type="submit" class="secondary">Run fictional tests</button>') + '</section>' :
+    rehearsal ? '<p class="hint">' + esc(rehearsal.note) + '</p>' : '';
   const reviewed = flow?.candidate ? '<section class="card"><h2>4. Review before applying</h2>' +
     '<p role="status">Response validated. The editor has not changed.</p>' +
-    appReview(flow.request.base, flow.candidate, registry) + exactNotes +
+    appReview(flow.request.base, flow.candidate, registry) + exactNotes + scenarios +
     (draft && (!flow.request.base || starterSource) ? '<p>This opens a new draft in the editor. Export any unsaved work first.</p>' : '') +
     form(handoffPath + '/accept', token + '<button type="submit">Apply to Studio draft</button>') + '</section>' : '';
   return { body: '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
@@ -459,7 +478,7 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
       }
       return screen(404, 'Studio page not found.');
     }
-    if ([handoffPath, handoffPath + '/response', handoffPath + '/accept'].includes(url.pathname)) {
+    if ([handoffPath, handoffPath + '/response', handoffPath + '/test', handoffPath + '/accept'].includes(url.pathname)) {
       if (req.headers.origin !== url.origin) return flowPage(403, 'Submit from the Studio page.');
       const preparing = url.pathname === handoffPath;
       const checking = url.pathname.endsWith('/response');
@@ -491,6 +510,8 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
         }
         if (checking) {
           delete flow.candidate;
+          delete flow.rehearsal;
+          delete flow.results;
           flow.token = randomUUID(); // Invalidate reviews from other tabs before showing new output.
           raw = form.get('response');
           if (typeof raw !== 'string' || Buffer.byteLength(raw) > maxBlueprintBytes + 4096) {
@@ -503,9 +524,15 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
               ' Clarify the goal or choose a capability in the Studio catalog.', raw);
           }
           flow.candidate = result.definition;
+          flow.rehearsal = planWorkflowRehearsal(flow.request.base, flow.candidate, workspace.registry);
           return flowPage(200, undefined, raw);
         }
         if (!flow.candidate) return flowPage(409, 'Validate a response before applying it.');
+        if (url.pathname.endsWith('/test')) {
+          if (!flow.rehearsal.cases.length) return flowPage(422, 'There are no supported fictional tests for this proposal.');
+          flow.results = runWorkflowRehearsal(flow.candidate, workspace.registry, flow.rehearsal.cases);
+          return flowPage(200);
+        }
         const isEdit = Boolean(flow.request.base) && !flow.starter;
         const nextHead = isEdit && active ? savedDrafts.save(flow.candidate, { active }) : null;
         if (!isEdit) starterFixtures = flow.starter?.fixtures ?? [];

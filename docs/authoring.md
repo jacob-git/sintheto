@@ -51,7 +51,15 @@ the returned JSON into Studio.
 Open **Exact blueprint diff** before applying. A focused proposal has one
 change: **events / created / #3 / when / value**, from **5000** to **10000**.
 The migration guard rejects changes such as removing or retyping a workflow
-field. Applying the proposal opens a separate draft with fictional starter
+field. Under **Test changed rules**, choose **Run fictional tests** to check
+that $9,999 lands in Standard review and $10,000 in Escalated review before
+applying. The test table derives expectations from simple changed numeric
+intake branches, then displays the result from the full runtime submission
+handler. Other required text and numeric fields use synthetic values. A
+prior rule can reject a case; review any mismatch rather than treating the
+proposal as verified. These tests do not cover protected workflows, required
+references, nested branches, transitions, timers, or live integrations.
+No test rows are saved. Applying the proposal opens a separate draft with fictional starter
 records. It does not change the released example or replace an existing
 saved draft. You can preview and export the revised blueprint from Studio.
 
