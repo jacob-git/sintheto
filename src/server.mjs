@@ -14,6 +14,7 @@ import { localize } from './localization.mjs';
 import { createTheme } from './theme.mjs';
 import { esc, index, page, render } from './render.mjs';
 import { fingerprint } from './fingerprint.mjs';
+import { actionFormLimit } from './form-limits.mjs';
 import { blueprintDownload, blueprintPage, blueprintsPath, blueprintScript, blueprintScriptPath, matchBlueprintRoute } from './blueprints.mjs';
 import { sampleRemixStarter } from './starter-templates.mjs';
 import { getStartedPage, setupCopyPath, setupCopyScript, starterDownloadPath, welcomeBlueprint } from './get-started.mjs';
@@ -33,12 +34,13 @@ function sendProblem(res, status, message, extra) {
 function redirect(res, location, extra) {
   res.writeHead(303, { ...headers, ...extra, location }); res.end();
 }
-async function form(req) {
+async function form(req, limit) {
+  if (Number(req.headers['content-length']) > limit) return null;
   const chunks = [];
   let bytes = 0;
   for await (const chunk of req.iterator({ destroyOnReturn: false })) {
     bytes += chunk.length;
-    if (bytes > 4096) return null;
+    if (bytes > limit) return null;
     chunks.push(chunk);
   }
   return new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
@@ -228,8 +230,12 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
       if (req.headers['content-type']?.split(';')[0].trim() !== 'application/x-www-form-urlencoded') {
         return problem(res, 415, 'Only form submissions are supported.');
       }
-      const data = await form(req);
-      if (!data) return problem(res, 413, 'Form is too large.');
+      const limit = actionFormLimit(block, actionSegments, entityAccess.entities);
+      const data = await form(req, limit);
+      if (!data) {
+        res.setHeader('connection', 'close');
+        return problem(res, 413, 'This form exceeds the ' + limit + ' byte submission limit. Return to the form and shorten long text or remove repeated fields, then try again.');
+      }
       if (previewReview && definitions !== await definitionsFor('request')) return problem(res, 409, 'The active draft changed. Open the preview again.');
       const result = await action(block, {
         now,

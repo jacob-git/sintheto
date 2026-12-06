@@ -1,4 +1,5 @@
 import { recordLabel } from './entities.mjs';
+import { referenceInputLimit, workflowTextLimit } from './form-limits.mjs';
 import { fail, id, list, shape, text } from './validation.mjs';
 
 export function validateWorkflowTextFields(block, at) {
@@ -16,7 +17,7 @@ export function validateWorkflowTextFields(block, at) {
       list(field.choices, at + '.choices');
       if (field.choices.length > 20 || new Set(field.choices).size !== field.choices.length) fail(at + ': invalid or duplicate text choices');
       for (const choice of field.choices) {
-        text(choice, at + '.choice', 100);
+        text(choice, at + '.choice', workflowTextLimit);
         if (choice !== choice.trim()) fail(at + ': choice must not have leading or trailing whitespace');
       }
     }
@@ -31,7 +32,7 @@ export function readWorkflowTextFields(block, data) {
       if (field.required) return { field: field.id, error: field.label + ' is required.' };
       continue;
     }
-    if (raw.length > 100 || (field.choices && !field.choices.includes(raw))) return { field: field.id, error: field.label + ' must use an allowed value.' };
+    if (raw.length > workflowTextLimit || (field.choices && !field.choices.includes(raw))) return { field: field.id, error: field.label + ' must use an allowed value.' };
     entries.push([field.id, raw]);
   }
   return { values: Object.fromEntries(entries) };
@@ -72,7 +73,7 @@ export function readWorkflowReferences(block, data, readEntity) {
       if (field.required) return { field: field.id, error: field.label + ' is required.' };
       continue;
     }
-    if (!readEntity(field.target).some(row => row.id === raw)) return { field: field.id, error: field.label + ' must point to an existing record.' };
+    if (raw.length > referenceInputLimit || !readEntity(field.target).some(row => row.id === raw)) return { field: field.id, error: field.label + ' must point to an existing record.' };
     entries.push([field.id, raw]);
   }
   return { values: Object.fromEntries(entries) };

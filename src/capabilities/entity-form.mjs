@@ -1,4 +1,5 @@
 import { createEntityOperations } from '../entity-operations.mjs';
+import { entityTextLimit } from '../form-limits.mjs';
 import { esc } from '../render.mjs';
 import { fail, id, shape, text } from '../validation.mjs';
 
@@ -21,7 +22,7 @@ function control(field, { entities, readEntity }, value) {
       '>Yes</option><option value="false"' + (value === false ? ' selected' : '') + '>No</option></select>';
   }
   const inputType = ['number', 'date', 'time'].includes(field.type) ? field.type : 'text';
-  const inputRules = inputType === 'number' ? ' step="any"' : inputType === 'text' ? ' maxlength="500"' : '';
+  const inputRules = inputType === 'number' ? ' step="any"' : inputType === 'text' ? ' maxlength="' + entityTextLimit + '"' : '';
   const placeholder = Object.hasOwn(field, 'default') ? ' placeholder="' + esc(field.default) + '"' : '';
   const saved = value === undefined ? '' : ' value="' + esc(value) + '"';
   return '<input type="' + inputType + '"' + shared + required + inputRules + placeholder + saved + '>';

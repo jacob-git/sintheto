@@ -244,6 +244,17 @@ a native disclosure while keeping search visible. The disclosure shows the
 number of applied choices, and clearing those choices preserves search.
 An optional `description` of up to 500 characters appears below the heading.
 
+### Runtime form limits
+
+Entity text fields accept up to 500 UTF-16 code units, workflow titles up
+to 200, workflow text fields up to 100, and decision reasons up to 300.
+The URL-encoded POST budget accounts for each declared field, including
+multibyte text, with a 512 KiB hard ceiling. Numbers use finite decimal
+input of up to 512 characters; reference IDs are limited to 512 code
+units. Other capabilities retain a 4 KiB default. The runtime returns
+HTTP 413 with recovery guidance if the request exceeds its budget.
+Host storage quotas still apply independently of the form budget.
+
 ### App and workflow access
 
 An app may set `access: { "readRoles": ["requester", "reviewer"],

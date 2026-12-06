@@ -1,3 +1,4 @@
+import { entityTextLimit, numberInputLimit, referenceInputLimit } from './form-limits.mjs';
 import { fail, id, list, shape, text } from './validation.mjs';
 
 const types = ['text', 'number', 'boolean', 'date', 'time', 'reference'];
@@ -7,7 +8,7 @@ function calendarDate(value) {
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 const validValue = (type, value) => ({
-  text: () => typeof value === 'string' && value.trim().length > 0 && value.length <= 500,
+  text: () => typeof value === 'string' && value.trim().length > 0 && value.length <= entityTextLimit,
   number: () => typeof value === 'number' && Number.isFinite(value),
   boolean: () => typeof value === 'boolean',
   date: () => calendarDate(value),
@@ -86,13 +87,13 @@ export function readEntityForm(entity, form, readEntity) {
       continue;
     }
     if (field.type === 'reference') {
-      if (!readEntity(field.target).some(row => row.id === raw)) return { error: field.label + ' must point to an existing record.' };
+      if (raw.length > referenceInputLimit || !readEntity(field.target).some(row => row.id === raw)) return { error: field.label + ' must point to an existing record.' };
       pairs.push([field.id, raw]);
       continue;
     }
     let value;
     if (field.type === 'number') {
-      if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw)) return { error: field.label + ' must be a number.' };
+      if (raw.length > numberInputLimit || !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw)) return { error: field.label + ' must be a number.' };
       value = Number(raw);
     } else if (field.type === 'boolean') {
       if (!['true', 'false'].includes(raw)) return { error: field.label + ' must be true or false.' };

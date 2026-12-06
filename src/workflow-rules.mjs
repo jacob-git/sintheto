@@ -1,3 +1,4 @@
+import { numberInputLimit } from './form-limits.mjs';
 import { fail, id, list, shape, text } from './validation.mjs';
 
 const numberOps = new Map([
@@ -71,8 +72,8 @@ export function readWorkflowNumbers(block, data) {
       if (field.required) return { field: field.id, error: field.label + ' is required.' };
       continue;
     }
-    const value = Number(raw);
-    if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw) || !finite(value)) {
+    const value = raw.length <= numberInputLimit ? Number(raw) : NaN;
+    if (!finite(value) || !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw)) {
       return { field: field.id, error: field.label + ' must be a finite number.' };
     }
     entries.push([field.id, value]);

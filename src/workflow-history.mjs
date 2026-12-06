@@ -1,6 +1,6 @@
 import { fail, id, list, shape, text } from './validation.mjs';
 
-export const reasonLimit = 300;
+export { decisionReasonLimit as reasonLimit } from './form-limits.mjs';
 const historyLimit = 50;
 
 export function validateDecisionActions(block, at) {

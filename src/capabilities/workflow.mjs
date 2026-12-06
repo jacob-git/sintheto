@@ -1,6 +1,7 @@
 import { canReview, canSubmit, filterWorkflowRecords, hasRole, validateWorkflowAccess } from '../access.mjs';
 import { pagePath, walkBlocks } from '../application.mjs';
 import { randomUUID } from 'node:crypto';
+import { workflowTextLimit, workflowTitleLimit } from '../form-limits.mjs';
 import { fingerprint } from '../fingerprint.mjs';
 import { recordLabel } from '../entities.mjs';
 import { esc } from '../render.mjs';
@@ -142,11 +143,11 @@ function renderIntake(block, route, { locale: { t }, entities, readEntity }, iss
   const select = (attrs, value, placeholder, options) => '<select' + attrs + '><option value="">' + esc(t(placeholder)) +
     '</option>' + options.map(([key, label]) => '<option value="' + esc(key) + '"' +
       (key === value.trim() ? ' selected' : '') + '>' + esc(label) + '</option>').join('') + '</select>';
-  const title = field({ id: 'text', label: block.fieldLabel, required: true }, (attrs, value) => textInput(attrs, value, ' maxlength="200"'));
+  const title = field({ id: 'text', label: block.fieldLabel, required: true }, (attrs, value) => textInput(attrs, value, ' maxlength="' + workflowTitleLimit + '"'));
   const references = (block.referenceFields ?? []).map(config => field(config, (attrs, value) =>
     select(attrs, value, 'Select a record', readEntity(config.target).map(row => [row.id, recordLabel(row, entities.get(config.target))])))).join('');
   const strings = (block.textFields ?? []).map(config => field(config, (attrs, value) => config.choices ?
-    select(attrs, value, 'Select an option', config.choices.map(choice => [choice, t(choice)])) : textInput(attrs, value, ' maxlength="100"'))).join('');
+    select(attrs, value, 'Select an option', config.choices.map(choice => [choice, t(choice)])) : textInput(attrs, value, ' maxlength="' + workflowTextLimit + '"'))).join('');
   const numbers = (block.numberFields ?? []).map(config => field(config, (attrs, value) =>
     textInput(attrs, value, issue ? ' inputmode="decimal"' : ' type="number" step="any"'))).join('');
   return '<form class="workflow-entry" method="post" action="' + route + '">' + focusControl +
@@ -303,7 +304,7 @@ export const workflowCapability = {
     let saved;
     if (!recordId) {
       const value = data.get('text')?.trim();
-      if (!value || value.length > 200) return { status: 422, message: 'Enter 1 to 200 characters.', field: 'text' };
+      if (!value || value.length > workflowTitleLimit) return { status: 422, message: 'Enter 1 to 200 characters.', field: 'text' };
       if (rows.length >= 1000) return { status: 409, message: 'This local demo supports 1,000 records per workflow.' };
       const numeric = readWorkflowNumbers(block, data);
       if (numeric.error) return { status: 422, message: numeric.error, field: numeric.field };
