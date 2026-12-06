@@ -14,11 +14,13 @@ import { blueprintDownload, blueprintPage, matchBlueprintRoute } from './bluepri
 import { validate } from './definition.mjs';
 import { lightPalette, sinthetoMark, uiFont } from './ui-design.mjs';
 import { tokenCss } from './theme.mjs';
-import { authorBlueprint } from './authoring.mjs';
+import { acceptAuthoringResponse, authorBlueprint, createAuthoringRequest } from './authoring.mjs';
 import { createPreviewWorkspace } from './preview.mjs';
+import { setupCopyPath } from './get-started.mjs';
 import { esc, render } from './render.mjs';
 import { maxBlueprintBytes, text } from './validation.mjs';
 
+const handoffPath = route + '/handoff';
 const blueprints = route + '/blueprints';
 const editorScript = readFileSync(new URL('./studio-editor.mjs', import.meta.url), 'utf8');
 const css = `
@@ -75,6 +77,9 @@ const css = `
   .revision-review iframe{display:block;width:100%;height:42rem;max-height:72vh;border:1px solid var(--sin-input-border);border-radius:.8rem}
   .revision-review code{white-space:pre-wrap;overflow-wrap:anywhere}
   .revision-review .diff>li{margin:.65rem 0}
+  .handoff{max-width:55rem}.handoff .card{margin-block:1rem}
+  .handoff h1{font-size:clamp(2rem,6vw,3.4rem)}.handoff pre{max-height:22rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:.75rem;background:var(--sin-canvas);border-radius:.55rem}
+  .handoff code{overflow-wrap:anywhere}.handoff textarea{resize:vertical}
   .recovery{margin-top:.75rem;padding:.75rem;border:1px solid var(--sin-input-border);border-radius:.65rem}
   .recovery dl{margin:.6rem 0}.recovery dd{margin:0 0 .6rem;white-space:pre-wrap;overflow-wrap:anywhere}
   @media(max-width:450px){.bar div{min-height:3.75rem}.mode{display:none}}
@@ -157,7 +162,7 @@ function studioPage(starterCards, draft, revision, error, goal = '', actor = nul
     '<div class="actions"><button type="submit">Create draft offline</button>' +
     (provider ? '<button class="secondary" type="submit" formaction="' + route + '/model-draft" aria-describedby="model-note">Create with configured model</button>' : '') +
     '</div>' + (provider ? '<p class="hint" id="model-note">The model option sends this prompt and the runtime capabilities to your configured provider. Do not include secrets or private data.</p>' : '') +
-    '</form><details id="studio-import"' + (importState?.retry ? ' open' : '') + '><summary>Import a blueprint file</summary>' +
+    '</form><p><a href="' + handoffPath + '">Use your own AI chat</a></p><details id="studio-import"' + (importState?.retry ? ' open' : '') + '><summary>Import a blueprint file</summary>' +
     '<p class="hint">Import replaces the open draft. ' + storageNotice + '</p>' +
     '<form method="post" enctype="multipart/form-data" action="' + route + '/import">' + version +
     '<label for="file">Blueprint file</label><input id="file" name="blueprint" type="file" accept=".json,application/json" required>' +
@@ -199,6 +204,44 @@ function studioPage(starterCards, draft, revision, error, goal = '', actor = nul
     (importState?.pending ? '<p><a href="' + repairPath + '">Review pending import</a></p>' : '') + recoveryPanel +
     (draft ? drafts + (local ? '<div class="grid">' + savePanel + savedList + '</div>' : '') + gallerySection :
       savedList + gallerySection + drafts) + '</main>' + (local?.active ? '<script type="module" src="' + route + '/editor.js"></script>' : '') + '</body></html>';
+}
+
+function handoffPage({ version, draft, flow, message, response, registry }) {
+  const hidden = (name, value) => '<input type="hidden" name="' + name + '" value="' + esc(value) + '">';
+  const token = flow ? hidden('token', flow.token) : '';
+  const form = (path, content, upload = false) => '<form method="post" action="' + path + '"' +
+    (upload ? ' enctype="multipart/form-data"' : '') + '>' + hidden('revision', version) + content + '</form>';
+  const goal = flow?.request.goal ?? '';
+  const prepared = flow ? '<section class="card"><h2>2. Copy the request</h2><p>Paste it into an AI chat you trust. ' +
+    'Sintheto sends nothing. Check the exact JSON below before sharing it; do not share secrets or private data.</p>' +
+    '<p>' + (flow.request.base ? 'Includes the complete current blueprint, including its rules and role names.' :
+      'Does not include the current blueprint.') + ' Both modes include your goal and the Studio capability catalog. Stored records and credentials are not attached.</p>' +
+    '<div class="snippet"><button type="button" data-copy="handoff-request" hidden>Copy request</button> <span role="status"></span>' +
+    '<pre tabindex="0" aria-label="Exact JSON request"><code id="handoff-request">' +
+    esc(JSON.stringify(flow.request, null, 2)) + '</code></pre></div></section>' +
+    '<section class="card"><h2>3. Check the response</h2><p>Paste the full JSON response, including the draft or unsupported wrapper. ' +
+    'If the chat used a Markdown code block, copy only the JSON inside it.</p>' +
+    form(handoffPath + '/response', token + '<label for="response">AI response JSON</label>' +
+      '<textarea id="response" name="response" rows="8" required>' + esc(response ?? '') + '</textarea>' +
+      '<button type="submit">Validate response</button>', true) + '</section>' : '';
+  const reviewed = flow?.candidate ? '<section class="card"><h2>4. Review before applying</h2>' +
+    '<p role="status">Response validated. The editor has not changed.</p>' +
+    appReview(flow.request.base, flow.candidate, registry) +
+    (draft && !flow.request.base ? '<p>This opens a new draft in the editor. Export any unsaved work first.</p>' : '') +
+    form(handoffPath + '/accept', token + '<button type="submit">Apply to Studio draft</button>') + '</section>' : '';
+  return { body: '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<title>Use your own AI chat | Sintheto Studio</title><style>' + css + '</style></head><body><header class="bar"><div>' +
+    '<a class="brand" href="' + route + '">' + sinthetoMark + 'Back to Studio</a></div></header><main class="handoff">' +
+    '<h1>Use your own AI chat</h1><p>Take a request to a chat tool, then bring the JSON back to Studio. No connection required.</p>' +
+    (message ? '<p role="alert" class="error">' + esc(message) + '</p>' : '') +
+    '<section class="card"><h2>1. Prepare a request</h2>' +
+    form(handoffPath, '<label for="handoff-goal">What should the AI create or change?</label>' +
+      '<textarea id="handoff-goal" name="goal" required maxlength="2000">' + esc(goal) + '</textarea>' +
+      '<label for="handoff-mode">Blueprint context</label><select id="handoff-mode" name="mode"><option value="create">Start a new app</option>' +
+      (draft ? '<option value="edit"' + (flow?.request.base ? ' selected' : '') + '>Include the current blueprint: ' +
+        esc(draft.title) + '</option>' : '') + '</select><button type="submit">Prepare request</button>') + '</section>' +
+    prepared + reviewed + '</main>' + (flow ? '<script type="module" src="' + setupCopyPath + '"></script>' : '') + '</body></html>',
+    allowScript: Boolean(flow) };
 }
 
 async function readStudioForm(req, upload) {
@@ -297,6 +340,7 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
   let active = null;
   let structureChange = null;
   let pendingImport = null;
+  let pendingHandoff = null;
   let gallery;
   const editorVersion = () => (savedDrafts ? boot : '') + revision;
   const structureVersion = () => boot + revision;
@@ -316,6 +360,11 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
       return { status, body: studioPage(cards, workspace.current(), editorVersion(), error, goal,
         demos.actor(req), Boolean(model), localState(), Boolean(server), recovery,
         { pending: importCurrent(), retry: action === '/import' && status >= 400 }), autosave: Boolean(active) };
+    };
+    const flowPage = (status, message, response) => {
+      if (pendingHandoff?.version !== structureVersion()) pendingHandoff = null;
+      return { status, ...handoffPage({ version: editorVersion(), draft: workspace.current(), flow: pendingHandoff,
+        message, response, registry: workspace.registry }) };
     };
     const showRepair = (status, error) => importCurrent() ?
       { status, body: studioRepairPage({ ...pendingImport, error }) } :
@@ -372,6 +421,7 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
           appReview(saved.definition, saved.current, workspace.registry) + '</main></body></html>' };
       }
       if (action === '') return screen(200);
+      if (url.pathname === handoffPath) return flowPage(200);
       if (action === '/structure') return showStructure(200);
       if (action === '/repair') return showRepair(200);
       if (action === '/editor.js' && savedDrafts) return { status: 200, body: editorScript,
@@ -392,6 +442,59 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
         }), allowScript: true };
       }
       return screen(404, 'Studio page not found.');
+    }
+    if ([handoffPath, handoffPath + '/response', handoffPath + '/accept'].includes(url.pathname)) {
+      if (req.headers.origin !== url.origin) return flowPage(403, 'Submit from the Studio page.');
+      const preparing = url.pathname === handoffPath;
+      const checking = url.pathname.endsWith('/response');
+      let raw;
+      try {
+        const form = await readStudioForm(req, checking);
+        if (form.get('revision') !== editorVersion()) return flowPage(409, 'The draft changed. Prepare a new request using the current blueprint.');
+        const previous = workspace.current();
+        if (preparing) {
+          const mode = form.get('mode');
+          if (mode !== 'create' && (mode !== 'edit' || !previous)) return flowPage(422, 'Choose an available blueprint context.');
+          pendingHandoff = { request: createAuthoringRequest({ goal: form.get('goal'),
+            existing: mode === 'edit' ? previous : undefined, registry: workspace.registry }),
+            token: randomUUID(), version: structureVersion() };
+          return { status: 303, body: 'Request ready to copy.', headers: { location: handoffPath } };
+        }
+        const flow = pendingHandoff;
+        if (!flow || flow.version !== structureVersion() || form.get('token') !== flow.token) {
+          return flowPage(409, 'This authoring request is no longer current. Prepare a new request and try again.');
+        }
+        if (checking) {
+          delete flow.candidate;
+          flow.token = randomUUID(); // Invalidate reviews from other tabs before showing new output.
+          raw = form.get('response');
+          if (typeof raw !== 'string' || Buffer.byteLength(raw) > maxBlueprintBytes + 4096) {
+            throw new Error('Paste a JSON response no larger than 132 KiB.');
+          }
+          const result = acceptAuthoringResponse({ response: raw,
+            existing: flow.request.base ? previous : undefined, registry: workspace.registry });
+          if (result.kind === 'unsupported') {
+            return flowPage(422, 'The AI could not prepare a draft: ' + result.reason +
+              ' Clarify the goal or choose a capability in the Studio catalog.', raw);
+          }
+          flow.candidate = result.definition;
+          return flowPage(200, undefined, raw);
+        }
+        if (!flow.candidate) return flowPage(409, 'Validate a response before applying it.');
+        const isEdit = Boolean(flow.request.base);
+        const nextHead = isEdit && active ? savedDrafts.save(flow.candidate, { active }) : null;
+        if (!isEdit) starterFixtures = [];
+        workspace.replace(flow.candidate, isEdit ? previous : undefined, starterFixtures);
+        active = nextHead;
+        structureChange = null;
+        pendingImport = null;
+        pendingHandoff = null;
+        revision++;
+        return { status: 303, body: 'Draft ready.', headers: { location: route } };
+      } catch (error) {
+        return flowPage(error instanceof StaleStudioSaveError ? 409 : 422, error.message,
+          typeof raw === 'string' && Buffer.byteLength(raw) <= maxBlueprintBytes + 4096 ? raw : undefined);
+      }
     }
     let goal;
     if (req.headers.origin !== url.origin) return showError(403, 'Submit from the Studio page.');
