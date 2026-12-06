@@ -1,20 +1,19 @@
 #!/usr/bin/env node
 import { resolve } from 'node:path';
 import { readFile, realpath, stat } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { backupStorage, migrateStorage, restoreStorage, MigrationVerificationError } from './storage-snapshot.mjs';
 import { createAppServer } from './server.mjs';
 import { createLocalAudit } from './audit.mjs';
 import { acceptAuthoringResponse, authorBlueprint, createAuthoringRequest } from './authoring.mjs';
 import { createStudioServer, mountShowcaseStudio } from './studio.mjs';
-import { loadStarter } from './starter-templates.mjs';
+import { loadStarter, showcaseStarters } from './starter-templates.mjs';
 import { loadSampleBlueprints } from './sample-blueprints.mjs';
 import flagshipThemes from '../examples/flagship-themes.json' with { type: 'json' };
 import { createDraftPreviewServer, createMemoryStorage } from './preview.mjs';
 import { targetCatalogByteLimit } from './preview-target.mjs';
 import { exportCatalog } from './catalog.mjs';
-import { loadApps } from './definition.mjs';
+import { loadApps, validate } from './definition.mjs';
 import { fingerprint } from './fingerprint.mjs';
 import { createFileStorage } from './storage.mjs';
 import { approveRelease, checkRelease, publishRelease, releaseDefinitions, releaseStatus, rollbackRelease, stageRelease, ReleaseDataError } from './releases.mjs';
@@ -76,14 +75,18 @@ async function run() {
   };
   if (command === 'showcase') {
     if (input !== undefined || positionals.length !== 1 || Object.keys(values).some(key => !['port', 'draft-dir', ...targetFlags].includes(key))) throw new Error(usage);
-    const directory = fileURLToPath(new URL('../apps/', import.meta.url));
     const storage = createMemoryStorage();
-    for (const key of ['purchase-approvals', 'hospital-facilities']) {
+    const registry = createBuiltinRegistry();
+    const apps = new Map();
+    for (const key of showcaseStarters.values()) {
       const { definition, fixtures } = await loadStarter(key);
-      for (const { scope, collection, rows } of fixtures) storage.save(scope, definition.id, collection, rows);
+      const app = validate(definition, registry);
+      apps.set(app.id, app);
+      for (const { scope, collection, rows } of fixtures) storage.save(scope, app.id, collection, rows);
     }
-    const server = createAppServer({ directory, storage, appThemes: flagshipThemes, mountStudio: server => mountShowcaseStudio(server, draftDirectory, target, rehearseIntegrations),
-      sharedBlueprints: await loadSampleBlueprints(directory) });
+    const server = createAppServer({ registry, storage, appThemes: flagshipThemes, getDefinitions: () => ({ apps, errors: [] }),
+      mountStudio: server => mountShowcaseStudio(server, draftDirectory, target, rehearseIntegrations),
+      sharedBlueprints: [...apps.values()] });
     server.once('error', error => { console.error('Sintheto:', error.message); process.exitCode = 1; });
     server.listen(parsePort('3000'), '127.0.0.1', () => {
       console.log('Sintheto showcase: http://127.0.0.1:' + server.address().port + '/');

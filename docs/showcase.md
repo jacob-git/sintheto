@@ -2,9 +2,10 @@
 
 Run **`npm run showcase`** and open the printed local address. Choose
 **Open Studio** to build an app, or **Explore demos** and choose
-**Northline Spend Desk**. The same showcase also runs the
-[Hospital Facilities Desk](hospital-facilities.md). The app directory includes
-smaller examples for individual capabilities.
+**Northline Spend Desk**. The showcase also runs
+[Hospital Facilities Desk](hospital-facilities.md), Service Desk, and Customer
+Onboarding, each with its own sample data and blueprint viewer. The smaller
+examples in `apps/` and `examples/` can be run separately as capability references.
 
 Northline is a fictional procurement workspace with 24 fictional purchases,
 four live indicators, a request queue, a purchase register, and individual
@@ -48,7 +49,7 @@ only by `showcase`; regular `serve` does not auto-seed applications.
 
 ## Inspect the blueprint
 
-Choose **View blueprint** on the Northline card in **Your apps**. Under
+Choose **View blueprint** on the Northline card in **Explore the demos**. Under
 **Workflows**, select **If Estimated cost is at least $5,000** to jump to the
 condition in the JSON. The indented actions show which status each branch
 selects. **Copy JSON** and **Download JSON** give you the blueprint without

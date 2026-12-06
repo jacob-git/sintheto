@@ -1,0 +1,109 @@
+{
+  "version": 1,
+  "id": "customer-onboarding",
+  "title": "Customer Onboarding",
+  "presentation": "workspace",
+  "entities": [
+    {
+      "id": "accounts", "label": "Customer accounts",
+      "fields": [{ "id": "name", "label": "Account name", "type": "text", "required": true }]
+    },
+    {
+      "id": "leads", "label": "Implementation leads",
+      "fields": [{ "id": "name", "label": "Lead name", "type": "text", "required": true }]
+    }
+  ],
+  "pages": [
+    {
+      "id": "home", "title": "Launch overview",
+      "blocks": [{
+        "type": "operations-overview", "eyebrow": "CUSTOMER IMPLEMENTATION",
+        "heading": "See which customers are ready to launch.",
+        "body": "Assign an implementation lead, clear blockers, and record the handoff to Customer Success.",
+        "source": "rollouts",
+        "links": [
+          { "page": "intake", "label": "Start an onboarding" },
+          { "page": "queue", "label": "Review the launch queue" },
+          { "page": "register", "label": "Browse the register" }
+        ],
+        "metrics": [
+          { "label": "In implementation", "states": ["implementing"] },
+          { "label": "Blocked", "states": ["blocked"] },
+          { "label": "Ready for review", "states": ["launch-review"] },
+          { "label": "Handed off", "states": ["handed-off"] }
+        ]
+      }, {
+        "type": "content-page", "heading": "From kickoff to handoff",
+        "body": "Use the launch queue to find the next action and the register to review completed handoffs.",
+        "sections": [
+          { "heading": "Agree on the first outcome", "body": "Link an account, capture the first milestone, and name the implementation lead." },
+          { "heading": "Record what is blocking launch", "body": "If setup stalls, record the dependency. When work resumes, document how the blocker was cleared." },
+          { "heading": "Sign off on the handoff", "body": "Check that the milestone has been met, then record what Customer Success needs for the first follow-up." }
+        ]
+      }]
+    },
+    {
+      "id": "intake", "title": "Start onboarding",
+      "blocks": [{ "type": "workflow-intake", "heading": "New customer rollout", "source": "rollouts" }]
+    },
+    {
+      "id": "queue", "title": "Launch queue",
+      "blocks": [{
+        "type": "workflow", "id": "rollouts", "heading": "Active rollouts", "fieldLabel": "Rollout name",
+        "initial": "kickoff", "intakePage": "intake", "detailPage": "rollout",
+        "queueFilters": true, "compactDecisions": true,
+        "queuePriority": ["blocked", "launch-review", "implementing", "kickoff"],
+        "referenceFields": [
+          { "id": "account", "label": "Customer account", "target": "accounts", "required": true },
+          { "id": "lead", "label": "Implementation lead", "target": "leads" }
+        ],
+        "assignment": { "field": "lead", "states": ["kickoff", "implementing", "blocked", "launch-review"] },
+        "textFields": [
+          { "id": "track", "label": "Rollout track", "required": true, "choices": ["Guided setup", "Data migration", "Multi-site rollout"] },
+          { "id": "milestone", "label": "First milestone", "required": true }
+        ],
+        "states": [
+          { "id": "kickoff", "label": "Kickoff", "next": ["implementing"] },
+          { "id": "implementing", "label": "Implementing", "next": ["blocked", "launch-review"] },
+          { "id": "blocked", "label": "Blocked", "next": ["implementing"] },
+          { "id": "launch-review", "label": "Launch review", "next": ["handed-off", "implementing"] },
+          { "id": "handed-off", "label": "Handed off" }
+        ],
+        "decisionActions": [
+          { "id": "record-blocker", "label": "Record blocker", "from": "implementing", "to": "blocked", "reasonLabel": "What is blocking launch?" },
+          { "id": "resume-setup", "label": "Resume setup", "from": "blocked", "to": "implementing", "reasonLabel": "How was the blocker cleared?" },
+          { "id": "request-review", "label": "Send to launch review", "from": "implementing", "to": "launch-review", "reasonLabel": "What is ready for review?" },
+          { "id": "complete-handoff", "label": "Complete handoff", "from": "launch-review", "to": "handed-off", "reasonLabel": "Handoff notes for Customer Success" },
+          { "id": "return-to-setup", "label": "Return to setup", "from": "launch-review", "to": "implementing", "reasonLabel": "What still needs work?" }
+        ],
+        "events": {
+          "transitioned": [{
+            "type": "if", "when": { "op": "state-is", "state": "implementing" },
+            "then": [{
+              "type": "require", "when": { "op": "reference-present", "field": "lead" },
+              "message": "Assign an implementation lead before starting setup."
+            }]
+          }, {
+            "type": "if", "when": { "op": "state-is", "state": "handed-off" },
+            "then": [{
+              "type": "require", "when": { "op": "reference-present", "field": "lead" },
+              "message": "Assign an implementation lead before completing the handoff."
+            }]
+          }]
+        },
+        "durable": { "approvalStates": ["launch-review"] }
+      }]
+    },
+    {
+      "id": "register", "title": "Customer register",
+      "blocks": [{
+        "type": "records", "heading": "Customer rollouts", "source": "rollouts",
+        "detailPage": "rollout", "columns": ["account", "lead", "track", "milestone"]
+      }]
+    },
+    {
+      "id": "rollout", "title": "Rollout details", "recordSource": "rollouts",
+      "blocks": [{ "type": "record", "heading": "Rollout", "columns": ["account", "lead", "track", "milestone"] }]
+    }
+  ]
+}

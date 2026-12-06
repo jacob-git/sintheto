@@ -30,5 +30,37 @@
       "focus": "#006b68",
       "radius": 18
     }
+  },
+  "service-desk": {
+    "density": "compact",
+    "tokens": {
+      "canvas": "#f5f2ed",
+      "navigationSurface": "#eee8df",
+      "text": "#213047",
+      "muted": "#49596e",
+      "border": "#e0d9cf",
+      "inputBorder": "#66758a",
+      "accent": "#1456a0",
+      "accentSurface": "#e3edf8",
+      "accentText": "#164777",
+      "focus": "#1456a0",
+      "radius": 12
+    }
+  },
+  "customer-onboarding": {
+    "typography": "humanist",
+    "tokens": {
+      "canvas": "#fbf4ed",
+      "navigationSurface": "#f6e9dc",
+      "text": "#362720",
+      "muted": "#655146",
+      "border": "#e9d8ca",
+      "inputBorder": "#8b6a58",
+      "accent": "#994525",
+      "accentSurface": "#f8e3d5",
+      "accentText": "#7b331c",
+      "focus": "#994525",
+      "radius": 18
+    }
   }
 }

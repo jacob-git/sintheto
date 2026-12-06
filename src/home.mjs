@@ -1,5 +1,5 @@
 import northlineFixtures from '../examples/northline-fixtures.json' with { type: 'json' };
-import { getStartedPath } from './application.mjs';
+import { appPages, getStartedPath } from './application.mjs';
 import { lightPalette, sinthetoMark, uiFont } from './ui-design.mjs';
 
 const arrow = '<span class="arrow" aria-hidden="true">→</span>';
@@ -70,13 +70,18 @@ export function homeContent({ apps, errors, blueprints = new Map(), studioHref }
   const demo = featured ?? facilities;
   const demoHref = demo && !bothFlagships ? '/' + escape(demo.id) : '#apps';
   const demoLabel = bothFlagships ? 'Explore demos' : demo ? 'Explore the demo' : 'Browse apps';
-  const cards = [...apps.values()].map(app => `
+  const cards = [...apps.values()].map(app => {
+    const overview = studioHref && appPages(app).find(page => page.id === 'home')?.blocks.find(block => block.type === 'operations-overview');
+    const type = overview?.eyebrow ?? (app === featured ? 'Procurement workflow' : app === facilities ? 'Equipment operations' : appType(app));
+    return `
     <li${blueprints.has(app.id) ? ' class="with-blueprint"' : ''}><a class="app-card" href="/${escape(app.id)}">
       <span class="card-title">${escape(app.title)}</span>
-      <span class="card-type">${app === featured ? 'Procurement workflow' : app === facilities ? 'Equipment operations' : appType(app)}</span>
+      <span class="card-type">${escape(type)}</span>
+      ${overview ? `<span class="card-description">${escape(overview.body)}</span>` : ''}
       ${arrow}
     </a>${blueprints.has(app.id) ?
-      '<a class="app-blueprint" href="' + escape(blueprints.get(app.id)) + '" aria-label="View blueprint for ' + escape(app.title) + '">View blueprint</a>' : ''}</li>`).join('');
+      '<a class="app-blueprint" href="' + escape(blueprints.get(app.id)) + '" aria-label="View blueprint for ' + escape(app.title) + '">View blueprint</a>' : ''}</li>`;
+  }).join('');
   const warnings = errors.length ?
     '<details class="home-warning"><summary>Skipped definitions <span class="warning-count">' + errors.length +
     '</span></summary><p>Valid apps are still available. Fix the following definitions and refresh.</p><pre>' +
@@ -120,10 +125,11 @@ export function homeContent({ apps, errors, blueprints = new Map(), studioHref }
           </div>
         </div>
       </section>
-      <section class="home-section" aria-labelledby="apps">
-        <div class="section-heading"><h2 id="apps" tabindex="-1">Your apps</h2><span class="app-count">${count} ${count === 1 ? 'app' : 'apps'}</span></div>
+      <section class="home-section${studioHref ? ' showcase-demos' : ''}" aria-labelledby="apps">
+        <div class="section-heading"><h2 id="apps" tabindex="-1">${studioHref ? 'Explore the demos' : 'Your apps'}</h2>${studioHref ? '' : `<span class="app-count">${count} ${count === 1 ? 'app' : 'apps'}</span>`}</div>
+        ${studioHref ? '<p class="demo-intro">Work through a scenario with sample data, then open the blueprint to see the rules behind it.</p>' : ''}
         ${warnings}
-        ${bothFlagships ? `<nav class="flagship-links" aria-label="Flagship demos"><a href="/northline">Open Northline ${arrow}</a>
+        ${bothFlagships && !studioHref ? `<nav class="flagship-links" aria-label="Flagship demos"><a href="/northline">Open Northline ${arrow}</a>
           <a href="/hospital-facilities">Open Facilities Desk ${arrow}</a></nav>` : ''}
         ${cards ? '<ul class="app-grid">' + cards + '</ul>' :
           '<div class="home-empty"><h3>No apps yet</h3><p>Add a <code>.json</code> definition to your apps directory and refresh.</p></div>'}
@@ -235,6 +241,16 @@ export const homeCss = `
   .card-type{grid-column:1;color:#605578;font-size:.8rem}
   .card-title{grid-column:1;grid-row:1;font-size:1.04rem;font-weight:670;letter-spacing:-.025em;overflow-wrap:anywhere}
   .app-card .arrow{grid-column:2;grid-row:1 / 3;align-self:center;color:var(--accent)}
+  .demo-intro{max-width:63ch;margin:-.35rem 0 1.3rem;color:var(--muted);text-wrap:pretty}
+  .showcase-demos .app-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+  .showcase-demos .with-blueprint{border-radius:1rem}
+  .showcase-demos .app-card{align-content:start;gap:.45rem .85rem;padding:clamp(1rem,2.6vw,1.65rem);border-radius:1rem 1rem 0 0}
+  .showcase-demos .card-type{grid-row:1;font-size:.72rem;font-weight:730;letter-spacing:.075em}
+  .showcase-demos .card-title{grid-row:2;font-size:clamp(1.3rem,2.5vw,1.8rem);line-height:1.15}
+  .showcase-demos .card-description{grid-column:1/-1;color:var(--muted);max-width:47ch;font-size:.94rem;text-wrap:pretty}
+  .showcase-demos .app-card .arrow{grid-row:2}
+  .showcase-demos .app-blueprint{padding:.55rem clamp(1rem,2.6vw,1.65rem);border-radius:0 0 1rem 1rem}
+  @media(max-width:600px){.showcase-demos .app-grid{grid-template-columns:minmax(0,1fr)}}
   .home-warning,.home-empty{padding:1rem 1.2rem;border:1px solid var(--line);border-radius:.8rem;background:white}
   .home-warning{margin-bottom:1rem;background:#fff8e8;border-color:#eadbb7;color:#65481d}
   .home-warning summary{cursor:pointer;font-weight:700}.warning-count{margin-left:.4rem}

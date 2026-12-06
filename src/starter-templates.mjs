@@ -8,6 +8,9 @@ const entries = [
   { id: 'service-desk', name: 'Service desk', kind: 'workflow',
     detail: 'Collect internal requests, assign work, and track it to resolution.',
     file: '../examples/templates/service-desk.json', fixtures: '../examples/templates/service-desk-fixtures.json' },
+  { id: 'customer-onboarding', name: 'Customer Onboarding', kind: 'workflow',
+    detail: 'Track implementation, clear launch blockers, and hand off to Customer Success.',
+    file: '../examples/templates/customer-onboarding.json', fixtures: '../examples/templates/customer-onboarding-fixtures.json' },
   { id: 'asset-register', name: 'Asset register', kind: 'data',
     detail: 'Search equipment and check its readiness, owner, and assigned location.',
     file: '../examples/templates/asset-register.json', fixtures: '../examples/templates/asset-register-fixtures.json' },
@@ -25,8 +28,13 @@ const entries = [
     file: '../examples/templates/resource-hub.json' }
 ];
 
-const remixSources = new Map([['northline', 'purchase-approvals'], ['hospital-facilities', 'hospital-facilities']]);
-export const sampleRemixStarter = id => remixSources.get(id);
+export const showcaseStarters = new Map([
+  ['northline', 'purchase-approvals'],
+  ['hospital-facilities', 'hospital-facilities'],
+  ['service-desk', 'service-desk'],
+  ['customer-onboarding', 'customer-onboarding']
+]);
+export const sampleRemixStarter = id => showcaseStarters.get(id);
 
 const readJson = async path => JSON.parse(await readFile(new URL(path, import.meta.url), 'utf8'));
 

@@ -17,7 +17,11 @@
         "heading": "Keep every request moving toward resolution.",
         "body": "Capture internal requests in one place, triage the queue, and track work through resolution.",
         "source": "tickets",
-        "links": [{ "page": "queue", "label": "Open the queue" }, { "page": "register", "label": "Browse requests" }],
+        "links": [
+          { "page": "intake", "label": "Submit a request" },
+          { "page": "queue", "label": "Open the queue" },
+          { "page": "register", "label": "Browse requests" }
+        ],
         "metrics": [
           { "label": "New requests", "states": ["new"] },
           { "label": "Assigned or in progress", "states": ["assigned", "in-progress"] },
@@ -33,10 +37,14 @@
       }]
     },
     {
+      "id": "intake", "title": "Submit a request",
+      "blocks": [{ "type": "workflow-intake", "heading": "New service request", "source": "tickets" }]
+    },
+    {
       "id": "queue", "title": "Request queue",
       "blocks": [{
-        "type": "workflow", "id": "tickets", "heading": "Intake and triage", "fieldLabel": "Request summary",
-        "initial": "new", "queueFilters": true, "detailPage": "request",
+        "type": "workflow", "id": "tickets", "heading": "Triage requests", "fieldLabel": "Request summary",
+        "initial": "new", "queueFilters": true, "compactDecisions": true, "intakePage": "intake", "detailPage": "request",
         "referenceFields": [{ "id": "owner", "label": "Assignee", "target": "coordinators" }],
         "assignment": { "field": "owner", "states": ["new", "assigned", "in-progress"] },
         "deadline": { "hours": 48, "activeStates": ["new", "assigned", "in-progress"], "escalationHours": 12 },

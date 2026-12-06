@@ -30,7 +30,7 @@ async function startShowcase(t, root) {
   return { origin, close };
 }
 
-test('one showcase serves the Northline and Facilities flagship workflows with independent fixtures', async t => {
+test('one showcase serves four curated workspaces with independent fixtures and blueprints', async t => {
   const root = await mkdtemp(join(tmpdir(), 'sintheto-showcase-'));
   const { origin, close } = await startShowcase(t, root);
   t.after(async () => {
@@ -53,12 +53,11 @@ test('one showcase serves the Northline and Facilities flagship workflows with i
   assert.match(home, /href="\/__sintheto\/studio">Open Studio/);
   assert.match(home, /href="#apps">Explore demos/);
   assert.match(await get('/__sintheto/get-started'), /href="\/__sintheto\/studio">Open Studio/);
-  assert.match(home, /href="\/hospital-facilities">Open Facilities Desk/);
-  assert.match(home, /href="\/northline">Open Northline/);
+  assert.match(home, /<h2 id="apps" tabindex="-1">Explore the demos<\/h2>/);
   const directory = home.match(/<ul class="app-grid">([\s\S]*?)<\/ul>/)?.[1];
-  assert.match(directory, /href="\/directory"/);
-  assert.match(directory, /href="\/northline"/);
-  assert.match(directory, /href="\/hospital-facilities"/);
+  const demos = [...directory.matchAll(/class="app-card" href="\/([^"]+)"/g)].map(([, id]) => id);
+  assert.deepEqual(demos, ['northline', 'hospital-facilities', 'service-desk', 'customer-onboarding']);
+  assert.equal((await fetch(origin + '/directory')).status, 404);
   const blueprints = [...directory.matchAll(/class="app-blueprint" href="([^"]+)"/g)].map(([, path]) => path);
   assert.equal(blueprints.length, [...directory.matchAll(/class="app-card"/g)].length);
   for (const path of blueprints) assert.match(await get(path), /Read-only blueprint/);
@@ -83,7 +82,6 @@ test('one showcase serves the Northline and Facilities flagship workflows with i
   const overview = await get('/northline');
   assert.match(overview, /class="app-body workspace-app"/);
   assert.match(overview, /data-density="compact"[^>]+--sin-accent:#4338ca/);
-  assert.match(await get('/directory'), /data-density="comfortable"[^>]+--sin-accent:#5234bc/);
   assert.match(overview, /Requests in register<\/dt><dd>24<\/dd>/);
   assert.match(overview, /Awaiting a decision<\/dt><dd>14<\/dd>/);
   assert.match(overview, /Escalated review<\/dt><dd>4<\/dd>/);
@@ -174,6 +172,41 @@ test('one showcase serves the Northline and Facilities flagship workflows with i
   assert.match(await get(hospital + '/history'), /LC-042: Worn caster/);
   assert.match(await get('/northline'), /Approved spend<\/dt><dd>\$22,005\.00<\/dd>/);
 
+  const service = '/service-desk';
+  assert.match(await get(service), /data-density="compact"[^>]+--sin-accent:#1456a0/);
+  assert.match(await get(service + '/queue?tickets.deadline=escalation'), /Provision queue access for new dispatcher/);
+  const serviceIssue = await get(service + '/request/20000000-0000-4000-8000-000000000002');
+  assert.match(serviceIssue, /Nia Brooks/);
+  assert.match(serviceIssue, /Needs escalation/);
+
+  const onboarding = '/customer-onboarding';
+  const launchQueue = onboarding + '/queue';
+  assert.match(await get(onboarding), /data-typography="humanist"[^>]+--sin-accent:#994525/);
+  assert.match(await get(launchQueue), /Harbor &amp; Pine store rollout<\/a><\/strong><span class="record-state">Blocked/);
+  const intakeResult = await submit(onboarding + '/rollouts', {
+    text: 'Alder second site', account: 'alder', track: 'Guided setup', milestone: 'Approve the first service request'
+  });
+  assert.equal(intakeResult.status, 303);
+  assert.match(intakeResult.location, /^\/customer-onboarding\/rollout\/[0-9a-f-]{36}#main-content$/);
+  const launchAction = onboarding + '/rollouts/' + intakeResult.location.split('/').at(-1).split('#')[0];
+  const launchDecision = async values => submit(launchAction, workflowFields(await get(launchQueue), launchAction, values));
+  const startSetup = { current: 'kickoff', next: 'implementing' };
+  const noLead = await launchDecision(startSetup);
+  assert.equal(noLead.status, 422);
+  assert.match(noLead.html, /Assign an implementation lead/);
+  assert.equal((await launchDecision({ _sintheto_assignee: 'noah' })).status, 303);
+  assert.equal((await launchDecision(startSetup)).status, 303);
+  assert.equal((await launchDecision({
+    current: 'implementing', decision: 'request-review', decisionReason: 'Alder approved the first request.'
+  })).status, 303);
+  const handoff = { current: 'launch-review', decision: 'complete-handoff', decisionReason: 'Follow up with the site lead next week.' };
+  assert.equal((await launchDecision(handoff)).status, 422);
+  assert.equal((await launchDecision({ ...handoff, approved: 'yes' })).status, 303);
+  const handoffPage = await get(intakeResult.location.split('#')[0]);
+  assert.match(handoffPage, /Status: Handed off/);
+  assert.match(handoffPage, /Follow up with the site lead next week/);
+  assert.match(handoffPage, /Noah Patel/);
+
   assert.match(await get(studio), /href="\/">Back to showcase/);
   assert.match(await get(studio + '/blueprints/purchase-approvals'), /If Estimated cost is at least \$5,000/);
   assert.equal(await post(studio + '/template', { template: 'purchase-approvals', revision: '0' }), 303);
@@ -195,6 +228,11 @@ test('one showcase serves the Northline and Facilities flagship workflows with i
   assert.match(liveRegister, /Inventory scanners/);
   assert.doesNotMatch(liveRegister, /Draft-only monitor/);
   assert.doesNotMatch(draftRegister, /Inventory scanners/);
+  assert.equal(await post(studio + '/template', { template: 'customer-onboarding', revision: '1' }), 303);
+  const onboardingPreview = await get(studio + '/apps/customer-onboarding/register');
+  assert.match(onboardingPreview, /--sin-accent:#994525/);
+  assert.match(onboardingPreview, /Meridian inventory workspace/);
+  assert.doesNotMatch(onboardingPreview, /Alder second site/);
 
   await close();
   const fresh = await startShowcase(t, root);

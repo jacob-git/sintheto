@@ -1,0 +1,66 @@
+[
+  {
+    "scope": "entity", "collection": "accounts",
+    "rows": [
+      { "id": "harbor-pine", "values": { "name": "Harbor & Pine" } },
+      { "id": "parkline", "values": { "name": "Parkline Logistics" } },
+      { "id": "rivet", "values": { "name": "Rivet Studio" } },
+      { "id": "alder", "values": { "name": "Alder Services" } },
+      { "id": "meridian", "values": { "name": "Meridian Toolworks" } }
+    ]
+  },
+  {
+    "scope": "entity", "collection": "leads",
+    "rows": [
+      { "id": "riley", "values": { "name": "Riley Chen" } },
+      { "id": "imani", "values": { "name": "Imani Foster" } },
+      { "id": "noah", "values": { "name": "Noah Patel" } }
+    ]
+  },
+  {
+    "scope": "workflow", "collection": "rollouts",
+    "rows": [
+      {
+        "id": "60000000-0000-4000-8000-000000000001", "text": "Harbor & Pine store rollout", "state": "blocked",
+        "values": { "account": "harbor-pine", "lead": "riley", "track": "Multi-site rollout", "milestone": "Train managers at the two pilot stores" },
+        "history": [
+          { "kind": "submitted", "at": "2026-12-01T13:00:00.000Z", "to": "kickoff" },
+          { "kind": "decision", "at": "2026-12-01T14:30:00.000Z", "from": "kickoff", "to": "implementing" },
+          { "kind": "decision", "at": "2026-12-03T16:45:00.000Z", "from": "implementing", "to": "blocked", "action": "record-blocker", "label": "Record blocker", "reason": "Waiting for the customer to confirm the pilot manager roster." }
+        ]
+      },
+      {
+        "id": "60000000-0000-4000-8000-000000000002", "text": "Parkline dispatch workspace", "state": "launch-review",
+        "values": { "account": "parkline", "lead": "imani", "track": "Data migration", "milestone": "Reconcile the first week's dispatch records" },
+        "history": [
+          { "kind": "submitted", "at": "2026-12-01T15:00:00.000Z", "to": "kickoff" },
+          { "kind": "decision", "at": "2026-12-02T11:00:00.000Z", "from": "kickoff", "to": "implementing" },
+          { "kind": "decision", "at": "2026-12-04T18:15:00.000Z", "from": "implementing", "to": "launch-review", "action": "request-review", "label": "Send to launch review", "reason": "The customer reconciled all 42 sample dispatch records." }
+        ]
+      },
+      {
+        "id": "60000000-0000-4000-8000-000000000003", "text": "Rivet approvals pilot", "state": "implementing",
+        "values": { "account": "rivet", "lead": "noah", "track": "Guided setup", "milestone": "Run the first approval with the pilot team" },
+        "history": [
+          { "kind": "submitted", "at": "2026-12-02T16:00:00.000Z", "to": "kickoff" },
+          { "kind": "decision", "at": "2026-12-03T14:00:00.000Z", "from": "kickoff", "to": "implementing" }
+        ]
+      },
+      {
+        "id": "60000000-0000-4000-8000-000000000004", "text": "Alder customer portal kickoff", "state": "kickoff",
+        "values": { "account": "alder", "track": "Guided setup", "milestone": "Agree on the first self-service request type" },
+        "history": [{ "kind": "submitted", "at": "2026-12-04T12:30:00.000Z", "to": "kickoff" }]
+      },
+      {
+        "id": "60000000-0000-4000-8000-000000000005", "text": "Meridian inventory workspace", "state": "handed-off",
+        "values": { "account": "meridian", "lead": "riley", "track": "Data migration", "milestone": "Publish the reconciled starting inventory" },
+        "history": [
+          { "kind": "submitted", "at": "2026-12-01T14:00:00.000Z", "to": "kickoff" },
+          { "kind": "decision", "at": "2026-12-01T17:30:00.000Z", "from": "kickoff", "to": "implementing" },
+          { "kind": "decision", "at": "2026-12-03T16:00:00.000Z", "from": "implementing", "to": "launch-review", "action": "request-review", "label": "Send to launch review", "reason": "The warehouse lead signed off on the starting inventory." },
+          { "kind": "decision", "at": "2026-12-04T15:00:00.000Z", "from": "launch-review", "to": "handed-off", "action": "complete-handoff", "label": "Complete handoff", "reason": "Customer Success will check in after the first weekly stock count." }
+        ]
+      }
+    ]
+  }
+]
