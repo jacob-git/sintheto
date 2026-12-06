@@ -154,3 +154,72 @@ test('release cache serves a verified snapshot and fails closed if the current l
   await rm(file);
   await assert.rejects(getDefinitions(), /No release is published/);
 });
+
+test('reviewed release mode pins the staged snapshot and separates review from activation', async t => {
+  const { createBuiltinRegistry } = await import('../src/capabilities/builtins.mjs');
+  const { approveRelease, releaseDefinitions, releaseStatus, stageRelease } = await import('../src/releases.mjs');
+  const w = await workspace(t);
+  const registry = createBuiltinRegistry();
+  const opts = { directory: w.directory, registry };
+  const prepare = () => ({ uid: 101, username: 'draft-operator' });
+  const sameId = () => ({ uid: 101, username: 'different-display-name' });
+  const review = () => ({ uid: 102, username: 'release-reviewer' });
+  const load = releaseDefinitions(opts);
+
+  const first = await stageRelease({ ...opts, drafts: w.drafts, resolveOperator: prepare });
+  assert.equal((await releaseStatus(w.directory)).active, null);
+  assert.match(first.release, /^[a-f0-9]{64}$/);
+  assert.deepEqual(first.checks, ['Blueprint validation', 'Runtime capability pin']);
+  assert.equal(first.summary[0].app, 'release-desk');
+  await assert.rejects(load(), /Approve the staged release first/);
+  assert.match(run('publish', w.drafts, ...w.flags).stderr, /requires a separate review/);
+  await assert.rejects(approveRelease({ ...opts, reviewId: first.id, resolveOperator: sameId }), /different host account/);
+  await assert.rejects(approveRelease({ ...opts, reviewId: first.id, resolveOperator: () => ({ username: 'guest' }) }),
+    /trusted host account/);
+
+  await w.writeDraft({ ...blueprint, title: 'Changed after staging' });
+  const activated = await approveRelease({ ...opts, reviewId: first.id, resolveOperator: review });
+  assert.equal(activated, first.release);
+  assert.equal((await load()).apps.get(blueprint.id).title, blueprint.title);
+  await assert.rejects(approveRelease({ ...opts, reviewId: first.id, resolveOperator: review }), /no longer current/);
+
+  const skipped = await stageRelease({ ...opts, drafts: w.drafts, resolveOperator: prepare });
+  await w.writeDraft({ ...blueprint, title: 'Reviewed second release' });
+  const second = await stageRelease({ ...opts, drafts: w.drafts, resolveOperator: prepare });
+  assert.ok(second.checks.includes('Managed data contract compatibility'));
+  await assert.rejects(approveRelease({ ...opts, reviewId: skipped.id, resolveOperator: review }), /no longer current/);
+  assert.equal((await load()).releaseId, first.release);
+  await approveRelease({ ...opts, reviewId: second.id, resolveOperator: review });
+  assert.equal((await load()).apps.get(blueprint.id).title, 'Reviewed second release');
+  assert.match(run('rollback', first.release, ...w.flags).stderr, /requires a separate review/);
+  const rollback = await stageRelease({ ...opts, rollbackId: first.release, resolveOperator: prepare });
+  assert.equal((await load()).releaseId, second.release);
+  assert.equal(await approveRelease({ ...opts, reviewId: rollback.id, resolveOperator: review }), first.release);
+
+  const status = await releaseStatus(w.directory);
+  assert.equal(status.pendingReview, null);
+  const events = status.operations;
+  assert.deepEqual(events.map(event => event.type), ['stage-publish', 'publish', 'stage-publish', 'stage-publish',
+    'publish', 'stage-rollback', 'rollback']);
+  assert.equal(events[3].review.supersedes, skipped.id);
+  assert.deepEqual(events[4].review, { id: second.id, preparedBy: prepare(),
+    preparedAt: second.preparedAt, approver: review() });
+  assert.equal(events[4].release, second.release);
+  assert.equal(events[4].previous, first.release);
+  assert.doesNotMatch(JSON.stringify(status), /Submit an equipment request/);
+});
+
+test('CLI staging records the effective account and denies self-approval or tampered snapshots', async t => {
+  if (process.platform === 'win32') return t.skip('Unix-like numeric account IDs required');
+  const w = await workspace(t);
+  const first = JSON.parse(cli('stage', w.drafts, ...w.flags));
+  assert.ok(Number.isSafeInteger(first.preparedBy.uid));
+  assert.match(run('approve', first.id, ...w.flags).stderr, /different host account/);
+  assert.notEqual(run('approve', first.id, ...w.flags, '--operator', 'replacement').status, 0);
+  const ledgerPath = join(w.directory, 'releases.json');
+  const bytes = await readFile(ledgerPath, 'utf8');
+  const broken = JSON.parse(bytes);
+  broken.pending.target.definitions[0].title = 'Different from reviewed snapshot';
+  await writeFile(ledgerPath, JSON.stringify(broken));
+  assert.match(run('releases', ...w.flags).stderr, /Invalid pending release review/);
+});

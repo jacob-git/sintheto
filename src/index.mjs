@@ -4,7 +4,7 @@ export { createBuiltinRegistry } from './capabilities/builtins.mjs';
 export { createCapabilityRegistry } from './registry.mjs';
 export { loadApps, validate as validateBlueprint } from './definition.mjs';
 export { createFileStorage } from './storage.mjs';
-export { releaseDefinitions } from './releases.mjs';
+export { approveRelease, releaseDefinitions, releaseStatus, stageRelease } from './releases.mjs';
 export { createStudioServer } from './studio.mjs';
 export { createTenantServer } from './tenant.mjs';
 export { createHostSessions } from './session.mjs';

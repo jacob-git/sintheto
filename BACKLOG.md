@@ -10,7 +10,7 @@ Use Northline Spend Desk as the first quality benchmark. Prove the same capabili
 
 ## How to work through this file
 
-- **Current focus is SIN-504b, production audit and approval history.** Scripted browser timing is now verified on desktop and phone viewports (SIN-405b); human and provider timing remains open (SIN-405). Live provider connection and evaluation (SIN-413 and SIN-412) remain open. Customer confirmation (SIN-801) and real-device checks (SIN-311) are still open.
+- **Current focus is SIN-503c, shared-host execution limits.** Local managed releases can require an independent reviewer for an exact snapshot (SIN-504b1); production audit retention and identity are still open (SIN-504b). Human and provider timing remains open (SIN-405). Live provider connection and evaluation (SIN-413 and SIN-412) remain open. Customer confirmation (SIN-801) and real-device checks (SIN-311) are still open.
 - **Independent work.** The mixed-load baseline is verified; production workload targets remain under SIN-505e. SIN-406 awaits a configured provider for live verification.
 - Work one ticket at a time. Follow the sequence below, pull forward a named prerequisite when it blocks the current ticket, and use stable ticket IDs in changes and discussions.
 - Update the checkbox and current focus after verifying the acceptance check. Record the browser, test, fixture, or pilot evidence where the next person can find it. Split a ticket when it contains independently shippable work.
@@ -158,6 +158,7 @@ Use Northline Spend Desk as the first quality benchmark. Prove the same capabili
 - [x] **SIN-503b App-scoped connector grants and basic quotas.** Deny ungranted operations, and cap definition count, collection capacity, and concurrent requests.
 - [ ] **SIN-503c Hard limits for shared hosting.** Prove execution cancellation, CPU/memory and cumulative receipt limits under foreground and background load before offering multi-tenant hosting.
 - [x] **SIN-504a Local release history and action trace.** Record activation and rollback operators, summarize blueprint capabilities, and tie successful runtime actions to the exact release and definition.
+- [x] **SIN-504b1 Local managed release review gate.** Stage a pinned snapshot, show validation and compatibility checks, require a distinct trusted operator, and log who prepared and approved activations or rollbacks. [Operator guide](docs/releases.md#require-independent-release-review).
 - [ ] **SIN-504b Production audit and approval history.** Record who changed definitions, approved publishes, and ran actions. Show what a release can read or do and what checks passed. **Done when:** a maintainer can trace an action and a deployment to their exact definition. Reuse existing verification tools before considering a separate release checker.
 - [x] **SIN-505a Managed release cache and HTTP scale baseline.** Verify publish, rollback, and failure invalidation, and benchmark multiple release and record counts. [Benchmark](docs/runtime-benchmark.md).
 - [x] **SIN-505b Paginated workflow queues.** Bound HTML rendering after authorization, preserve review position, and measure the throughput impact.

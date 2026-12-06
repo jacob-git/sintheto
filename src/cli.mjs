@@ -14,14 +14,14 @@ import { createDraftPreviewServer, createMemoryStorage } from './preview.mjs';
 import { targetCatalogByteLimit } from './preview-target.mjs';
 import { exportCatalog } from './catalog.mjs';
 import { loadApps } from './definition.mjs';
-import { publishRelease, releaseDefinitions, releaseStatus, rollbackRelease } from './releases.mjs';
+import { approveRelease, publishRelease, releaseDefinitions, releaseStatus, rollbackRelease, stageRelease } from './releases.mjs';
 import { createBuiltinRegistry } from './capabilities/builtins.mjs';
 import { mockCatalogPack } from './packs/mock-catalog.mjs';
 import { registerPallattuDeck } from './capabilities/pallattu-deck.mjs';
 import { registerPallattuChart } from './capabilities/pallattu-chart.mjs';
 import { registerPallattuTable } from './capabilities/pallattu-table.mjs';
 
-const usage = 'Usage: sintheto serve [apps-directory] [--port 3000] [--data-dir ./.sintheto] [--theme midnight | --theme-file theme.json]\n       sintheto serve --release-dir <directory> [--data-dir ./.sintheto]\n       sintheto publish <draft-directory> --release-dir <directory>\n       sintheto releases --release-dir <directory>\n       sintheto rollback <release-id> --release-dir <directory>\n       sintheto validate [apps-directory]\n       sintheto catalog [pack flags]\n       sintheto preview <draft.json> [--base existing.json] [--port 3001]\n       sintheto studio [--port 3002] [--draft-dir ./drafts]\n       sintheto showcase [--port 3000] [--draft-dir ./drafts]\n       Add --target-catalog <file> [--target-roles <file>] to preview, studio, or showcase for a release target check.\n       Add --rehearse-integrations to preview, studio, or showcase for fictional demo-catalog cases.\n       sintheto draft <goal> [--base existing.json]\n       sintheto author-request <goal> [--base existing.json]\n       sintheto author-apply <response.json> [--base existing.json]\n       Add --pallattu-table to enable the optional Pallattu table pack.\n       Add --mock-catalog to enable the local mock connector.\n       Add --pallattu-charts to enable the optional chart pack.\n       Add --pallattu-deck to enable the optional view-only dashboard pack.\n       sintheto backup <snapshot.json> [--data-dir ./.sintheto]\n       sintheto restore <snapshot.json> --data-dir <new-directory>\n       sintheto migrate <snapshot.json> --plan <plan.json> --output <new-snapshot.json>';
+const usage = 'Usage: sintheto serve [apps-directory] [--port 3000] [--data-dir ./.sintheto] [--theme midnight | --theme-file theme.json]\n       sintheto serve --release-dir <directory> [--data-dir ./.sintheto]\n       sintheto publish <draft-directory> --release-dir <directory>\n       sintheto stage <draft-directory> --release-dir <directory>\n       sintheto stage-rollback <release-id> --release-dir <directory>\n       sintheto approve <review-id> --release-dir <directory>\n       sintheto releases --release-dir <directory>\n       sintheto rollback <release-id> --release-dir <directory>\n       sintheto validate [apps-directory]\n       sintheto catalog [pack flags]\n       sintheto preview <draft.json> [--base existing.json] [--port 3001]\n       sintheto studio [--port 3002] [--draft-dir ./drafts]\n       sintheto showcase [--port 3000] [--draft-dir ./drafts]\n       Add --target-catalog <file> [--target-roles <file>] to preview, studio, or showcase for a release target check.\n       Add --rehearse-integrations to preview, studio, or showcase for fictional demo-catalog cases.\n       sintheto draft <goal> [--base existing.json]\n       sintheto author-request <goal> [--base existing.json]\n       sintheto author-apply <response.json> [--base existing.json]\n       Add --pallattu-table to enable the optional Pallattu table pack.\n       Add --mock-catalog to enable the local mock connector.\n       Add --pallattu-charts to enable the optional chart pack.\n       Add --pallattu-deck to enable the optional view-only dashboard pack.\n       sintheto backup <snapshot.json> [--data-dir ./.sintheto]\n       sintheto restore <snapshot.json> --data-dir <new-directory>\n       sintheto migrate <snapshot.json> --plan <plan.json> --output <new-snapshot.json>';
 async function run() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
@@ -33,7 +33,7 @@ async function run() {
   const draftDirectory = values['draft-dir'] === undefined ? undefined : resolve(values['draft-dir']);
   const authoring = ['draft', 'author-request', 'author-apply'].includes(command);
   const preview = command === 'preview';
-  const releaseCommand = ['publish', 'releases', 'rollback'].includes(command);
+  const releaseCommand = ['publish', 'releases', 'rollback', 'stage', 'stage-rollback', 'approve'].includes(command);
   const releaseDir = values['release-dir'] === undefined ? undefined : resolve(values['release-dir']);
   if (releaseCommand) {
     const allowed = ['release-dir', ...(command === 'releases' ? [] : ['mock-catalog', 'pallattu-table', 'pallattu-charts', 'pallattu-deck'])];
@@ -135,8 +135,13 @@ async function run() {
   ]);
   if (releaseCommand) {
     const settings = { directory: releaseDir, registry };
-    const active = command === 'publish' ? await publishRelease({ ...settings, drafts: directory })
-      : await rollbackRelease({ ...settings, id: input });
+    if (command === 'stage' || command === 'stage-rollback') {
+      const review = await stageRelease({ ...settings, ...(command === 'stage' ? { drafts: directory } : { rollbackId: input }) });
+      console.log(JSON.stringify(review, null, 2));
+      return;
+    }
+    const active = command === 'approve' ? await approveRelease({ ...settings, reviewId: input }) :
+      command === 'publish' ? await publishRelease({ ...settings, drafts: directory }) : await rollbackRelease({ ...settings, id: input });
     console.log('Active release: ' + active);
     return;
   }

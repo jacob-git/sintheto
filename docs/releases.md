@@ -62,9 +62,50 @@ configured. Anonymous actions have a null actor. Form bodies, cookies,
 credentials, and record contents are not logged.
 
 This is local operational history, not a compliance-grade audit trail.
-Workflow timer and background effects, authoring and approval identities,
+Workflow timer and background effects, true blueprint authorship,
 tamper-evident retention, and atomicity between storage and action audit
 writes are not covered. The server logs an audit write failure without
 retrying a mutation that already completed. Restrict access to both
 release and record storage, and rotate the local action log as needed.
 Release operation history is capped at 1,000 entries.
+
+## Require independent release review
+
+Use `stage` instead of `publish` to enroll a managed directory in reviewed
+mode. This is an opt-in policy for that directory, including subsequent
+rollbacks. It does not make a staged blueprint active.
+
+```sh
+node src/cli.mjs stage ./drafts --release-dir ./releases
+node src/cli.mjs releases --release-dir ./releases
+node src/cli.mjs approve <full-review-id> --release-dir ./releases
+node src/cli.mjs stage-rollback <full-release-id> --release-dir ./releases
+```
+
+The staging response shows a review ID, exact release fingerprint, previous
+release, preparer, checks passed, and a summary of app access, data
+collections, workflows and connector references. Have an independent
+reviewer inspect it before approving. A new stage supersedes the old
+review ID. Changes to the source drafts do not change the staged snapshot.
+Approval checks the pin and compatibility again under the writer lock,
+then activates the reviewed snapshot and records the two operators in the
+same ledger update. Direct publish and rollback cannot bypass this mode.
+Keep all operator tools on a build that supports the review policy.
+
+The CLI derives identity from its effective OS account and refuses
+self-approval by numeric user ID, even if the account's display name changes.
+The private ledger is mode 0600; the CLI does not grant another account
+access or reconfigure host permissions. For multiple operators, use a
+trusted host wrapper that owns the directory and calls the exported
+`stageRelease` and `approveRelease` APIs with an authorized, verified
+operator resolver. Derive `uid` and `username` from host identity; never
+accept them from an untrusted request or let preparation and approval be
+carried out by the same user. The SDK returns an error if the numeric
+identity is unavailable. A first staged release has no servable snapshot
+until approved.
+
+This gate records who prepared the snapshot, not who edited every field.
+It is not proof of production identity, live connector grants, immutable
+retention, or cryptographic signatures. An operator with unrestricted
+filesystem write access could edit the ledger outside Sintheto. Use
+host-controlled directories and restrict direct operator access.

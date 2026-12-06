@@ -13,6 +13,19 @@ const maxOperations = 1000;
 const digestPattern = /^[0-9a-f]{64}$/;
 
 
+const reviewPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+const localIdentity = () => userInfo();
+const operatorValid = value => Number.isSafeInteger(value?.uid) && value.uid >= 0 &&
+  typeof value.username === 'string' && value.username.length > 0 && value.username.length <= 128 &&
+  !/[\x00-\x1f\x7f]/.test(value.username);
+const effectiveOperator = resolve => {
+  const actor = resolve();
+  if (!operatorValid(actor)) throw new Error('Reviewed releases require a trusted host account with a numeric user ID.');
+  return { uid: actor.uid, username: actor.username };
+};
+const snapshotValid = entry => typeof entry?.id === 'string' && digestPattern.test(entry.id) && Array.isArray(entry.definitions) &&
+  entry.definitions.length && entry.pin && fingerprint({ definitions: entry.definitions, pin: entry.pin }) === entry.id;
+
 function runtimePin(registry) {
   const catalog = exportCatalog(registry);
   if (catalog.capabilities.some(capability => !capability.version)) {
@@ -25,10 +38,10 @@ function runtimePin(registry) {
   };
 }
 
-function recordOperation(ledger, type, release) {
+function recordOperation(ledger, type, release, review) {
   const entries = ledger.operations ??= [];
   if (entries.length >= maxOperations) throw new Error('Release audit reached its 1000-operation limit.');
-  entries.push({ type, release, previous: ledger.active, operator: userInfo().username, at: new Date().toISOString() });
+  entries.push({ type, release, previous: ledger.active, operator: review?.approver?.username ?? review?.preparedBy?.username ?? userInfo().username, at: new Date().toISOString(), ...(review ? { review } : {}) });
 }
 
 function describeRelease(definition) {
@@ -68,17 +81,24 @@ async function openLedger(directory, allowMissing = false, snapshot) {
     }
     const ledger = JSON.parse(body.toString('utf8'));
     if (ledger?.version !== 1 || !Array.isArray(ledger.releases) || ledger.releases.length > maxReleases ||
-      !digestPattern.test(ledger.active) || !ledger.releases.some(entry => entry?.id === ledger.active) ||
+      !(ledger.reviewRequired === true && ledger.active === null && !ledger.releases.length && ledger.pending ||
+        digestPattern.test(ledger.active) && ledger.releases.some(entry => entry?.id === ledger.active)) ||
       new Set(ledger.releases.map(entry => entry?.id)).size !== ledger.releases.length) {
       throw new Error('Invalid release history.');
     }
     if (ledger.operations !== undefined && (!Array.isArray(ledger.operations) || ledger.operations.length > maxOperations)) {
       throw new Error('Invalid release operation history.');
     }
-    for (const entry of ledger.releases) {
-      if (!digestPattern.test(entry?.id) || !Array.isArray(entry.definitions) ||
-        !entry.definitions.length || !entry.pin || fingerprint({ definitions: entry.definitions, pin: entry.pin }) !== entry.id) {
-        throw new Error('Release history failed its fingerprint check.');
+    if (!ledger.releases.every(snapshotValid)) throw new Error('Release history failed its fingerprint check.');
+    if (ledger.reviewRequired !== undefined && ledger.reviewRequired !== true) throw new Error('Invalid release review policy.');
+    if (ledger.pending !== undefined) {
+      const review = ledger.pending;
+      if (!ledger.reviewRequired || !reviewPattern.test(review?.id) || !snapshotValid(review.target) ||
+          review.previous !== ledger.active || !operatorValid(review.preparedBy) ||
+          typeof review.preparedAt !== 'string' || !Number.isFinite(Date.parse(review.preparedAt)) ||
+          !['publish', 'rollback'].includes(review.type) ||
+          (review.type === 'rollback' && !ledger.releases.some(entry => entry.id === review.target.id))) {
+        throw new Error('Invalid pending release review.');
       }
     }
     if (!snapshot) return ledger;
@@ -147,23 +167,83 @@ async function editLedger(directory, change) {
   }
 }
 
+async function prepareSnapshot(drafts, registry, pin) {
+  const { apps, errors } = await loadApps(drafts, registry);
+  if (errors.length) throw new Error('Release validation failed: ' + errors.join('; '));
+  if (!apps.size) throw new Error('No JSON app definitions found in ' + drafts);
+  const definitions = [...apps.values()].sort((a, b) => a.id.localeCompare(b.id));
+  return { id: fingerprint({ definitions, pin }), pin, definitions };
+}
+
+const requireDirect = ledger => {
+  if (ledger.reviewRequired) throw new Error('This release directory requires a separate review. Stage the change and approve it from another host account.');
+};
+
+function checkTarget(ledger, target, pin, registry) {
+  const next = checkedApps(target, pin, registry);
+  const active = activeRelease(ledger);
+  if (active) assertCompatible(checkedApps(active, pin, registry), next, registry);
+}
+
+function activate(ledger, target, type, review) {
+  if (ledger.active === target.id) return false;
+  if (!ledger.releases.some(entry => entry.id === target.id)) {
+    if (ledger.releases.length === maxReleases) throw new Error('Release history reached its 50-version limit.');
+    ledger.releases.push(target);
+  }
+  recordOperation(ledger, type, target.id, review);
+  ledger.active = target.id;
+  return true;
+}
+
 export async function publishRelease({ drafts, directory, registry }) {
   const pin = runtimePin(registry);
   return editLedger(directory, async ledger => {
-    const existing = activeRelease(ledger);
-    const { apps, errors } = await loadApps(drafts, registry);
-    if (errors.length) throw new Error('Release validation failed: ' + errors.join('; '));
-    if (!apps.size) throw new Error('No JSON app definitions found in ' + drafts);
-    if (existing) assertCompatible(checkedApps(existing, pin, registry), apps, registry);
-    const definitions = [...apps.values()].sort((a, b) => a.id.localeCompare(b.id));
-    const id = fingerprint({ definitions, pin });
-    if (ledger.active === id) return false;
-    if (!ledger.releases.some(entry => entry.id === id)) {
-      if (ledger.releases.length === maxReleases) throw new Error('Release history reached its 50-version limit.');
-      ledger.releases.push({ id, pin, definitions });
-    }
-    recordOperation(ledger, 'publish', id);
-    ledger.active = id;
+    requireDirect(ledger);
+    const target = await prepareSnapshot(drafts, registry, pin);
+    checkTarget(ledger, target, pin, registry);
+    return activate(ledger, target, 'publish');
+  });
+}
+
+// resolveOperator belongs to trusted host code. The CLI never accepts an actor from arguments or environment.
+export async function stageRelease({ drafts, rollbackId, directory, registry, resolveOperator = localIdentity }) {
+  if ((drafts === undefined) === (rollbackId === undefined) || (rollbackId !== undefined &&
+      (typeof rollbackId !== 'string' || !digestPattern.test(rollbackId)))) {
+    throw new Error('Choose a drafts directory or a full rollback release ID.');
+  }
+  const preparedBy = effectiveOperator(resolveOperator), pin = runtimePin(registry);
+  let result;
+  await editLedger(directory, async ledger => {
+    const type = drafts === undefined ? 'rollback' : 'publish';
+    const target = drafts === undefined ? ledger.releases.find(entry => entry.id === rollbackId) :
+      await prepareSnapshot(drafts, registry, pin);
+    if (!target) throw new Error('Release ID was not found.');
+    if (target.id === ledger.active) throw new Error('This snapshot is already active.');
+    checkTarget(ledger, target, pin, registry);
+    ledger.reviewRequired = true;
+    const supersedes = ledger.pending?.id;
+    ledger.pending = { id: randomUUID(), type, target, previous: ledger.active, preparedBy,
+      preparedAt: new Date().toISOString() };
+    recordOperation(ledger, 'stage-' + type, target.id, { id: ledger.pending.id, preparedBy,
+      preparedAt: ledger.pending.preparedAt, ...(supersedes ? { supersedes } : {}) });
+    result = reviewSummary(ledger.pending);
+    return true;
+  });
+  return result;
+}
+
+export async function approveRelease({ reviewId, directory, registry, resolveOperator = localIdentity }) {
+  if (typeof reviewId !== 'string' || !reviewPattern.test(reviewId)) throw new Error('Use the full release review ID.');
+  const approver = effectiveOperator(resolveOperator), pin = runtimePin(registry);
+  return editLedger(directory, ledger => {
+    const pending = ledger.pending;
+    if (pending?.id !== reviewId) throw new Error('Release review is missing or no longer current.');
+    if (pending.preparedBy.uid === approver.uid) throw new Error('A different host account must approve this release.');
+    checkTarget(ledger, pending.target, pin, registry);
+    const review = { id: pending.id, preparedBy: pending.preparedBy, preparedAt: pending.preparedAt, approver };
+    if (!activate(ledger, pending.target, pending.type, review)) throw new Error('The reviewed release is already active.');
+    delete ledger.pending;
     return true;
   });
 }
@@ -172,6 +252,7 @@ export async function rollbackRelease({ id, directory, registry }) {
   if (typeof id !== 'string' || !digestPattern.test(id)) throw new Error('Use the full release ID.');
   const pin = runtimePin(registry);
   return editLedger(directory, ledger => {
+    requireDirect(ledger);
     const target = ledger.releases.find(entry => entry.id === id);
     if (!target) throw new Error('Release ID was not found.');
     assertCompatible(checkedApps(activeRelease(ledger), pin, registry), checkedApps(target, pin, registry), registry);
@@ -182,10 +263,16 @@ export async function rollbackRelease({ id, directory, registry }) {
   });
 }
 
+function reviewSummary({ id, type, target, previous, preparedBy, preparedAt }) {
+  return { id, type, release: target.id, previous, preparedBy, preparedAt,
+    checks: ['Blueprint validation', 'Runtime capability pin', ...(previous ? ['Managed data contract compatibility'] : [])],
+    summary: target.definitions.map(describeRelease) };
+}
 export async function releaseStatus(directory) {
   const ledger = await openLedger(directory);
   return {
     active: ledger.active,
+    ...(ledger.reviewRequired ? { reviewRequired: true, pendingReview: ledger.pending ? reviewSummary(ledger.pending) : null } : {}),
     operations: ledger.operations ?? [],
     releases: ledger.releases.map(({ id, pin, definitions }) => ({
       id, pin, apps: definitions.map(app => app.id), summary: definitions.map(describeRelease)
@@ -197,6 +284,7 @@ export function releaseDefinitions({ directory, registry, cache = true }) {
   const pin = runtimePin(registry);
   const build = ledger => {
     const release = activeRelease(ledger);
+    if (!release) throw new Error('No release is published. Approve the staged release first.');
     return { apps: checkedApps(release, pin, registry), errors: [], releaseId: release.id };
   };
   const snapshot = cache ? { build, revision: null, definitions: null } : null;
