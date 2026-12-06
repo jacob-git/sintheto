@@ -34,3 +34,33 @@ Only built-in capabilities run here. Optional packs, custom capabilities
 and renderers, connector calls, and external or filesystem effects are not
 available in preview. A draft requiring such a capability is rejected rather
 than running that capability with access to live data.
+
+## Compare with a release target
+
+Export a catalog on the runtime that will host the app, using the same pack
+flags as that runtime. Bring only the catalog and optional list of role IDs
+into the isolated preview:
+
+```sh
+node src/cli.mjs catalog > target-catalog.json
+node src/cli.mjs preview apps/northline.json --target-catalog target-catalog.json
+```
+
+Use `--target-catalog` with `studio` or `showcase` to see the same check
+when opening a draft in Studio preview. To verify the declared role names
+as well, pass `--target-roles roles.json`. The file should contain a JSON
+array such as `["requester", "reviewer"]`. An empty array declares no roles;
+omitting the option leaves required roles unchecked.
+
+**Release target check** reports missing capabilities, provider or version
+differences, action or nesting differences, declared schema differences,
+and missing required roles. It identifies the block type and affected page
+IDs so an author can find what to change. Export the catalog again when
+the target's runtime or installed capabilities change.
+
+This is a comparison against a supplied snapshot. It does not install target
+packs, execute the target runtime, grant permissions, validate live identity
+or connector credentials, or certify publishing. Preview still runs only
+its built-in capabilities and disposable records. Use validation on the
+actual target before release. A Node host can supply the same data with
+`createStudioServer({ target: { catalog, roles } })`.

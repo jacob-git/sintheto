@@ -11,6 +11,7 @@ import { createStudioServer, mountShowcaseStudio } from './studio.mjs';
 import { loadStarter } from './starter-templates.mjs';
 import { loadSampleBlueprints } from './sample-blueprints.mjs';
 import { createDraftPreviewServer, createMemoryStorage } from './preview.mjs';
+import { targetCatalogByteLimit } from './preview-target.mjs';
 import { exportCatalog } from './catalog.mjs';
 import { loadApps } from './definition.mjs';
 import { publishRelease, releaseDefinitions, releaseStatus, rollbackRelease } from './releases.mjs';
@@ -20,11 +21,11 @@ import { registerPallattuDeck } from './capabilities/pallattu-deck.mjs';
 import { registerPallattuChart } from './capabilities/pallattu-chart.mjs';
 import { registerPallattuTable } from './capabilities/pallattu-table.mjs';
 
-const usage = 'Usage: sintheto serve [apps-directory] [--port 3000] [--data-dir ./.sintheto] [--theme midnight | --theme-file theme.json]\n       sintheto serve --release-dir <directory> [--data-dir ./.sintheto]\n       sintheto publish <draft-directory> --release-dir <directory>\n       sintheto releases --release-dir <directory>\n       sintheto rollback <release-id> --release-dir <directory>\n       sintheto validate [apps-directory]\n       sintheto catalog [pack flags]\n       sintheto preview <draft.json> [--base existing.json] [--port 3001]\n       sintheto studio [--port 3002] [--draft-dir ./drafts]\n       sintheto showcase [--port 3000] [--draft-dir ./drafts]\n       sintheto draft <goal> [--base existing.json]\n       sintheto author-request <goal> [--base existing.json]\n       sintheto author-apply <response.json> [--base existing.json]\n       Add --pallattu-table to enable the optional Pallattu table pack.\n       Add --mock-catalog to enable the local mock connector.\n       Add --pallattu-charts to enable the optional chart pack.\n       Add --pallattu-deck to enable the optional view-only dashboard pack.\n       sintheto backup <snapshot.json> [--data-dir ./.sintheto]\n       sintheto restore <snapshot.json> --data-dir <new-directory>\n       sintheto migrate <snapshot.json> --plan <plan.json> --output <new-snapshot.json>';
+const usage = 'Usage: sintheto serve [apps-directory] [--port 3000] [--data-dir ./.sintheto] [--theme midnight | --theme-file theme.json]\n       sintheto serve --release-dir <directory> [--data-dir ./.sintheto]\n       sintheto publish <draft-directory> --release-dir <directory>\n       sintheto releases --release-dir <directory>\n       sintheto rollback <release-id> --release-dir <directory>\n       sintheto validate [apps-directory]\n       sintheto catalog [pack flags]\n       sintheto preview <draft.json> [--base existing.json] [--port 3001]\n       sintheto studio [--port 3002] [--draft-dir ./drafts]\n       sintheto showcase [--port 3000] [--draft-dir ./drafts]\n       Add --target-catalog <file> [--target-roles <file>] to preview, studio, or showcase for a release target check.\n       sintheto draft <goal> [--base existing.json]\n       sintheto author-request <goal> [--base existing.json]\n       sintheto author-apply <response.json> [--base existing.json]\n       Add --pallattu-table to enable the optional Pallattu table pack.\n       Add --mock-catalog to enable the local mock connector.\n       Add --pallattu-charts to enable the optional chart pack.\n       Add --pallattu-deck to enable the optional view-only dashboard pack.\n       sintheto backup <snapshot.json> [--data-dir ./.sintheto]\n       sintheto restore <snapshot.json> --data-dir <new-directory>\n       sintheto migrate <snapshot.json> --plan <plan.json> --output <new-snapshot.json>';
 async function run() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { base: { type: 'string' }, theme: { type: 'string' }, 'theme-file': { type: 'string' }, plan: { type: 'string' }, output: { type: 'string' }, port: { type: 'string' }, 'data-dir': { type: 'string' }, 'draft-dir': { type: 'string' }, 'release-dir': { type: 'string' }, help: { type: 'boolean', short: 'h' }, 'pallattu-table': { type: 'boolean' }, 'pallattu-charts': { type: 'boolean' }, 'pallattu-deck': { type: 'boolean' }, 'mock-catalog': { type: 'boolean' } }
+    options: { base: { type: 'string' }, theme: { type: 'string' }, 'theme-file': { type: 'string' }, plan: { type: 'string' }, output: { type: 'string' }, port: { type: 'string' }, 'data-dir': { type: 'string' }, 'draft-dir': { type: 'string' }, 'target-catalog': { type: 'string' }, 'target-roles': { type: 'string' }, 'release-dir': { type: 'string' }, help: { type: 'boolean', short: 'h' }, 'pallattu-table': { type: 'boolean' }, 'pallattu-charts': { type: 'boolean' }, 'pallattu-deck': { type: 'boolean' }, 'mock-catalog': { type: 'boolean' } }
   });
   if (values.help) { console.log(usage); return; }
   const [command, input] = positionals;
@@ -53,21 +54,30 @@ async function run() {
     if (!/^\d+$/.test(value) || Number(value) > 65535) throw new Error('Choose a port from 0 to 65535.');
     return Number(value);
   };
-  const readInput = async file => {
+  const readInput = async (file, max = 132 * 1024) => {
     const path = resolve(file);
     const info = await stat(path);
-    if (!info.isFile() || info.size > 132 * 1024) throw new Error('Input must be a JSON file no larger than 132 KiB.');
-    return readFile(path, 'utf8');
+    if (!info.isFile() || info.size > max) throw new Error('Input must be a JSON file no larger than ' + Math.round(max / 1024) + ' KiB.');
+    const raw = await readFile(path);
+    if (raw.length > max) throw new Error('Input exceeded the supported file size.');
+    return raw.toString('utf8');
+  };
+  const targetFlags = ['target-catalog', 'target-roles'];
+  if ((targetFlags.some(flag => values[flag] !== undefined) && !['preview', 'studio', 'showcase'].includes(command)) ||
+      (values['target-roles'] !== undefined && values['target-catalog'] === undefined)) throw new Error(usage);
+  const target = values['target-catalog'] === undefined ? undefined : {
+    catalog: JSON.parse(await readInput(values['target-catalog'], targetCatalogByteLimit)),
+    roles: values['target-roles'] === undefined ? undefined : JSON.parse(await readInput(values['target-roles'], 8 * 1024))
   };
   if (command === 'showcase') {
-    if (input !== undefined || positionals.length !== 1 || Object.keys(values).some(key => !['port', 'draft-dir'].includes(key))) throw new Error(usage);
+    if (input !== undefined || positionals.length !== 1 || Object.keys(values).some(key => !['port', 'draft-dir', ...targetFlags].includes(key))) throw new Error(usage);
     const directory = fileURLToPath(new URL('../apps/', import.meta.url));
     const storage = createMemoryStorage();
     for (const key of ['purchase-approvals', 'hospital-facilities']) {
       const { definition, fixtures } = await loadStarter(key);
       for (const { scope, collection, rows } of fixtures) storage.save(scope, definition.id, collection, rows);
     }
-    const server = createAppServer({ directory, storage, mountStudio: server => mountShowcaseStudio(server, draftDirectory),
+    const server = createAppServer({ directory, storage, mountStudio: server => mountShowcaseStudio(server, draftDirectory, target),
       sharedBlueprints: await loadSampleBlueprints(directory) });
     server.once('error', error => { console.error('Sintheto:', error.message); process.exitCode = 1; });
     server.listen(parsePort('3000'), '127.0.0.1', () => {
@@ -76,8 +86,8 @@ async function run() {
     return;
   }
   if (command === 'studio') {
-    if (input !== undefined || positionals.length !== 1 || Object.keys(values).some(key => !['port', 'draft-dir'].includes(key))) throw new Error(usage);
-    const server = createStudioServer({ draftDirectory });
+    if (input !== undefined || positionals.length !== 1 || Object.keys(values).some(key => !['port', 'draft-dir', ...targetFlags].includes(key))) throw new Error(usage);
+    const server = createStudioServer({ draftDirectory, target });
     server.once('error', error => { console.error('Sintheto:', error.message); process.exitCode = 1; });
     server.listen(parsePort('3002'), '127.0.0.1', () => {
       console.log('Sintheto Studio: http://127.0.0.1:' + server.address().port + '/__sintheto/studio');
@@ -85,10 +95,10 @@ async function run() {
     return;
   }
   if (preview) {
-    if (!input || positionals.length !== 2 || Object.keys(values).some(key => !['base', 'port'].includes(key))) throw new Error(usage);
+    if (!input || positionals.length !== 2 || Object.keys(values).some(key => !['base', 'port', ...targetFlags].includes(key))) throw new Error(usage);
     const draft = JSON.parse(await readInput(input));
     const base = values.base === undefined ? undefined : JSON.parse(await readInput(values.base));
-    const server = createDraftPreviewServer({ draft, base });
+    const server = createDraftPreviewServer({ draft, base, target });
     server.once('error', error => { console.error('Sintheto:', error.message); process.exitCode = 1; });
     server.listen(parsePort('3001'), '127.0.0.1', () => {
       console.log('Sintheto draft preview: http://127.0.0.1:' + server.address().port + '/__sintheto/preview');

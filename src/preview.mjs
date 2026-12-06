@@ -3,6 +3,7 @@ import { appPages, pagePath, previewPath, studioAppPrefix, studioPath, studioPre
 import { createBuiltinRegistry } from './capabilities/builtins.mjs';
 import { validate } from './definition.mjs';
 import { esc } from './render.mjs';
+import { createPreviewTargetCheck } from './preview-target.mjs';
 import { attachAppRuntime, createAppServer } from './server.mjs';
 import { lightPalette, sinthetoMark, uiFont } from './ui-design.mjs';
 import { tokenCss } from './theme.mjs';
@@ -123,7 +124,7 @@ summary{font-weight:690;cursor:pointer}.diff{padding:0;list-style:none}
 .values{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.75rem}
 .values pre{margin:.25rem 0;padding:.6rem;border-radius:.4rem;background:var(--sin-canvas);white-space:pre-wrap;overflow-wrap:anywhere}
 `;
-function review(app, diff, mode, studio, appPrefix, skippedSamples) {
+function review(app, diff, mode, studio, appPrefix, skippedSamples, targetReport) {
   const phone = mode === 'phone';
   const link = (value, title, current) =>
     '<a href="?device=' + value + '"' + (current ? ' aria-current="true"' : '') + '>' + title + '</a>';
@@ -133,13 +134,20 @@ function review(app, diff, mode, studio, appPrefix, skippedSamples) {
     '<p>The draft is still available. Enter suitable fictional data using the app form.</p><ul>' +
     skippedSamples.slice(0, 25).map(({ heading, reason }) => '<li><strong>' + esc(heading) + '</strong>: ' + esc(reason) + '</li>').join('') +
     '</ul>' + (skippedSamples.length > 25 ? '<p>Showing the first 25 workflows.</p>' : '') + '</details>' : '';
+  const targetNotes = targetReport ? '<details' + (targetReport.issues.length ? ' open' : '') +
+    '><summary>Release target check · ' + (targetReport.issues.length || 'no') + (targetReport.issues.length === 1 ? ' issue' : ' issues') +
+    '</summary><p>Compared with a supplied catalog for runtime ' + esc(targetReport.version) +
+    '. This checks declarations, not live sign-in, data, or integrations. Preview stays isolated.</p>' +
+    (targetReport.issues.length ? '<ul>' + targetReport.issues.map(({ label, reason }) =>
+      '<li><strong>' + esc(label) + '</strong>: ' + esc(reason) + '</li>').join('') + '</ul>' :
+      '<p>The supplied catalog matches the capabilities used by this draft.</p>') + '</details>' : '';
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<title>Draft review | ' + esc(app.title) + '</title><style>' + css + '</style></head><body>' +
     '<header class="review-bar"><div><span class="review-brand">' + sinthetoMark + 'Draft preview</span>' +
     (studio ? '<a href="' + studioPath + '">Back to Studio</a>' : '') + '</div></header><main>' +
     '<div class="review-heading"><div><h1>' + esc(app.title) + '</h1><p>Try the app with sample data. Changes are discarded when the preview server stops.</p></div>' +
     '<nav aria-label="Preview width">' + link('desktop', 'Desktop', !phone) + link('phone', 'Phone', phone) + '</nav></div>' +
-    '<div class="preview-stage"><iframe class="' + (phone ? 'phone' : 'desktop') + '" title="' + (phone ? 'Phone' : 'Desktop') +
+    targetNotes + '<div class="preview-stage"><iframe class="' + (phone ? 'phone' : 'desktop') + '" title="' + (phone ? 'Phone' : 'Desktop') +
     ' app preview" sandbox="allow-forms allow-same-origin" src="' + esc(pagePath(app.id, 'home', undefined, appPrefix)) + '"></iframe></div>' + sampleNotes +
     (studio ? '<details>' : '<details open>') + '<summary>Blueprint changes</summary>' +
     (diff.entries.length ? '<ul class="diff">' + diff.entries.map(change =>
@@ -149,14 +157,16 @@ function review(app, diff, mode, studio, appPrefix, skippedSamples) {
     (diff.truncated ? '<p>Only the first ' + maxChanges + ' changes are shown.</p>' : '') + '</details></main></body></html>';
 }
 
-export function createPreviewWorkspace() {
+export function createPreviewWorkspace({ target } = {}) {
   // Never share the live registry, assets, storage or effect hooks.
   const registry = createBuiltinRegistry();
+  const checkTarget = createPreviewTargetCheck(target, registry);
   const storage = createMemoryStorage();
   let definitions = { apps: new Map(), errors: [] };
   let current;
   let diff;
   let skippedSamples = [];
+  let targetReport;
   return {
     registry,
     replace(draft, base, fixtures = []) {
@@ -164,6 +174,7 @@ export function createPreviewWorkspace() {
       const before = base === undefined ? undefined : validatedCopy(base, registry);
       if (before && before.id !== app.id) throw new Error('Compare drafts with the same app ID.');
       const comparison = compareBlueprints(before ?? {}, app);
+      targetReport = checkTarget(app);
       storage.reset();
       for (const fixture of fixtures) storage.save(fixture.scope, app.id, fixture.collection, fixture.rows);
       skippedSamples = seedSampleRecords(app, registry, storage, fixtures);
@@ -179,15 +190,15 @@ export function createPreviewWorkspace() {
         registry, storage, getDefinitions: () => definitions, studioRoutes, authenticate, appPrefix,
         reviewPath: server ? studioPreviewPath : previewPath,
         previewReview: (mode, actor) => current && canReadApp(current, actor) ?
-          review(current, diff, mode, Boolean(studioRoutes), appPrefix, skippedSamples) : null
+          review(current, diff, mode, Boolean(studioRoutes), appPrefix, skippedSamples, targetReport) : null
       };
       return server ? attachAppRuntime(server, options) : createAppServer(options);
     }
   };
 }
 
-export function createDraftPreviewServer({ draft, base }) {
-  const workspace = createPreviewWorkspace();
+export function createDraftPreviewServer({ draft, base, target }) {
+  const workspace = createPreviewWorkspace({ target });
   workspace.replace(draft, base);
   return workspace.runtime();
 }
