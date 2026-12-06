@@ -124,7 +124,7 @@ gives you a portable blueprint that you can import later.
 | Starter | Built-in experience |
 | --- | --- |
 | Purchase approvals | Northline's live spend overview, standard and escalated review, and a purchase register. |
-| Service desk | Internal request intake, a queue with assignment and resolution states, and a request register. |
+| Service desk | Assign, hand off, resolve, and reopen fictional support tickets. Filter late work and see due dates, owners, and recent activity in the register. |
 | Asset register | A searchable, filterable equipment catalog with a responsive detail pane and typed location relationships. |
 | Team resource hub | An editorial onboarding and reference site with multiple pages and no workflow requirement. |
 | Church Ministry Hub | A service schedule, coordinator roster, coverage counts, and a phone-friendly volunteer assignment view. |

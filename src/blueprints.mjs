@@ -93,6 +93,12 @@ function workflowGuide(block, path) {
     ...(durable.onEnter ?? []).map((effect, i) => jump([...path, 'durable', 'onEnter', i], 'Write a receipt when the request enters ' + states.get(effect.state)))
   ];
   const restrictions = [];
+  if (block.deadline) {
+    const policy = block.deadline;
+    restrictions.push(jump([...path, 'deadline'], 'Set a deadline ' + policy.hours + ' hours after submission') +
+      '<small>' + esc('Tracked in ' + policy.activeStates.map(id => states.get(id)).join(', ') +
+        (policy.escalationHours ? '; flag for escalation after ' + policy.escalationHours + ' hours overdue' : '')) + '</small>');
+  }
   if (block.assignment) {
     const field = block.referenceFields.find(field => field.id === block.assignment.field);
     restrictions.push(jump([...path, 'assignment'], 'Manage ' + field.label.toLowerCase() + ' from the queue') +

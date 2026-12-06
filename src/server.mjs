@@ -206,7 +206,7 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
       const renderPage = (status, page, record, formIssue) => {
         const locale = localize(app, req.headers['accept-language']);
         const languageHeaders = { ...appHeaders, 'content-language': locale.lang, vary: 'Accept-Language' };
-        const context = { ...entityAccess, query: url.searchParams, formIssue };
+        const context = { ...entityAccess, query: url.searchParams, formIssue, renderedAt: now() };
         const pageTheme = themesByApp.get(appId) ?? activeTheme;
         return respond(res, status, render(app, page, appRegistry, readRecords, record, context, pageTheme, locale, presentation), languageHeaders);
       };

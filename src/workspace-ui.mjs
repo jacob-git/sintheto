@@ -69,6 +69,7 @@ export const appCss = `
 .workflow-rows form label{display:inline-flex;align-items:center;gap:.4rem;font-size:.84rem;color:var(--sin-text)}
 .workflow-rows form.workflow-decision-form{padding:.6rem 0;border-top:1px solid var(--sin-border)}
 .workflow-rows .workflow-decision-form label:has(textarea){display:grid;flex-basis:100%;max-width:34rem}
+.workflow-deadline-tag{display:inline-block;border:1px solid currentColor;border-radius:.4rem;padding:.12rem .4rem;font-size:.82rem}
 .workflow-decision-options{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.65rem}
 .workflow-decision-options>details{min-width:0;max-width:100%}
 .workflow-decision-options>details[open]{flex-basis:100%}

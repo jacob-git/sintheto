@@ -46,10 +46,16 @@ export function loadStarterCards() {
   }));
 }
 
-export async function loadStarter(id) {
+export async function loadStarter(id, now = Date.now()) {
   const match = entries.find(entry => entry.id === id);
   if (!match) return null;
   const [definition, sample] = await Promise.all([readJson(match.file), match.fixtures ? readJson(match.fixtures) : []]);
   const fixtures = id === 'purchase-approvals' ? [{ scope: 'workflow', collection: 'spend', rows: sample }] : sample;
-  return { definition, fixtures };
+  // The fictional relative deadlines start when the starter opens. Real records never use this fixture field.
+  const dated = fixtures.map(fixture => fixture.scope !== 'workflow' ? fixture : {
+    ...fixture,
+    rows: fixture.rows.map(({ dueInHours, ...row }) =>
+      Number.isInteger(dueInHours) ? { ...row, dueAt: now + dueInHours * 60 * 60 * 1000 } : row)
+  });
+  return { definition, fixtures: dated };
 }

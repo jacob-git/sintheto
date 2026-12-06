@@ -1,3 +1,4 @@
+import { validDeadline } from './workflow-deadline.mjs';
 import { appPages, walkBlocks } from './application.mjs';
 import { workflowTextLimit } from './form-limits.mjs';
 import { validEntityValue } from './entities.mjs';
@@ -114,6 +115,7 @@ export function assessReleaseData({ before = new Map(), after, registry, storage
       inspect('workflow', key, read('workflow', key), block, (row, add, index) => {
         if (!states.has(row.state)) add('unknown-workflow-state');
         if (block) checkFields(row.values ?? {}, fields, add);
+        if (block?.deadline && row.dueAt !== undefined && !validDeadline(row.dueAt)) add('invalid-workflow-deadline');
         const exclusive = block?.exclusiveActive;
         if (exclusive?.states.includes(row.state)) {
           const reference = row.values?.[exclusive.field];

@@ -7,6 +7,7 @@ import { recordLabel } from '../entities.mjs';
 import { esc } from '../render.mjs';
 import { fail, id, list, shape, text } from '../validation.mjs';
 import { checkExclusiveActive, readWorkflowReferences, readWorkflowTextFields, validateWorkflowReferences, validateWorkflowTextFields, workflowFields, workflowValue } from '../workflow-fields.mjs';
+import { deadlineMarkup, deadlineMatches, initialDeadline, validateDeadline } from '../workflow-deadline.mjs';
 import { assigneeInput, assignmentField, canChangeAssignment, prepareAssignment, validateAssignment } from '../workflow-assignment.mjs';
 import { reasonLimit, rememberWorkflowStep, validateDecisionActions } from '../workflow-history.mjs';
 import { readWorkflowNumbers, runWorkflowEvent, validateWorkflowRules } from '../workflow-rules.mjs';
@@ -38,6 +39,7 @@ const decisionRevision = row => fingerprint([row.id, row.state, row.revision ?? 
 const pageKey = block => block.id + '.page';
 const searchKey = block => block.id + '.q';
 const stateKey = block => block.id + '.state';
+const deadlineKey = block => block.id + '.deadline';
 const queueAnchor = block => 'workflow-filters-' + block.id;
 const requestedPage = (block, query) => {
   const raw = query?.get(pageKey(block));
@@ -48,29 +50,32 @@ function queueFilters(block, query) {
   const term = (query?.get(searchKey(block)) ?? '').trim().slice(0, 100);
   const state = query?.get(stateKey(block));
   const all = Boolean(block.queuePriority && state === '*');
-  return { term, all, state: !all && block.states.some(entry => entry.id === state) ? state : '' };
+  const deadline = block.deadline && query?.get(deadlineKey(block));
+  return { term, all, state: !all && block.states.some(entry => entry.id === state) ? state : '',
+    deadline: deadline === 'overdue' || deadline === 'escalation' && block.deadline.escalationHours ? deadline : '' };
 }
-function queueQuery(block, { term, state, all }, page) {
+function queueQuery(block, { term, state, all, deadline }, page) {
   const params = new URLSearchParams();
   if (term) params.set(searchKey(block), term);
   if (state || all) params.set(stateKey(block), all ? '*' : state);
+  if (deadline) params.set(deadlineKey(block), deadline);
   if (block.pageSize && page > 1) params.set(pageKey(block), String(page));
   return params.size ? '?' + params : '';
 }
-const matchesQueue = (block, record, { term, state, all }) =>
+const matchesQueue = (block, record, { term, state, all, deadline }, at) =>
   (state ? record.state === state : all || !block.queuePriority || block.queuePriority.includes(record.state)) &&
-  (!term || record.text.toLowerCase().includes(term.toLowerCase()));
+  (!term || record.text.toLowerCase().includes(term.toLowerCase())) && deadlineMatches(block, record, at, deadline);
 export function workflowReturnQuery(block, query, isTransition) {
   return isTransition ? queueQuery(block, queueFilters(block, query), requestedPage(block, query)) : '';
 }
 
 function filterForm(block, path, query, filters, count, { t, number }) {
   if (!block.queueFilters) return '';
-  const controls = new Set([pageKey(block), searchKey(block), stateKey(block)]);
+  const controls = new Set([pageKey(block), searchKey(block), stateKey(block), ...(block.deadline ? [deadlineKey(block)] : [])]);
   const retained = [...(query ?? [])].filter(([key]) => !controls.has(key));
   const inputs = retained.map(([key, value]) => '<input type="hidden" name="' + esc(key) + '" value="' + esc(value) + '">').join('');
   const remaining = new URLSearchParams(retained);
-  const clear = filters.term || filters.state || filters.all ? '<a href="' + esc(path + (remaining.size ? '?' + remaining : '')) + '">' + esc(t('Clear filters')) + '</a>' : '';
+  const clear = filters.term || filters.state || filters.all || filters.deadline ? '<a href="' + esc(path + (remaining.size ? '?' + remaining : '')) + '">' + esc(t('Clear filters')) + '</a>' : '';
   const options = block.states.map(({ id, label }) => '<option value="' + id + '"' + (filters.state === id ? ' selected' : '') +
     '>' + esc(t(label)) + '</option>').join('');
   return '<div class="workflow-filter-panel"><form class="workflow-filters" id="' + queueAnchor(block) + '" tabindex="-1" ' +
@@ -78,13 +83,18 @@ function filterForm(block, path, query, filters, count, { t, number }) {
     '<label>' + esc(t('Search requests')) + ' <input type="search" name="' + searchKey(block) + '" maxlength="100" value="' + esc(filters.term) + '"></label>' +
     '<label>' + esc(t('Status')) + ' <select name="' + stateKey(block) + '"><option value="">' + esc(t(block.queuePriority ? 'Priority statuses' : 'All statuses')) + '</option>' +
     (block.queuePriority ? '<option value="*"' + (filters.all ? ' selected' : '') + '>' + esc(t('All statuses')) + '</option>' : '') + options + '</select></label>' +
+    (block.deadline ? '<label>' + esc(t('Deadline')) + ' <select name="' + deadlineKey(block) + '">' +
+      '<option value="">' + esc(t('All deadlines')) + '</option>' +
+      '<option value="overdue"' + (filters.deadline === 'overdue' ? ' selected' : '') + '>' + esc(t('Overdue')) + '</option>' +
+      (block.deadline.escalationHours ? '<option value="escalation"' + (filters.deadline === 'escalation' ? ' selected' : '') +
+        '>' + esc(t('Needs escalation')) + '</option>' : '') + '</select></label>' : '') +
     '<button type="submit">' + esc(t('Apply filters')) + '</button>' + clear + '</form>' +
     '<p class="workflow-result-count">' + esc(number(count) + ' ' + t(count === 1 ? 'matching request' : 'matching requests')) + '</p></div>';
 }
 
-function orderedQueue(block, authorizedRecords, filters) {
-  const records = filters.term || filters.state || block.queuePriority ?
-    authorizedRecords.filter(row => matchesQueue(block, row, filters)) : authorizedRecords;
+function orderedQueue(block, authorizedRecords, filters, at) {
+  const records = filters.term || filters.state || filters.deadline || block.queuePriority ?
+    authorizedRecords.filter(row => matchesQueue(block, row, filters, at)) : authorizedRecords;
   if (!block.queuePriority) return block.pageSize ? records.slice().reverse() : records;
   const ranks = new Map(block.queuePriority.map((state, index) => [state, index]));
   const rank = record => ranks.get(record.state) ?? ranks.size;
@@ -100,13 +110,13 @@ function visibleQueue(block, ordered, query) {
   return { last, active, rows };
 }
 
-function pageRecords(block, authorizedRecords, { appId, appPrefix, pageId, query, locale }) {
+function pageRecords(block, authorizedRecords, { appId, appPrefix, pageId, query, locale, renderedAt = Date.now() }) {
   const filters = queueFilters(block, query);
-  const ordered = orderedQueue(block, authorizedRecords, filters);
+  const ordered = orderedQueue(block, authorizedRecords, filters, renderedAt);
   const { last, active, rows } = visibleQueue(block, ordered, query);
   const path = pagePath(appId, pageId, undefined, appPrefix);
   const form = filterForm(block, path, query, filters, ordered.length, locale);
-  const empty = filters.term || filters.state || filters.all ? 'No requests match these filters.' :
+  const empty = filters.term || filters.state || filters.all || filters.deadline ? 'No requests match these filters.' :
     block.queuePriority ? 'No requests in the priority queue.' : 'No records yet.';
   if (!block.pageSize) return { rows: ordered, form, empty, controls: '', actionQuery: queueQuery(block, filters, 1) };
   const { t, number } = locale;
@@ -157,7 +167,7 @@ function renderIntake(block, route, { locale: { t }, entities, readEntity }, iss
 
 export const workflowCapability = {
   validate(block, at) {
-    shape(block, ['type', 'id', 'heading', 'fieldLabel', 'initial', 'states', 'numberFields', 'textFields', 'referenceFields', 'assignment', 'exclusiveActive', 'events', 'durable', 'access', 'pageSize', 'queueFilters', 'compactDecisions', 'decisionActions', 'queuePriority', 'intakePage', 'detailPage'], at);
+    shape(block, ['type', 'id', 'heading', 'fieldLabel', 'initial', 'states', 'numberFields', 'textFields', 'referenceFields', 'assignment', 'deadline', 'exclusiveActive', 'events', 'durable', 'access', 'pageSize', 'queueFilters', 'compactDecisions', 'decisionActions', 'queuePriority', 'intakePage', 'detailPage'], at);
     text(block.heading, at + '.heading');
     if (Object.hasOwn(block, 'pageSize') && (!Number.isInteger(block.pageSize) || block.pageSize < 1 || block.pageSize > 100)) {
       fail(at + ': pageSize must be an integer from 1 to 100');
@@ -192,6 +202,7 @@ export const workflowCapability = {
     validateWorkflowAccess(block, at);
     validateWorkflowReferences(block, at, states);
     validateAssignment(block, at, states);
+    validateDeadline(block, at, states);
   },
   validateLinks(block, { entities, pages, page, registry, at }) {
     if (block.detailPage && pages.get(block.detailPage)?.recordSource !== block.id) {
@@ -306,7 +317,9 @@ export const workflowCapability = {
         '<a href="' + esc(pagePath(appId, block.detailPage, record.id, appPrefix)) + '">' + esc(record.text) + '</a>' : esc(record.text);
       return '<li id="' + esc(anchor) + '" tabindex="-1"><div class="workflow-record-heading"><strong>' + title + '</strong><span class="record-state">' +
         esc(current ? t(current.label) : record.state) + '</span></div>' +
-        (values ? '<dl class="workflow-values">' + values + '</dl>' : '') + describeRun(block, record, locale) +
+        (values ? '<dl class="workflow-values">' + values + '</dl>' : '') +
+        (block.deadline ? '<p class="workflow-run">' + esc(t('Due')) + ': ' + deadlineMarkup(block, record, context) + '</p>' : '') +
+        describeRun(block, record, locale) +
         (rowError && !confirmError && !reasonError ? feedback(rowError) : '') + assignmentForm + actions + '</li>';
     }).join('');
     const intake = block.intakePage ? '' : canSubmit(block, actor) ? renderIntake(block, route, context, intakeIssue) :
@@ -345,6 +358,7 @@ export const workflowCapability = {
       const conflict = checkExclusiveActive(block, result.record, rows);
       if (conflict) return { ...conflict, field: block.exclusiveActive.field };
       const at = now();
+      if (block.deadline) result.record.dueAt = initialDeadline(block, at);
       const entered = enterDurableState(block, result.record, undefined, at);
       if (entered.error) return entered.error;
       rememberWorkflowStep(block, entered.record, { kind: 'submitted', at, actor });
@@ -404,7 +418,7 @@ export const workflowCapability = {
     if (!recordId && block.intakePage) return { createdRecord: saved.id };
     if (data.get('_sintheto_focus') === 'record') {
       const visible = !recordId || !block.queueFilters ||
-        visibleQueue(block, orderedQueue(block, filterWorkflowRecords(block, rows, actor), queueFilters(block, query)), query)
+        visibleQueue(block, orderedQueue(block, filterWorkflowRecords(block, rows, actor), queueFilters(block, query), now()), query)
           .rows.some(record => record.id === saved.id);
       const focus = visible ? recordAnchor(block, saved.id) : queueAnchor(block);
       return { focus };

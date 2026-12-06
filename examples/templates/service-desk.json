@@ -25,10 +25,10 @@
         ]
       }, {
         "type": "content-page", "heading": "How to use the queue",
-        "body": "Record enough context for triage. Assign the request before starting work, then mark it resolved after the requester has a usable answer.",
+        "body": "Record enough context for triage. Assign the request before starting work, then mark it resolved after the requester has a usable answer. Use the Deadline filter to find late work.",
         "sections": [
           { "heading": "Give the team a useful title", "body": "Name the system or workspace and the outcome needed. Do not include passwords or sensitive information." },
-          { "heading": "Escalate urgent interruptions separately", "body": "This demo does not page or notify anyone. Use your support team's escalation channel for active incidents." }
+          { "heading": "Escalate urgent interruptions separately", "body": "This demo flags tickets that are at least 12 hours overdue, but it does not page or notify anyone. Use your team's escalation channel for active incidents." }
         ]
       }]
     },
@@ -39,6 +39,7 @@
         "initial": "new", "queueFilters": true, "detailPage": "request",
         "referenceFields": [{ "id": "owner", "label": "Assignee", "target": "coordinators" }],
         "assignment": { "field": "owner", "states": ["new", "assigned", "in-progress"] },
+        "deadline": { "hours": 48, "activeStates": ["new", "assigned", "in-progress"], "escalationHours": 12 },
         "textFields": [
           { "id": "category", "label": "Request category", "required": true, "choices": ["Access", "Hardware", "Workspace", "Other"] },
           { "id": "team", "label": "Requesting team", "required": true },

@@ -277,6 +277,30 @@ a `reference-present` rule to require an existing owner before a status
 change. The [Service Desk starter](../examples/templates/service-desk.json)
 shows this pattern without app-specific code.
 
+### Workflow deadlines
+
+Set a submission deadline in elapsed UTC hours:
+
+```json
+"deadline": { "hours": 48, "activeStates": ["new", "assigned", "in-progress"], "escalationHours": 12 }
+```
+
+The server stores each new ticket's due time at submission. Handoffs,
+resolution, and reopening keep that original time; changing the blueprint
+duration only affects new tickets. Existing records without a deadline show
+**No deadline recorded** rather than getting an invented value. The deadline
+becomes overdue at the stored instant and **Needs escalation** at the
+optional number of hours past that instant. Neither status is shown in
+states outside `activeStates`. Both hour settings accept whole numbers
+from 1 to 8,760 and do not count business hours or holidays.
+
+Turn on `queueFilters` to expose the Deadline filter. **Overdue** includes
+work needing escalation. **Needs escalation** shows only work beyond the
+additional threshold. The ticket detail and register show the due time, and
+the register shows latest activity when assignment is enabled. Escalation
+is a queue flag for an operator; it does not move the ticket, change its
+assignee, send notifications, or start a timer.
+
 ### Runtime form limits
 
 Entity text fields accept up to 500 UTF-16 code units, workflow titles up

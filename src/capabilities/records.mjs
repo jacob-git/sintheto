@@ -1,5 +1,6 @@
 import { pagePath } from '../application.mjs';
 import { esc } from '../render.mjs';
+import { deadlineMarkup } from '../workflow-deadline.mjs';
 import { workflowFields, workflowValue } from '../workflow-fields.mjs';
 import { fail, id, list, shape, text } from '../validation.mjs';
 
@@ -16,6 +17,18 @@ function requireColumns(block, workflow, at) {
 function selectFields(block, workflow) {
   return (block.columns ?? []).map(key => workflowFields(workflow).find(field => field.id === key));
 }
+const stepLabel = (step, t) => t(step.label ?? ({
+  submitted: 'Submitted', timer: 'Timer advanced', decision: 'Status changed', assignment: 'Assignee changed'
+})[step.kind]);
+
+function latestActivity(record, { t, dateLabel }) {
+  const step = record.history?.at(-1);
+  if (!step) return esc(t('No history recorded'));
+  const stamp = Date.parse(step.at);
+  return esc(stepLabel(step, t)) + (Number.isFinite(stamp) ?
+    ' · <time datetime="' + esc(step.at) + '">' + esc(dateLabel(stamp)) + '</time>' : '');
+}
+
 export const recordsCapability = {
   validate(block, at) {
     shape(block, ['type', 'heading', 'source', 'detailPage', 'columns'], at);
@@ -37,20 +50,28 @@ export const recordsCapability = {
       const workflow = workflowDefinition(block.source);
       const fields = selectFields(block, workflow);
       const sorted = saved.slice().reverse();
+      const extras = record => [
+        ...(workflow.deadline ? [['Due', deadlineMarkup(workflow, record, context)]] : []),
+        ...(workflow.assignment ? [['Latest activity', latestActivity(record, locale)]] : [])
+      ];
+      const headers = extras(sorted[0]).map(([label]) => '<th scope="col">' + esc(locale.t(label)) + '</th>').join('');
       const stateLabel = record => locale.t(workflow.states.find(state => state.id === record.state)?.label ?? record.state);
       const href = record => esc(pagePath(appId, block.detailPage, record.id, appPrefix));
       const body = sorted.map(record =>
         '<tr><td><a href="' + href(record) + '">' + esc(record.text) + '</a></td><td><span class="record-state">' +
         esc(stateLabel(record)) + '</span></td>' +
-        fields.map(field => '<td>' + esc(workflowValue(field, record.values?.[field.id], context)) + '</td>').join('') + '</tr>'
+        fields.map(field => '<td>' + esc(workflowValue(field, record.values?.[field.id], context)) + '</td>').join('') +
+        extras(record).map(([, html]) => '<td>' + html + '</td>').join('') + '</tr>'
       ).join('');
       const cards = sorted.map(record => '<li><a href="' + href(record) + '">' + esc(record.text) +
         '</a> <span class="record-state">' + esc(stateLabel(record)) + '</span><dl>' + fields.map(field => '<div><dt>' + esc(locale.t(field.label)) +
-          '</dt><dd>' + esc(workflowValue(field, record.values?.[field.id], context)) + '</dd></div>').join('') + '</dl></li>').join('');
+          '</dt><dd>' + esc(workflowValue(field, record.values?.[field.id], context)) + '</dd></div>').join('') +
+        extras(record).map(([label, html]) => '<div><dt>' + esc(locale.t(label)) + '</dt><dd>' + html + '</dd></div>').join('') +
+        '</dl></li>').join('');
       return '<section><h2>' + esc(block.heading) + '</h2><div class="entity-table workflow-register-table"><table><caption>' +
         esc(block.heading) + ' · newest first</caption><thead><tr><th scope="col">Request</th><th scope="col">Status</th>' +
         fields.map(field => '<th scope="col">' + esc(locale.t(field.label)) + '</th>').join('') +
-        '</tr></thead><tbody>' + body + '</tbody></table></div><ul class="workflow-register-cards">' + cards + '</ul></section>';
+        headers + '</tr></thead><tbody>' + body + '</tbody></table></div><ul class="workflow-register-cards">' + cards + '</ul></section>';
     }
     const rows = saved.map(record =>
       '<li><a href="' + esc(pagePath(appId, block.detailPage, record.id, appPrefix)) + '">' + esc(record.text) + '</a></li>'
@@ -64,7 +85,7 @@ function renderHistory(record, workflow, { t, dateLabel }) {
   if (!workflow?.decisionActions && !workflow?.assignment && !record.history?.length) return '';
   const entries = [...(record.history ?? [])].reverse().map(step => {
     const state = key => t(workflow.states.find(entry => entry.id === key)?.label ?? key);
-    const label = t(step.label ?? ({ submitted: 'Submitted', timer: 'Timer advanced', decision: 'Status changed', assignment: 'Assignee changed' })[step.kind]);
+    const label = stepLabel(step, t);
     const states = step.assignment ?
       (step.assignment.fromLabel ?? t(step.assignment.fromId ? 'Unavailable record' : 'Unassigned')) + ' → ' + step.assignment.toLabel :
       (step.from ? state(step.from) + ' → ' : '') + state(step.to);
@@ -96,11 +117,13 @@ export const recordCapability = {
       const state = workflow.states.find(entry => entry.id === record.state)?.label ?? record.state;
       const facts = selectFields(block, workflow).map(field => '<div><dt>' + esc(locale.t(field.label)) + '</dt><dd>' +
         esc(workflowValue(field, record.values?.[field.id], context)) + '</dd></div>').join('');
+      const deadline = workflow.deadline ?
+        '<div><dt>' + esc(locale.t('Due')) + '</dt><dd>' + deadlineMarkup(workflow, record, context) + '</dd></div>' : '';
       const stamp = !record.history?.length && workflow.access && record.lastDecision ?
         '<p>Last decision: <strong>' + esc(record.lastDecision.actorId) + '</strong> · <time datetime="' +
           esc(record.lastDecision.at) + '">' + esc(record.lastDecision.at) + '</time></p>' : '';
       return '<section><p>Status: ' + esc(locale.t(state)) + '</p><h2>' + esc(record.text) +
-        '</h2><dl class="record-facts">' + facts + '</dl>' + stamp + history + '</section>';
+        '</h2><dl class="record-facts">' + facts + deadline + '</dl>' + stamp + history + '</section>';
     }
     return '<section><h2>' + esc(block.heading) + '</h2><p>' + esc(record.text) + '</p><p>Status: ' +
       esc(record.state) + '</p>' + history + '</section>';
