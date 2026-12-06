@@ -24,8 +24,8 @@ export function createDemoIdentity({ cookieName = 'sin_studio_demo', path = '/' 
       }
       return session.actor;
     },
-    select(req, actorId) {
-      const actor = demoActors.find(entry => entry.id === actorId);
+    select(req, actorId, eligible = demoActors) {
+      const actor = eligible.find(entry => entry.id === actorId);
       if (!actor) return null;
       sessions.delete(cookieToken(req));
       for (const [key, session] of sessions) if (session.expiry <= Date.now()) sessions.delete(key);

@@ -7,6 +7,8 @@ import { canReadApp } from './access.mjs';
 import { createStudioDraftStore, StaleStudioSaveError } from './studio-drafts.mjs';
 import { editStructure, structurePage, structurePath, structureSection } from './studio-structure.mjs';
 import { applyStudioRepair, inspectStudioImport, repairPath, studioRepairPage } from './studio-repair.mjs';
+import { guidePath, guidedMaintenanceId, guidedActors, guidedPage, recognizeGuidedGoal, buildGuidedMaintenance } from './guided-authoring.mjs';
+import { createPreviewTargetCheck } from './preview-target.mjs';
 import { createDemoIdentity, demoActors } from './demo-identity.mjs';
 import { appPages, handoffPath, pagePath, previewPath, remixStarterPath, studioPath as route, studioPreviewPath } from './application.mjs';
 import { loadStarter, loadStarterBlueprint, loadStarterCards } from './starter-templates.mjs';
@@ -95,6 +97,15 @@ function editableBlocks(app) {
     workflow: pages.flatMap(page => page.blocks).find(block => block.type === 'workflow')
   };
 }
+function demoChoices(draft) {
+  if (draft?.id === 'admin-operations') return demoActors;
+  if (draft?.id === guidedMaintenanceId) {
+    return guidedActors.filter(actor => actor.roles.some(role => draft.access?.readRoles.includes(role)));
+  }
+  return [];
+}
+const previewActor = (draft, actor) => demoChoices(draft).some(choice => choice.id === actor?.id) ? actor : null;
+
 function studioPage(starterCards, draft, revision, error, goal = '', actor = null, provider = false, local = null, showcase = false, recovery = [], importState) {
   const version = '<input type="hidden" name="revision" value="' + revision + '">';
   const { content, workflow } = editableBlocks(draft);
@@ -116,13 +127,14 @@ function studioPage(starterCards, draft, revision, error, goal = '', actor = nul
           <a class="starter-link" href="${blueprints}/${card.id}" aria-label="View blueprint for ${esc(card.name)}">View blueprint</a><a class="starter-link" href="${remixStarterPath(card.id)}" aria-label="Remix ${esc(card.name)} with AI">Remix with AI</a></div>
       </div>
     </form>`).join('');
-  const roles = draft?.id === 'admin-operations' ? '<form method="post" action="' + route + '/actor">' + version +
+  const identities = demoChoices(draft);
+  const roles = identities.length ? '<form method="post" action="' + route + '/actor">' + version +
     '<label for="actor">Demo identity</label><select id="actor" name="actor" required><option value="">Choose a role to try</option>' +
-    demoActors.map(identity => '<option value="' + identity.id + '"' + (actor?.id === identity.id ? ' selected' : '') +
+    identities.map(identity => '<option value="' + identity.id + '"' + (actor?.id === identity.id ? ' selected' : '') +
       '>' + esc(identity.label) + '</option>').join('') + '</select>' +
     '<p class="hint">These are fictional accounts for the local preview, not real sign-in credentials.</p>' +
     '<button class="secondary" type="submit">Switch demo identity</button></form>' : '';
-  const canPreview = !draft?.access || (draft.id === 'admin-operations' && actor);
+  const canPreview = !draft?.access || canReadApp(draft, previewActor(draft, actor));
   const openPreview = canPreview ?
     '<a class="button" href="' + (showcase ? studioPreviewPath : previewPath) + '">Open preview</a>' : '';
   const storageNotice = local?.active ? 'You can reopen the saved draft later.' :
@@ -164,7 +176,7 @@ function studioPage(starterCards, draft, revision, error, goal = '', actor = nul
     '<div class="actions"><button type="submit">Create draft offline</button>' +
     (provider ? '<button class="secondary" type="submit" formaction="' + route + '/model-draft" aria-describedby="model-note">Create with configured model</button>' : '') +
     '</div>' + (provider ? '<p class="hint" id="model-note">The model option sends this prompt and the runtime capabilities to your configured provider. Do not include secrets or private data.</p>' : '') +
-    '</form><p><a href="' + handoffPath + '">Use your own AI chat</a></p><details id="studio-import"' + (importState?.retry ? ' open' : '') + '><summary>Import a blueprint file</summary>' +
+    '</form><div class="actions"><a href="' + guidePath + '">Guided creation</a><a href="' + handoffPath + '">Use your own AI chat</a></div><details id="studio-import"' + (importState?.retry ? ' open' : '') + '><summary>Import a blueprint file</summary>' +
     '<p class="hint">Import replaces the open draft. ' + storageNotice + '</p>' +
     '<form method="post" enctype="multipart/form-data" action="' + route + '/import">' + version +
     '<label for="file">Blueprint file</label><input id="file" name="blueprint" type="file" accept=".json,application/json" required>' +
@@ -369,6 +381,8 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
   let structureChange = null;
   let pendingImport = null;
   let pendingHandoff = null;
+  let pendingGuide = null;
+  const checkGuideTarget = createPreviewTargetCheck(target, workspace.registry);
   let gallery;
   const editorVersion = () => (savedDrafts ? boot : '') + revision;
   const structureVersion = () => boot + revision;
@@ -389,6 +403,11 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
         demos.actor(req), Boolean(model), localState(), Boolean(server), recovery,
         { pending: importCurrent(), retry: action === '/import' && status >= 400 }), autosave: Boolean(active) };
     };
+    const guideScreen = (status, warning) => {
+      if (pendingGuide?.version !== structureVersion()) pendingGuide = null;
+      return { status, body: guidedPage({ revision: editorVersion(), state: pendingGuide,
+        report: pendingGuide?.report, warning, hasDraft: Boolean(workspace.currentId()) }) };
+    };
     const flowPage = (status, message, response, starter) => {
       if (pendingHandoff?.version !== structureVersion()) pendingHandoff = null;
       return { status, ...handoffPage({ version: editorVersion(), draft: workspace.current(), flow: pendingHandoff,
@@ -403,7 +422,7 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
     const showStructure = (status, error) => {
       const draft = workspace.current();
       if (!draft) return screen(404, 'Create or import a draft first.');
-      const preview = canReadApp(draft, demos.actor(req)) ? (server ? studioPreviewPath : previewPath) : null;
+      const preview = canReadApp(draft, previewActor(draft, demos.actor(req))) ? (server ? studioPreviewPath : previewPath) : null;
       return { status, body: structurePage(draft, { section, revision: structureVersion(), preview, error,
         submitted: status === 422 ? structureForm : null,
         notice: structureChange?.description, canUndo: Boolean(structureChange?.previous) }) };
@@ -422,7 +441,7 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
           }
         }
         const identity = demos.actor(req);
-        const actor = saved?.current.id === 'admin-operations' ? identity : null;
+        const actor = previewActor(saved?.current, identity);
         if (!saved || !canReadApp(saved.current, actor) || !canReadApp(saved.definition, actor)) {
           return screen(404, 'That saved revision is not available for review.');
         }
@@ -450,6 +469,7 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
           appReview(saved.definition, saved.current, workspace.registry) + '</main></body></html>' };
       }
       if (action === '') return screen(200);
+      if (url.pathname === guidePath) return guideScreen(200);
       if (url.pathname === handoffPath) {
         if (!url.searchParams.has('starter')) return flowPage(200);
         const id = url.searchParams.get('starter');
@@ -477,6 +497,42 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
         }), allowScript: true };
       }
       return screen(404, 'Studio page not found.');
+    }
+    if (url.pathname === guidePath) {
+      if (req.headers.origin !== url.origin) return guideScreen(403, 'Submit from the Studio page.');
+      try {
+        const form = await readStudioForm(req, false);
+        if (form.get('revision') !== editorVersion()) return guideScreen(409, 'The editor changed. Review the current draft first.');
+        const command = form.get('command');
+        if (command === 'goal') {
+          pendingGuide = null;
+          const goal = recognizeGuidedGoal(form.get('goal'));
+          pendingGuide = { goal, token: randomUUID(), version: structureVersion() };
+        } else {
+          const state = pendingGuide;
+          if (!state || state.version !== structureVersion() || state.token !== form.get('token')) {
+            return guideScreen(409, 'This plan changed. Review the latest answer before continuing.');
+          }
+          if (command === 'role') {
+            const proposal = await buildGuidedMaintenance(form.get('role'), workspace.registry);
+            if (state !== pendingGuide || state.version !== structureVersion()) return guideScreen(409, 'This plan changed. Review the latest answer.');
+            pendingGuide = { ...state, proposal, token: randomUUID(), report: checkGuideTarget(proposal.definition) };
+          } else if (command === 'open' && state.proposal) {
+            const { definition, fixtures } = state.proposal;
+            workspace.replace(definition, undefined, fixtures);
+            starterFixtures = fixtures;
+            active = null;
+            pendingGuide = null;
+            pendingImport = null;
+            structureChange = null;
+            revision++;
+            return { status: 303, body: 'Guided draft ready.', headers: { location: route } };
+          } else return guideScreen(422, 'Choose who handles repair decisions before opening this draft.');
+        }
+        return { status: 303, body: 'Guide ready.', headers: { location: guidePath } };
+      } catch (error) {
+        return guideScreen(422, error.message);
+      }
     }
     if ([handoffPath, handoffPath + '/response', handoffPath + '/test', handoffPath + '/accept'].includes(url.pathname)) {
       if (req.headers.origin !== url.origin) return flowPage(403, 'Submit from the Studio page.');
@@ -593,8 +649,9 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
         'This draft changed in another tab. Review the current draft before editing again.', recovery);
       const previous = workspace.current();
       if (action === '/actor') {
-        if (previous?.id !== 'admin-operations') return screen(404, 'Open the Admin Operations starter to choose a fictional account.');
-        const cookie = demos.select(req, form.get('actor'));
+        const choices = demoChoices(previous);
+        if (!choices.length) return screen(404, 'Open a draft with fictional accounts to choose a demo identity.');
+        const cookie = demos.select(req, form.get('actor'), choices);
         if (!cookie) return screen(422, 'Choose a demo identity.');
         return { status: 303, body: 'Demo identity selected.', headers: { location: route, 'set-cookie': cookie } };
       }
@@ -696,5 +753,8 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
     } catch (error) {
       return showError(error instanceof StaleStudioSaveError ? 409 : 422, action === '/structure' ? error : error.message, recovery);
     }
-  }, request => workspace.currentId() === 'admin-operations' ? demos.actor(request) : null, server);
+  }, request => {
+    const actor = demos.actor(request);
+    return actor ? previewActor(workspace.current(), actor) : null;
+  }, server);
 }

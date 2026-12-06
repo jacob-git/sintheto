@@ -22,6 +22,24 @@ Open the local [review link](preview.md) printed by the command. The preview sim
 Never redirect an edit directly to its own input file: the shell would
 truncate it before the command starts.
 
+## Guided creation in Studio
+
+Choose **Guided creation** and enter “A maintenance desk for equipment
+repairs across multiple buildings.” Choose **Maintenance supervisors** or
+**Maintenance technicians** to review repairs and record returns to service.
+That answer becomes an actual workflow permission, not just a label. The
+plan lists proposed pages, records, roles, and repair steps. If Studio has a
+release catalog, the plan also names missing capabilities or roles and what
+to change before release.
+
+Open the validated draft, select a fictional account in Studio, and open
+preview. Building staff can report faults; the selected maintenance role
+can review and close work orders. The equipment board has fictional assets
+in North and South buildings. These accounts work only in Studio preview;
+the exported blueprint requires the host to map and enforce real identities.
+The guide runs locally and currently supports this maintenance scenario.
+For other app types, start from a template or use the portable AI request.
+
 ## Bring your own AI chat from Studio
 
 Open **Use your own AI chat**, enter the goal, and choose **Start a new app**
