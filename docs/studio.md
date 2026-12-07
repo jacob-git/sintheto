@@ -270,3 +270,49 @@ Verified December 7, 2026 using a fictional adapter and Chromium 131 at
 JSON to the adapter input, keyboard confirmation, revocation, and a runnable
 offline preview. This verifies the controls and data contract, not any live
 provider.
+
+### Use a built-in hosted or local adapter
+
+From a checked-out repository, put this host-only setup in a file beside
+`package.json`. Configure the model ID and, for OpenAI, a restricted API key
+outside the repository. Studio takes one provider per process; restart it to
+change provider or credentials.
+
+```js
+import { createStudioServer, createOpenAIModelConnection, createOllamaModelConnection } from './src/index.mjs';
+
+const { SINTHETO_MODEL, SINTHETO_PROVIDER, OPENAI_API_KEY } = process.env;
+if (!['ollama', 'openai'].includes(SINTHETO_PROVIDER)) throw new Error('Set SINTHETO_PROVIDER to ollama or openai.');
+const options = { models: [SINTHETO_MODEL], timeoutMs: 60_000 };
+const modelConnection = SINTHETO_PROVIDER === 'ollama'
+  ? createOllamaModelConnection(options)
+  : createOpenAIModelConnection({ ...options, apiKey: OPENAI_API_KEY });
+
+createStudioServer({ modelConnection, modelTimeoutMs: 60_000 }).listen(3002, '127.0.0.1');
+```
+
+Open `http://127.0.0.1:3002/__sintheto/studio`, choose **Connect model**,
+and run **Test connection** before preparing a fictional draft.
+
+| Provider | Connection test | Approved draft |
+| --- | --- | --- |
+| OpenAI | [Retrieve the selected model](https://developers.openai.com/api/reference/resources/models/methods/retrieve). There is no request body. | [Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create) at `https://api.openai.com`, in JSON mode with `store: false` and no tools. Choose a model that supports these options. |
+| Ollama | [List installed models](https://docs.ollama.com/api/tags) and look for the exact selected ID, including its tag if present. There is no request body. | [Chat API](https://docs.ollama.com/api/chat) in JSON mode with no tools. The default origin is `http://127.0.0.1:11434`; the optional `origin` is restricted to bare numeric loopback HTTP(S) origins. No API key is sent. |
+
+A test proves metadata access, not that the model can draft a valid app.
+Both adapters use fixed routes, reject redirects, cap outgoing JSON and
+decoded response bodies at 512 KiB, and cap returned draft text at 132 KiB.
+Timeout or revocation stops Studio from waiting for the response. Neither
+adapter retries or displays the provider's raw error body. Studio still
+validates the returned JSON before it opens any draft.
+
+For a local-only setup, use a trusted Ollama process with a downloaded local
+model and [disable Ollama cloud features](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features).
+Loopback constrains where Studio connects, not what a local server or a proxy
+does with the request. Keep loopback outside any host proxy. For hosted use,
+`store: false` opts out of retrieving stored Responses and is not a
+zero-retention guarantee. Review your provider's data controls before using
+anything other than fictional goals.
+
+The automated checks use an intercepted OpenAI request and a fictional Ollama
+HTTP server. Live accounts and local model inference have not been tested.

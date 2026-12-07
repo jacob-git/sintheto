@@ -11,3 +11,4 @@ export { createStudioServer } from './studio.mjs';
 export { createTenantServer } from './tenant.mjs';
 export { startTenantProcess } from './tenant-process.mjs';
 export { createHostSessions } from './session.mjs';
+export { createOllamaModelConnection, createOpenAIModelConnection } from './studio-model-adapters.mjs';
