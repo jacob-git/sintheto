@@ -44,8 +44,13 @@ export function createCapabilityRegistry() {
     catalogConnectors() {
       return [...connectors.keys()].sort().map(name => {
         const { operations, permissions } = connectors.get(name);
-        return { name, permissions, operations: Object.fromEntries(Object.keys(operations).sort().map(key =>
-          [key, { input: operations[key].input, rows: operations[key].rows }])) };
+        return { name, permissions, operations: Object.fromEntries(Object.keys(operations).sort().map(key => [key, {
+          mode: operations[key].mode,
+          maxRows: operations[key].maxRows,
+          timeoutMs: operations[key].timeoutMs,
+          input: operations[key].input,
+          ...(operations[key].rows ? { rows: operations[key].rows } : { result: operations[key].result })
+        }])) };
       });
     },
     get(type) { return entries.get(type); },
