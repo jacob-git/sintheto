@@ -186,3 +186,15 @@ response does not replace the current draft.
 The repository tests use a controlled stand-in for a model. End-to-end
 verification against a real provider requires a host adapter, credentials,
 and consent to send synthetic prompts to that provider.
+
+## Connect your own model
+
+Authors can connect a supported model directly inside Studio from **Connect model** (`/__sintheto/studio/model`):
+
+- **Hosted OpenAI-compatible API** (`https://...` or loopback `http://`)
+- **Hosted Gemini API** (`https://...` or loopback `http://`, sending the credential in the `x-goog-api-key` header)
+- **Local model endpoint (Ollama)** (`http://127.0.0.1:...` or `http://localhost:...`, requiring no API key)
+
+Use **Test connection** to verify reachability and discover listed models, update or replace keys at any time if a credential expires, or **Revoke connection** to clear credentials from Studio process memory. Credentials are never written into blueprints, exported JSON, saved drafts, or application records.
+
+Before Studio sends a request to a connected model, **Prepare a model call** / **Prepare with connected model** displays the target provider, endpoint URL, model ID, and the exact outbound JSON context so the author can inspect what is shared and explicitly choose **Approve and send to model**. Apps generated from a connected model execute deterministically in the runtime and remain runnable after disconnecting or revoking the model.

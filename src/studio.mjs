@@ -21,11 +21,13 @@ import { acceptAuthoringResponse, AuthoringMigrationError, authorBlueprint, crea
 import { compareBlueprints, createPreviewWorkspace } from './preview.mjs';
 import { setupCopyPath } from './get-started.mjs';
 import { esc, render } from './render.mjs';
+import { createStudioModelManager, modelProviders } from './studio-model.mjs';
 import { workflowComparisonLabels, workflowReferenceLabels } from './workflow-rules.mjs';
 import { planWorkflowRehearsal, runWorkflowRehearsal } from './workflow-rehearsal.mjs';
 import { maxBlueprintBytes, text } from './validation.mjs';
 
 const blueprints = route + '/blueprints';
+const modelPath = route + '/model';
 const editorScript = readFileSync(new URL('./studio-editor.mjs', import.meta.url), 'utf8');
 const css = `
   :root{color-scheme:light;${tokenCss(lightPalette)};--studio-gutter:clamp(1rem,4vw,3rem)}
@@ -120,7 +122,7 @@ function demoChoices(draft) {
 }
 const previewActor = (draft, actor) => demoChoices(draft).some(choice => choice.id === actor?.id) ? actor : null;
 
-function studioPage(starterCards, draft, revision, error, goal = '', actor = null, provider = false, local = null, showcase = false, recovery = [], importState) {
+function studioPage(starterCards, draft, revision, error, goal = '', actor = null, provider = false, local = null, showcase = false, recovery = [], importState, modelConnection = null) {
   const version = '<input type="hidden" name="revision" value="' + revision + '">';
   const { content, workflow } = editableBlocks(draft);
   const editFields = (content ? '<label for="headline">Home headline</label><input id="headline" name="headline" required maxlength="200" value="' +
@@ -196,14 +198,17 @@ function studioPage(starterCards, draft, revision, error, goal = '', actor = nul
     (draft ? '<p class="hint">Choosing a template replaces the open draft. ' + storageNotice + '</p>' : '') +
     '</div><h3 class="starter-group">Featured walkthroughs</h3><div class="starter-grid">' + featuredStarters + '</div>' +
     '<h3 class="starter-group">More operational and reference starters</h3><div class="starter-grid">' + moreStarters + '</div></section>';
+  const connected = modelConnection?.configured && modelConnection.status !== 'revoked';
   const drafts = '<div class="grid"><section class="card"><h2>Start a draft</h2><form method="post" action="' + route + '/draft">' +
     version + '<label for="goal">What do you want to build?</label><textarea id="goal" name="goal" required maxlength="2000" aria-describedby="examples">' +
     esc(goal) + '</textarea><p class="hint" id="examples">Try: Create an approval tracker called “Equipment Requests” for “Equipment needed”.</p>' +
     (draft ? '<p class="hint">A new draft replaces this one. ' + storageNotice + '</p>' : '') +
     '<div class="actions"><button type="submit">Create draft offline</button>' +
     (provider ? '<button class="secondary" type="submit" formaction="' + route + '/model-draft" aria-describedby="model-note">Create with configured model</button>' : '') +
+    (connected ? '<button class="secondary" type="submit" formaction="' + modelPath + '/prepare" aria-describedby="connected-model-note">Prepare with connected model</button>' : '') +
     '</div>' + (provider ? '<p class="hint" id="model-note">The model option sends this prompt and the runtime capabilities to your configured provider. Do not include secrets or private data.</p>' : '') +
-    '</form><div class="actions"><a href="' + guidePath + '">Guided creation</a><a href="' + handoffPath + '">Use your own AI chat</a></div><details id="studio-import"' + (importState?.retry ? ' open' : '') + '><summary>Import a blueprint file</summary>' +
+    (connected ? '<p class="hint" id="connected-model-note">Connected to <strong>' + esc(modelConnection.model) + '</strong> (' + esc(modelConnection.providerLabel) + ', status: ' + esc(modelConnection.status) + '). Review the provider and exact context before sending.</p>' : '') +
+    '</form><div class="actions"><a href="' + guidePath + '">Guided creation</a><a href="' + handoffPath + '">Use your own AI chat</a><a href="' + modelPath + '">' + (connected ? 'Manage connected model (' + esc(modelConnection.model) + ')' : 'Connect model') + '</a></div><details id="studio-import"' + (importState?.retry ? ' open' : '') + '><summary>Import a blueprint file</summary>' +
     '<p class="hint">Import replaces the open draft. ' + storageNotice + '</p>' +
     '<form method="post" enctype="multipart/form-data" action="' + route + '/import">' + version +
     '<label for="file">Blueprint file</label><input id="file" name="blueprint" type="file" accept=".json,application/json" required>' +
@@ -330,6 +335,83 @@ function handoffPage({ version, draft, flow, message, response, registry, starte
     allowScript: Boolean(flow) };
 }
 
+function modelConnectionPage({ version, connection, pending, message, notice, draft, goal = '' }) {
+  const hidden = (name, value) => '<input type="hidden" name="' + name + '" value="' + esc(value) + '">';
+  const statusLabels = {
+    disconnected: 'Not connected',
+    untested: 'Configured (not tested yet)',
+    connected: 'Connected and verified',
+    invalid: 'Connection check failed',
+    expired: 'Credential expired or rejected',
+    revoked: 'Revoked'
+  };
+  const providerOptions = Object.values(modelProviders).map(spec =>
+    '<option value="' + esc(spec.id) + '"' + (connection.provider === spec.id ? ' selected' : '') + '>' + esc(spec.label) + '</option>'
+  ).join('');
+  const datalist = connection.availableModels.length
+    ? '<datalist id="studio-model-list">' + connection.availableModels.map(id => '<option value="' + esc(id) + '">').join('') + '</datalist>'
+    : '';
+  const statusCard = '<section class="card" aria-labelledby="model-status-heading"><h2 id="model-status-heading">Connection status</h2>' +
+    '<dl class="starter-contract">' +
+    '<div><dt>State</dt><dd><strong>' + esc(statusLabels[connection.status] ?? connection.status) + '</strong></dd></div>' +
+    (connection.configured ? '<div><dt>Provider</dt><dd>' + esc(connection.providerLabel) + '</dd></div>' +
+      '<div><dt>Endpoint</dt><dd><code>' + esc(connection.baseUrl) + '</code></dd></div>' +
+      '<div><dt>Model</dt><dd><code>' + esc(connection.model) + '</code></dd></div>' +
+      '<div><dt>Credential</dt><dd>' + esc(connection.keyHint) + '</dd></div>' +
+      (connection.testedAt ? '<div><dt>Last tested</dt><dd>' + esc(connection.testedAt) + '</dd></div>' : '') : '') +
+    '</dl>' +
+    (connection.lastError ? '<p role="alert" class="error">' + esc(connection.lastError) + '</p>' : '') +
+    (connection.availableModels.length ? '<p class="hint">Available models: ' + connection.availableModels.slice(0, 12).map(id => '<code>' + esc(id) + '</code>').join(', ') + '</p>' : '') +
+    (connection.configured ? '<div class="actions">' +
+      '<form class="inline-form" method="post" action="' + modelPath + '/test">' + hidden('revision', version) +
+      '<button class="secondary" type="submit">Test connection</button></form>' +
+      '<form class="inline-form" method="post" action="' + modelPath + '/revoke">' + hidden('revision', version) +
+      '<button class="secondary" type="submit">Revoke connection</button></form></div>' : '') +
+    '</section>';
+  const reviewCard = pending ? '<section class="card" aria-labelledby="model-review-heading">' +
+    '<h2 id="model-review-heading">Review before sending</h2>' +
+    '<p>Nothing has been sent yet. Confirm the target endpoint and exact outbound JSON below before approving this call.</p>' +
+    '<dl class="starter-contract">' +
+    '<div><dt>Target provider</dt><dd>' + esc(pending.connection.providerLabel) + '</dd></div>' +
+    '<div><dt>Endpoint</dt><dd><code>' + esc(pending.connection.baseUrl) + '</code></dd></div>' +
+    '<div><dt>Model</dt><dd><code>' + esc(pending.connection.model) + '</code></dd></div>' +
+    '<div><dt>Included context</dt><dd>' + (pending.isEdit ? 'Goal, capability catalog, and current blueprint (' + esc(pending.request.base.title) + ')' : 'Goal and capability catalog only') + '. Stored records, preview data, and credentials are never sent.</dd></div>' +
+    '</dl><pre tabindex="0" aria-label="Exact outbound JSON sent to model"><code>' + esc(JSON.stringify(pending.request, null, 2)) + '</code></pre>' +
+    '<div class="actions">' +
+    '<form class="inline-form" method="post" action="' + modelPath + '/send">' + hidden('revision', version) + hidden('token', pending.token) +
+    '<button type="submit">Approve and send to model</button></form>' +
+    '<form class="inline-form" method="post" action="' + modelPath + '/cancel">' + hidden('revision', version) + hidden('token', pending.token) +
+    '<button class="secondary" type="submit">Cancel</button></form></div></section>' : '';
+  const prepareCard = connection.configured && connection.status !== 'revoked' ? '<section class="card" aria-labelledby="model-prepare-heading">' +
+    '<h2 id="model-prepare-heading">Prepare a model call</h2>' +
+    '<form method="post" action="' + modelPath + '/prepare">' + hidden('revision', version) +
+    '<label for="model-goal">What should the model create or change?</label>' +
+    '<textarea id="model-goal" name="goal" required maxlength="2000">' + esc(goal) + '</textarea>' +
+    '<label for="model-mode">Blueprint context</label><select id="model-mode" name="mode"><option value="create">Start a new app</option>' +
+    (draft ? '<option value="edit">Edit the current draft: ' + esc(draft.title) + '</option>' : '') +
+    '</select><button type="submit">Review what will be sent</button></form></section>' : '';
+  const connectCard = '<section class="card" aria-labelledby="model-connect-heading"><h2 id="model-connect-heading">' +
+    (connection.configured ? 'Update or reconnect model' : 'Connect a hosted or local model') + '</h2>' +
+    '<p class="hint">Credentials stay in Studio server memory for this session only and are never saved into blueprints, exports, drafts, or app records. Hosted endpoints require HTTPS (or loopback HTTP for local gateways); Ollama requires loopback HTTP (for example <code>http://127.0.0.1:11434</code>).</p>' +
+    '<form method="post" action="' + modelPath + '/connect">' + hidden('revision', version) +
+    '<label for="model-provider">Provider</label><select id="model-provider" name="provider">' + providerOptions + '</select>' +
+    '<label for="model-url">Endpoint base URL (leave blank for provider default)</label>' +
+    '<input id="model-url" name="baseUrl" type="url" maxlength="300" value="' + esc(connection.baseUrl ?? '') + '" placeholder="https://api.openai.com/v1 or http://127.0.0.1:11434">' +
+    '<label for="model-name">Model ID</label>' +
+    '<input id="model-name" name="model" maxlength="120"' + (connection.availableModels.length ? ' list="studio-model-list"' : '') +
+    ' value="' + esc(connection.model ?? '') + '" placeholder="gpt-4o-mini, gemini-2.5-flash, or llama3.2">' + datalist +
+    '<label for="model-key">API key (hosted providers only' + (connection.configured && connection.requiresKey ? '; leave blank to keep current credential on same endpoint' : '') + ')</label>' +
+    '<input id="model-key" name="apiKey" type="password" autocomplete="off" maxlength="500">' +
+    '<button type="submit">' + (connection.configured ? 'Save and reconnect' : 'Save connection') + '</button></form></section>';
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<title>Connect model | Sintheto Studio</title><style>' + css + '</style></head><body><header class="bar"><div>' +
+    '<a class="brand" href="' + route + '">' + sinthetoMark + 'Back to Studio</a></div></header><main class="handoff">' +
+    '<h1>Connect your own model</h1><p>Configure a hosted or local endpoint for Studio authoring. Apps produced here always run without a model connection or credentials.</p>' +
+    (notice ? '<p role="status" class="recovery">' + esc(notice) + '</p>' : '') +
+    (message ? '<p role="alert" class="error">' + esc(message) + '</p>' : '') +
+    statusCard + reviewCard + prepareCard + connectCard + '</main></body></html>';
+}
+
 async function readStudioForm(req, upload) {
   const limit = upload ? 136 * 1024 : 36 * 1024;
   const contentType = req.headers['content-type'] ?? '';
@@ -416,6 +498,7 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
     throw new RangeError('Studio model timeout must be between 1 and 120000 milliseconds');
   }
   const model = propose && modelAdapter(propose, modelTimeoutMs);
+  const modelManager = createStudioModelManager({ timeoutMs: modelTimeoutMs });
   let modelPending = false;
   const workspace = createPreviewWorkspace({ target, rehearseIntegrations, appThemes: flagshipThemes });
   const savedDrafts = draftDirectory === undefined ? null : createStudioDraftStore(draftDirectory, workspace.registry);
@@ -429,6 +512,8 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
   let pendingImport = null;
   let pendingHandoff = null;
   let pendingGuide = null;
+  let pendingModelCall = null;
+  let modelNotice = '';
   const checkGuideTarget = createPreviewTargetCheck(target, workspace.registry);
   let gallery;
   const editorVersion = () => (savedDrafts ? boot : '') + revision;
@@ -448,7 +533,22 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
       const cards = await (gallery ??= loadStarterCards());
       return { status, body: studioPage(cards, workspace.current(), editorVersion(), error, goal,
         demos.actor(req), Boolean(model), localState(), Boolean(server), recovery,
-        { pending: importCurrent(), retry: action === '/import' && status >= 400 }), autosave: Boolean(active) };
+        { pending: importCurrent(), retry: action === '/import' && status >= 400 }, modelManager.status()), autosave: Boolean(active) };
+    };
+    const showModel = (status, message, notice, goal) => {
+      if (pendingModelCall && pendingModelCall.version !== structureVersion()) pendingModelCall = null;
+      return {
+        status,
+        body: modelConnectionPage({
+          version: editorVersion(),
+          connection: modelManager.status(),
+          pending: pendingModelCall,
+          message,
+          notice,
+          draft: workspace.current(),
+          goal
+        })
+      };
     };
     const guideScreen = (status, warning) => {
       if (pendingGuide?.version !== structureVersion()) pendingGuide = null;
@@ -517,6 +617,11 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
           appReview(saved.definition, saved.current, workspace.registry) + '</main></body></html>' };
       }
       if (action === '') return screen(200);
+      if (url.pathname === modelPath) {
+        const notice = modelNotice;
+        modelNotice = '';
+        return showModel(200, undefined, notice);
+      }
       if (url.pathname === guidePath) return guideScreen(200);
       if (url.pathname === handoffPath) {
         if (!url.searchParams.has('starter')) return flowPage(200);
@@ -600,6 +705,105 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
         }), allowScript: true };
       }
       return screen(404, 'Studio page not found.');
+    }
+    if (url.pathname === modelPath || url.pathname.startsWith(modelPath + '/')) {
+      if (req.headers.origin !== url.origin) return showModel(403, 'Submit from the Studio page.');
+      const sub = url.pathname.slice(modelPath.length);
+      if (!['/connect', '/test', '/revoke', '/prepare', '/send', '/cancel'].includes(sub)) {
+        return showModel(404, 'Studio model action not found.');
+      }
+      try {
+        const form = await readStudioForm(req, false);
+        if (form.get('revision') !== editorVersion()) {
+          return showModel(409, 'The draft changed. Review the current workspace before continuing.');
+        }
+        if (sub === '/connect') {
+          pendingModelCall = null;
+          modelManager.connect({
+            provider: form.get('provider'),
+            baseUrl: form.get('baseUrl'),
+            model: form.get('model'),
+            apiKey: form.get('apiKey')
+          });
+          modelNotice = 'Model connection saved. Use Test connection before authoring.';
+          return { status: 303, body: 'Model connection saved.', headers: { location: modelPath } };
+        }
+        if (sub === '/test') {
+          const tested = await modelManager.testConnection();
+          if (!tested.ok) return showModel(502, tested.message);
+          modelNotice = 'Connection verified (' + tested.models.length + ' model(s) listed).';
+          return { status: 303, body: 'Connection verified.', headers: { location: modelPath } };
+        }
+        if (sub === '/revoke') {
+          pendingModelCall = null;
+          modelManager.revoke();
+          modelNotice = 'Model connection revoked and credential cleared.';
+          return { status: 303, body: 'Connection revoked.', headers: { location: modelPath } };
+        }
+        if (sub === '/prepare') {
+          const connection = modelManager.status();
+          if (!connection.configured || connection.status === 'revoked') {
+            return showModel(409, 'Connect a model endpoint before preparing a call.');
+          }
+          const goalInput = form.get('goal');
+          const mode = form.get('mode') ?? 'create';
+          const previous = workspace.current();
+          if (!['create', 'edit'].includes(mode)) return showModel(422, 'Choose a valid blueprint context.');
+          if (mode === 'edit' && !previous) return showModel(422, 'Create or open a draft before editing it with a model.');
+          const isEdit = mode === 'edit';
+          const request = createAuthoringRequest({
+            goal: goalInput,
+            existing: isEdit ? previous : undefined,
+            registry: workspace.registry
+          });
+          pendingModelCall = { request, connection, isEdit, token: randomUUID(), version: structureVersion() };
+          return { status: 303, body: 'Call prepared for review.', headers: { location: modelPath } };
+        }
+        if (pendingModelCall?.version !== structureVersion()) pendingModelCall = null;
+        if (!pendingModelCall || form.get('token') !== pendingModelCall.token) {
+          return showModel(409, 'This prepared model call is no longer current. Prepare a new request first.');
+        }
+        if (sub === '/cancel') {
+          pendingModelCall = null;
+          modelNotice = 'Prepared model call canceled. Nothing was sent.';
+          return { status: 303, body: 'Canceled.', headers: { location: modelPath } };
+        }
+        if (modelPending) return showModel(409, 'A model request is already running.', undefined, pendingModelCall.request.goal);
+        const call = pendingModelCall;
+        pendingModelCall = null;
+        const previous = workspace.current();
+        modelPending = true;
+        let result;
+        try {
+          result = await authorBlueprint({
+            goal: call.request.goal,
+            existing: call.isEdit ? previous : undefined,
+            registry: workspace.registry,
+            propose: reqPayload => modelManager.propose(reqPayload)
+          });
+        } finally {
+          modelPending = false;
+        }
+        if (editorVersion() !== form.get('revision')) {
+          return showModel(409, 'This draft changed while waiting for the model. Review the draft before applying.');
+        }
+        if (result.kind === 'unsupported') {
+          return showModel(422, 'The connected model could not prepare a draft: ' + result.reason, undefined, call.request.goal);
+        }
+        const nextHead = call.isEdit && active ? savedDrafts.save(result.definition, { active }) : null;
+        if (!call.isEdit) {
+          starterFixtures = [];
+          activeStarterId = null;
+        }
+        workspace.replace(result.definition, call.isEdit ? previous : undefined, call.isEdit ? starterFixtures : []);
+        active = nextHead;
+        structureChange = null;
+        pendingImport = null;
+        revision++;
+        return { status: 303, body: 'Draft ready.', headers: { location: route } };
+      } catch (error) {
+        return showModel(error instanceof StaleStudioSaveError ? 409 : 422, error.message);
+      }
     }
     if (url.pathname === guidePath) {
       if (req.headers.origin !== url.origin) return guideScreen(403, 'Submit from the Studio page.');
