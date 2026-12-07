@@ -101,3 +101,11 @@ release. For structural definition changes, verify the restored copy
 with a separate managed release directory; the existing ledger's strict
 rollback contract cannot be bypassed. App or collection renames, live
 upgrades, and a production database migration are outside this command.
+
+## Production storage and worker model
+
+For deployments that need concurrent request writes, optimistic collection concurrency, and crash-safe single-active-worker coordination on shared local storage without adding third-party database drivers, use `createCoordinatedStorage` in [storage-coordinated.mjs](../src/storage-coordinated.mjs):
+
+- **Atomic collection updates & optimistic concurrency**: `updateAtomic(scope, app, collection, mutator)` acquires an exclusive lockfile in `.locks/`, reads the latest rows and collection version from `.versions/`, applies `mutator`, writes via temp file + rename, and bumps the version atomically. Direct versioned writes (`saveVersioned(..., expectedVersion)`) fail closed with `StorageConflictError` when another writer committed first.
+- **Worker lease ownership**: background workers call `acquireWorkerLease(workerId, { task })`, `renewWorkerLease(workerId, token)`, and `releaseWorkerLease(workerId, token)` backed by `<task>.lease.json`. Only one active worker holds a lease at a time; if a worker crashes or stalls past `leaseMs`, a restarted or standby worker reclaims the expired lease (`reclaimedFrom`) and resumes pending durable jobs cleanly.
+- **Zero-dependency database boundary**: because Sintheto keeps zero third-party runtime dependencies (`AGENTS.md`), hosts running multi-node clusters should implement the synchronous/coordinated storage interface (`read`, `save`, `writeReceipt`, plus optional leases) inside host glue rather than pulling external drivers into the core runtime.
