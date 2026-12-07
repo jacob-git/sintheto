@@ -14,3 +14,4 @@ export { mappingConversions, previewConnectorMapping, validateConnectorMapping }
 export { createDeliveryQueue } from './delivery-jobs.mjs';
 export { createSyncEngine, signWebhookPayload, verifyWebhookSignature } from './connector-sync.mjs';
 export { compatibilityMatrix, diagnoseCompatibility } from './compatibility.mjs';
+export { createLocalAudit, createProductionAudit, traceReleaseAndActions } from './audit.mjs';

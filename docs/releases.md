@@ -142,3 +142,11 @@ It is not proof of production identity, live connector grants, immutable
 retention, or cryptographic signatures. An operator with unrestricted
 filesystem write access could edit the ledger outside Sintheto. Use
 host-controlled directories and restrict direct operator access.
+
+## Production audit, retention, and traceability
+
+For environments that need tamper-evident audit retention and release-to-action traceability across restarts, use `createProductionAudit` and `traceReleaseAndActions` in [audit.mjs](../src/audit.mjs):
+
+- **Hash-chained JSONL with optional HMAC signatures**: `createProductionAudit({ directory, retentionDays, signingSecret })` records normalized governance and action metadata (`eventType`, `actor`, `appId`, `releaseId`, `definitionHash`, `action`, `recordId`, `checksPassed`, `capabilities`, `correlationId`) while omitting form inputs and secrets. Each entry chains `prevHash` -> `entryHash` (`SHA-256`) and signs `entryHash` when `signingSecret` is configured.
+- **Verification and retention archival**: `verifyChain()` detects modified lines, broken hash chains, or invalid HMAC signatures. `pruneExpired()` archives expired entries to `production.audit.archive.<timestamp>.jsonl` while updating `initialPrevHash` so active chain verification remains valid.
+- **End-to-end release trace**: `traceReleaseAndActions({ releaseDirectory, auditDirectory, releaseId })` joins the release ledger snapshot (exact definition hashes, access policy, entity list, capability pin, preparer/approver reviews) with matching production audit entries for a release or record ID.
