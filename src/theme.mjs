@@ -30,7 +30,7 @@ export function createTheme(spec = 'light', registry) {
   const base = presets.get(Object.hasOwn(spec, 'base') ? spec.base : 'light');
   if (!base) throw new Error('Unknown theme preset; use light or midnight.');
   const { typography = 'system', density = 'comfortable' } = spec;
-  if (!['system', 'humanist'].includes(typography)) throw new Error('Theme typography must be system or humanist.');
+  if (!['system', 'humanist', 'editorial'].includes(typography)) throw new Error('Theme typography must be system, humanist or editorial.');
   if (!['comfortable', 'compact'].includes(density)) throw new Error('Theme density must be comfortable or compact.');
   const tokens = Object.freeze({ ...base.tokens, ...tokenMap(Object.hasOwn(spec, 'tokens') ? spec.tokens : {}, 'Theme tokens') });
   const components = new Map();

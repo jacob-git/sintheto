@@ -1,4 +1,6 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, realpath } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { appPages } from './application.mjs';
 
 const entries = [
@@ -37,6 +39,22 @@ export const showcaseStarters = new Map([
 export const sampleRemixStarter = id => showcaseStarters.get(id);
 
 const readJson = async path => JSON.parse(await readFile(new URL(path, import.meta.url), 'utf8'));
+const starterFiles = entries.map(entry => fileURLToPath(new URL(entry.file, import.meta.url)));
+
+export async function isShippedStarterFile(filePath) {
+  try {
+    const resolved = await realpath(resolve(filePath));
+    const shipped = await Promise.all(starterFiles.map(path => realpath(path).catch(() => null)));
+    return shipped.includes(resolved);
+  } catch {
+    return false;
+  }
+}
+
+export async function starterAppIds() {
+  const definitions = await Promise.all(entries.map(entry => readJson(entry.file)));
+  return definitions.map(definition => definition.id);
+}
 
 export async function loadStarterBlueprint(id) {
   const entry = entries.find(template => template.id === id);

@@ -56,7 +56,9 @@ test('Admin Operations enforces request ownership and review permission in both 
   assert.ok(rehearsal.includes('<th scope="row">Signed out</th><td>Not applicable</td><td>Denied</td><td>Denied</td><td>0 of 1</td><td>0 of 1</td>'));
   assert.ok(rehearsal.includes('<th scope="row">requester</th><td>Listed</td><td>Allowed</td><td>Allowed</td><td>1 of 1</td><td>0 of 1</td>'));
   assert.ok(rehearsal.includes('<th scope="row">reviewer</th><td>Not listed</td><td>Allowed</td><td>Allowed</td><td>0 of 1</td><td>1 of 1</td>'));
-  assert.match((await get(app, mia)).html, /Visible requests<\/dt><dd>2<\/dd>/);
+  const miaHome = (await get(app, mia)).html;
+  assert.match(miaHome, /data-density="compact"[^>]+--sin-accent:#33475b/);
+  assert.match(miaHome, /Visible requests<\/dt><dd>2<\/dd>/);
   const queue = await get(app + '/queue', mia);
   assert.match(queue.html, /Read-only shipment dashboard access/);
   assert.doesNotMatch(queue.html, /name="next"|Reserve the training workspace/);

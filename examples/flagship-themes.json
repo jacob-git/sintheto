@@ -62,5 +62,69 @@
       "focus": "#994525",
       "radius": 18
     }
+  },
+  "asset-register": {
+    "density": "compact",
+    "tokens": {
+      "canvas": "#f3f6f2",
+      "navigationSurface": "#e7eee6",
+      "text": "#1c2b21",
+      "muted": "#465a4c",
+      "border": "#d1ded2",
+      "inputBorder": "#5c7462",
+      "accent": "#25603b",
+      "accentSurface": "#e3f1e7",
+      "accentText": "#1a4a2c",
+      "focus": "#25603b",
+      "radius": 10
+    }
+  },
+  "ministry-hub": {
+    "typography": "humanist",
+    "tokens": {
+      "canvas": "#faf5f6",
+      "navigationSurface": "#f3e8eb",
+      "text": "#311c26",
+      "muted": "#634955",
+      "border": "#e5d3da",
+      "inputBorder": "#886575",
+      "accent": "#8b2c54",
+      "accentSurface": "#f7e4ec",
+      "accentText": "#6e1f41",
+      "focus": "#8b2c54",
+      "radius": 20
+    }
+  },
+  "admin-operations": {
+    "density": "compact",
+    "tokens": {
+      "canvas": "#f2f4f7",
+      "navigationSurface": "#e5e9f0",
+      "text": "#19202b",
+      "muted": "#4a5565",
+      "border": "#d3dae3",
+      "inputBorder": "#627083",
+      "accent": "#33475b",
+      "accentSurface": "#e4eaf1",
+      "accentText": "#223242",
+      "focus": "#33475b",
+      "radius": 8
+    }
+  },
+  "resource-hub": {
+    "typography": "editorial",
+    "tokens": {
+      "canvas": "#faf8f2",
+      "navigationSurface": "#f2ede1",
+      "text": "#2b2418",
+      "muted": "#5c5240",
+      "border": "#e2dac8",
+      "inputBorder": "#7d7057",
+      "accent": "#7a5311",
+      "accentSurface": "#f4ead4",
+      "accentText": "#5d3e0a",
+      "focus": "#7a5311",
+      "radius": 14
+    }
   }
 }

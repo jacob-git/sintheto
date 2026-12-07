@@ -7,7 +7,7 @@ import { createAppServer } from './server.mjs';
 import { createLocalAudit } from './audit.mjs';
 import { acceptAuthoringResponse, authorBlueprint, createAuthoringRequest } from './authoring.mjs';
 import { createStudioServer, mountShowcaseStudio } from './studio.mjs';
-import { loadStarter, showcaseStarters } from './starter-templates.mjs';
+import { isShippedStarterFile, loadStarter, showcaseStarters } from './starter-templates.mjs';
 import { loadSampleBlueprints } from './sample-blueprints.mjs';
 import flagshipThemes from '../examples/flagship-themes.json' with { type: 'json' };
 import { createDraftPreviewServer, createMemoryStorage } from './preview.mjs';
@@ -106,7 +106,9 @@ async function run() {
     if (!input || positionals.length !== 2 || Object.keys(values).some(key => !['base', 'port', ...targetFlags].includes(key))) throw new Error(usage);
     const draft = JSON.parse(await readInput(input));
     const base = values.base === undefined ? undefined : JSON.parse(await readInput(values.base));
-    const server = createDraftPreviewServer({ draft, base, target, rehearseIntegrations });
+    const appThemes = await isShippedStarterFile(input) && Object.hasOwn(flagshipThemes, draft?.id)
+      ? { [draft.id]: flagshipThemes[draft.id] } : undefined;
+    const server = createDraftPreviewServer({ draft, base, target, rehearseIntegrations, appThemes });
     server.once('error', error => { console.error('Sintheto:', error.message); process.exitCode = 1; });
     server.listen(parsePort('3001'), '127.0.0.1', () => {
       console.log('Sintheto draft preview: http://127.0.0.1:' + server.address().port + '/__sintheto/preview');

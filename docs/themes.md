@@ -7,11 +7,11 @@ node src/cli.mjs serve ./apps --theme midnight
 node src/cli.mjs serve ./apps --theme-file examples/midnight-theme.json
 ```
 
-Open the Equipment Requests app to see the example's workflow-specific styling. The showcase uses the palettes in [flagship-themes.json](../examples/flagship-themes.json) for its four demos. The same palettes appear in Studio's app previews. With no flags, `serve` applies those palettes to recognized bundled examples and uses the light theme for other apps. Either CLI flag applies its theme to every app in that run.
+Open the Equipment Requests app to see the example's workflow-specific styling. The showcase and Studio use the distinct palettes in [flagship-themes.json](../examples/flagship-themes.json) across all four showcase demos and all eight Studio starters. The `preview` command applies the matching palette when given a shipped starter file, while custom files and drafted apps keep the host's default theme. With no flags, `serve` applies those palettes to recognized bundled demos and uses the light theme for other apps. Either CLI flag applies its theme to every app in that run.
 
 Embedded hosts can pass a preset or theme object as `theme` in `createAppServer`. To set a theme for an individual app, pass `appThemes` keyed by app ID, such as `{ northline: { density: 'compact' } }`. Apps without an entry use the host's `theme`.
 
-A theme file accepts `base` (`light` or `midnight`, default `light`), global `tokens`, and `components`. Set `typography` to `humanist` to use the alternate system font stack. Set `density` to `compact` to tighten panel gaps and record spacing. The defaults are `system` and `comfortable`. Component overrides are keyed by registered capability type (for example `workflow` or `entity-list`). They apply only within that rendered component; a nested capability's overrides take precedence for the tokens it sets. Optional capabilities must be enabled by the host before their types can be used in a theme.
+A theme file accepts `base` (`light` or `midnight`, default `light`), global `tokens`, and `components`. Set `typography` to `humanist` for the alternate sans-serif stack, or `editorial` for serif headings and looser line height. Set `density` to `compact` to tighten panel gaps and record spacing. The defaults are `system` and `comfortable`. Component overrides are keyed by registered capability type (for example `workflow` or `entity-list`). They apply only within that rendered component; a nested capability's overrides take precedence for the tokens it sets. Optional capabilities must be enabled by the host before their types can be used in a theme.
 
 | Tokens | Use |
 | --- | --- |

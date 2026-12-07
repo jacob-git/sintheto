@@ -30,6 +30,7 @@ test('ministry starter schedules a service, fills the roster, and exposes a read
   assert.match(await get(studio), /Church Ministry Hub template/);
   assert.equal((await post(studio + '/template', { template: 'church-ministry', revision: 0 })).status, 303);
   const home = await get(app);
+  assert.match(home, /data-typography="humanist" data-density="comfortable"[^>]+--sin-accent:#8b2c54/);
   assert.match(home, /Open slots<\/dt><dd>2<\/dd>/);
   assert.match(home, /Covered slots<\/dt><dd>3<\/dd>/);
 

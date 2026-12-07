@@ -111,6 +111,7 @@ test('Studio starter apps are selectable, interactive, editable, and export only
   };
   const use = (template, revision) => post(studio + '/template', { template, revision: String(revision) });
   const page = await get(studio);
+  assert.match(page, /--sin-accent:#5234bc/);
   assert.match(page, /Start with a template/);
   assert.match(page, /<strong>Make every purchase traceable\.<\/strong><ul><li>Spend overview<\/li><li>Request a purchase<\/li><li>Review queue<\/li><\/ul>/);
   for (const name of ['Purchase approvals', 'Service desk', 'Asset register', 'Team resource hub']) {
@@ -157,6 +158,7 @@ test('Studio starter apps are selectable, interactive, editable, and export only
 
   assert.equal((await use('asset-register', 2)).status, 303);
   const assets = await get('/asset-register?equipment.filter-available=false');
+  assert.match(assets, /data-density="compact"[^>]+--sin-accent:#25603b/);
   assert.match(assets, /Portable inspection camera/);
   assert.doesNotMatch(assets, /Thermal label printer/);
   const detail = assets.match(/href="(\/asset-register\?[^"]+selection%3Aasset[^"]+)"/)[1].replaceAll('&amp;', '&');
@@ -171,7 +173,8 @@ test('Studio starter apps are selectable, interactive, editable, and export only
   assert.doesNotMatch(exportText, /Thermal label printer|Travel scanner/);
 
   assert.equal((await use('resource-hub', 3)).status, 303);
-  assert.match(await get('/resource-hub'), /class="app-body editorial-app"/);
+  const resourceHome = await get('/resource-hub');
+  assert.match(resourceHome, /class="app-body editorial-app" data-typography="editorial"[^>]+--sin-accent:#7a5311/);
   assert.match(await get('/resource-hub/first-week'), /Days 2–3/);
   assert.match(await get('/resource-hub/agreements'), /Write down decisions/);
   const edited = await post(studio + '/edit', { revision: '4', title: 'Dispatch handbook', design: 'workspace',
@@ -219,4 +222,22 @@ test('Studio opens every starter blueprint and imports the Northline download wi
   assert.equal(await (await fetch(origin + studio + '/export')).text(), body);
   const register = await (await fetch(origin + '/northline/register')).text();
   assert.doesNotMatch(register, /Vehicle safety inspection kits/);
+});
+
+test('Studio applies the default theme to custom drafted apps while keeping Studio violet', async t => {
+  const server = createStudioServer();
+  const ready = once(server, 'listening');
+  server.listen(0, '127.0.0.1');
+  await ready;
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  assert.match(await (await fetch(origin + studio)).text(), /--sin-accent:#5234bc/);
+  const created = await fetch(origin + studio + '/draft', {
+    method: 'POST', headers: { origin }, redirect: 'manual',
+    body: new URLSearchParams({ revision: '0', goal: 'Create a website called "Harbor Studio" with "Welcome to Harbor Studio."' })
+  });
+  assert.equal(created.status, 303);
+  const drafted = JSON.parse(await (await fetch(origin + studio + '/export')).text());
+  const preview = await (await fetch(origin + '/' + drafted.id)).text();
+  assert.match(preview, /data-typography="system" data-density="comfortable"[^>]+--sin-accent:#5234bc/);
 });

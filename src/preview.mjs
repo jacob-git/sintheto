@@ -245,8 +245,8 @@ export function createPreviewWorkspace({ target, rehearseIntegrations = false, a
   };
 }
 
-export function createDraftPreviewServer({ draft, base, target, rehearseIntegrations }) {
-  const workspace = createPreviewWorkspace({ target, rehearseIntegrations });
+export function createDraftPreviewServer({ draft, base, target, rehearseIntegrations, appThemes } = {}) {
+  const workspace = createPreviewWorkspace({ target, rehearseIntegrations, appThemes });
   workspace.replace(draft, base);
   return workspace.runtime();
 }

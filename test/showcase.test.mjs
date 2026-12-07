@@ -252,6 +252,9 @@ test('one showcase serves four curated workspaces with independent fixtures and 
   assert.match(onboardingPreview, /--sin-accent:#994525/);
   assert.match(onboardingPreview, /Meridian inventory workspace/);
   assert.doesNotMatch(onboardingPreview, /Alder second site/);
+  assert.equal(await post(studio + '/template', { template: 'resource-hub', revision: '2' }), 303);
+  assert.match(await get(studio), /--sin-accent:#5234bc/);
+  assert.match(await get(studio + '/apps/resource-hub'), /class="app-body editorial-app" data-typography="editorial"[^>]+--sin-accent:#7a5311/);
 
   await close();
   const fresh = await startShowcase(t, root);

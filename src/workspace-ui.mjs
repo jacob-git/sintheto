@@ -4,6 +4,9 @@ export const appCss = `
 .app-body{--gutter:clamp(1rem,4vw,3.5rem);--panel-padding:clamp(1rem,2.5vw,1.65rem);margin:0;min-height:100vh;background:var(--sin-canvas);color:var(--sin-text);font:1rem/1.55 ${uiFont}}
 .app-body[data-typography="humanist"]{font-family:"Avenir Next","Segoe UI",Arial,sans-serif}
 .app-body[data-typography="humanist"] :is(h1,.ops-metrics dd,.app-identity,.app-nav a[aria-current="page"]){font-weight:700}
+.app-body[data-typography="editorial"]{line-height:1.65}
+.app-body[data-typography="editorial"] :is(h1,h2,h3,.app-identity){font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;letter-spacing:-.02em;font-weight:700}
+.app-body[data-typography="editorial"] .content-pattern>header h2{letter-spacing:-.025em}
 .app-body[data-density="compact"]{--panel-padding:clamp(.9rem,2vw,1.25rem);--app-panel-gap:.85rem;--app-row-gap:.5rem;--app-row-padding:.65rem;--app-cell-padding:.48rem}
 .app-body *{box-sizing:border-box}
 .app-body main{width:min(100%,74rem);min-width:0;margin-inline:auto;padding:clamp(1.8rem,5vw,4rem) var(--gutter) 4rem}

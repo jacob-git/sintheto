@@ -392,6 +392,7 @@ test('theme configuration accepts typed tokens and fails closed on unknown data'
   const registry = createBuiltinRegistry();
   assert.equal(createTheme('midnight').scheme, 'dark');
   assert.equal(createTheme({ typography: 'humanist', density: 'compact' }).typography, 'humanist');
+  assert.equal(createTheme({ typography: 'editorial' }).typography, 'editorial');
   assert.equal(tokenCss(createTheme({ tokens: { radius: 0 } }).tokens).endsWith('--sin-radius:0px'), true);
   for (const input of [
     'unknown', { base: null }, { tokens: null }, { style: 'red' }, { tokens: { radius: '4px' } },
@@ -445,8 +446,14 @@ test('translation dictionaries are validated and number display follows the nego
 });
 
 test('built-in and flagship themes meet text, control and keyboard focus contrast thresholds', async () => {
-  const { createTheme } = await import('../src/theme.mjs');
+  const { createTheme, defaultTheme } = await import('../src/theme.mjs');
+  const { starterAppIds } = await import('../src/starter-templates.mjs');
   const { default: flagships } = await import('../examples/flagship-themes.json', { with: { type: 'json' } });
+  const starters = await starterAppIds();
+  for (const id of starters) assert.ok(Object.hasOwn(flagships, id), 'missing starter theme: ' + id);
+  const accents = Object.values(flagships).map(spec => spec.tokens.accent.toLowerCase());
+  assert.equal(new Set(accents).size, accents.length, 'starter accents must be distinct');
+  assert.ok(!accents.includes(defaultTheme.tokens.accent.toLowerCase()), 'starter accents must stay distinct from default violet');
   const luminance = color => [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16) / 255)
     .map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
     .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
@@ -458,7 +465,8 @@ test('built-in and flagship themes meet text, control and keyboard focus contras
     };
     for (const [text, bg] of [
       ['text', 'canvas'], ['text', 'surface'], ['text', 'accentSurface'],
-      ['muted', 'surface'], ['muted', 'canvas'], ['accent', 'surface'], ['accent', 'canvas'], ['accentText', 'accentSurface']
+      ['muted', 'surface'], ['muted', 'canvas'], ['accent', 'surface'], ['accent', 'canvas'],
+      ['accentText', 'accentSurface'], ['accentText', 'surface'], ['accentText', 'canvas']
     ]) assert.ok(ratio(text, bg) >= 4.5, name + ': ' + text + ' vs ' + bg);
     for (const color of ['focus', 'inputBorder']) {
       for (const bg of ['canvas', 'surface', 'accentSurface']) assert.ok(ratio(color, bg) >= 3, name + ': ' + color + ' vs ' + bg);

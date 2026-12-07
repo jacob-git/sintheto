@@ -208,3 +208,40 @@ test('opt-in connector rehearsal renders both outcomes without enabling live ope
   assert.deepEqual(workspace.current(), draft);
   assert.equal(spawnSync(process.execPath, ['src/cli.mjs', 'catalog', '--rehearse-integrations']).status, 1);
 });
+
+test('preview CLI applies starter themes only for shipped starter files', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'sintheto-preview-theme-'));
+  const customPath = join(root, 'resource-hub.json');
+  await writeFile(customPath, await readFile('examples/templates/resource-hub.json', 'utf8'));
+  const launch = async file => {
+    const child = spawn(process.execPath, ['src/cli.mjs', 'preview', file, '--port', '0'], {
+      cwd: process.cwd(), stdio: ['ignore', 'pipe', 'inherit']
+    });
+    t.after(async () => {
+      if (child.exitCode === null && child.signalCode === null) {
+        const exited = once(child, 'exit');
+        child.kill();
+        await exited;
+      }
+    });
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('preview did not start')), 5000);
+      let output = '';
+      child.stdout.on('data', chunk => {
+        output += chunk;
+        const match = /http:\/\/127\.0\.0\.1:\d+/.exec(output);
+        if (match) { clearTimeout(timer); resolve(match[0]); }
+      });
+      child.once('error', error => { clearTimeout(timer); reject(error); });
+      child.once('exit', code => { clearTimeout(timer); reject(new Error('preview exited: ' + code)); });
+    });
+  };
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  const starterUrl = await launch('examples/templates/resource-hub.json');
+  assert.match(await (await fetch(starterUrl + '/__sintheto/preview')).text(), /--sin-accent:#5234bc/);
+  assert.match(await (await fetch(starterUrl + '/resource-hub')).text(), /data-typography="editorial"[^>]+--sin-accent:#7a5311/);
+
+  const customUrl = await launch(customPath);
+  assert.match(await (await fetch(customUrl + '/resource-hub')).text(), /data-typography="system"[^>]+--sin-accent:#5234bc/);
+});
