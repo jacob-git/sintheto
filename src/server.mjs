@@ -1,3 +1,4 @@
+import { createActionConfirmations } from './action-confirmation.mjs';
 import { canReadApp, canWriteApp, checkedActor, filterWorkflowRecords } from './access.mjs';
 import { createServer } from 'node:http';
 import { performance } from 'node:perf_hooks';
@@ -97,6 +98,7 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
   const scriptHeaders = { 'content-security-policy': headers['content-security-policy'] + "; script-src 'self'" };
   const studioEditorHeaders = { 'content-security-policy': scriptHeaders['content-security-policy'] + "; connect-src 'self'" };
   const showcaseStudio = mountStudio?.(server);
+  const confirmations = createActionConfirmations();
   let pending = 0;
   const handleRequest = async (req, res) => {
     let observedApp, observedAction, safeGet, actionReturn, checkChange;
@@ -224,7 +226,11 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
       const renderPage = (status, page, record, formIssue) => {
         const locale = localize(app, req.headers['accept-language']);
         const languageHeaders = { ...appHeaders, 'content-language': locale.lang, vary: 'Accept-Language' };
-        const context = { ...entityAccess, query: url.searchParams, formIssue, renderedAt: now() };
+        const confirmation = req.method === 'GET' && status === 200 ? confirmations.take({
+          cookie: req.headers.cookie, url: url.pathname + url.search, actor,
+          canSee: (block, id) => readRecords(block).some(row => row.id === id)
+        }) : undefined;
+        const context = { ...entityAccess, query: url.searchParams, formIssue, confirmation, renderedAt: now() };
         return respond(res, status, render(app, page, appRegistry, readRecords, record, context, pageTheme, locale, presentation), languageHeaders);
       };
       if (req.method === 'GET') {
@@ -308,7 +314,10 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
       const location = intakePage && result?.createdRecord ?
         pagePath(appId, block.detailPage, result.createdRecord, appPrefix) + '#main-content' :
         pagePath(appId, page.id, undefined, appPrefix) + search + anchor;
-      return redirect(res, location, previewReview ? appHeaders : {});
+      const cookie = block.type === 'workflow' && confirmations.issue({
+        location, actor, blockId: block.id, outcome: result?.confirmation, secure: Boolean(req.socket.encrypted)
+      });
+      return redirect(res, location, { ...(previewReview ? appHeaders : {}), ...(cookie ? { 'set-cookie': cookie } : {}) });
     } catch (error) {
       if ((error instanceof CollectionLimitError || error instanceof DefinitionLimitError) && !res.headersSent) {
         return problem(res, 507, error.message, actionReturn ?? safeGet);

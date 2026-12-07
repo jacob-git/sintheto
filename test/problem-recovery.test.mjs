@@ -37,6 +37,7 @@ test('failed split intake links to its queue without claiming the save failed or
   assert.equal(response.status, 500);
   assert.equal(response.headers.get('cache-control'), 'no-store');
   assert.equal(response.headers.get('location'), null);
+  assert.equal(response.headers.get('set-cookie'), null);
   const html = await response.text();
   assert.match(html, /<h1 id="problem-heading">Request could not be completed<\/h1>/);
   assert.match(html, /could not confirm this change[\s\S]*Check whether your change was saved/);

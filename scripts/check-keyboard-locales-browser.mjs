@@ -75,7 +75,7 @@ try {
   const invalid = await submit(send);
   assert.equal(invalid.status(), 422);
   assert.equal(invalid.headers()['content-language'], 'es');
-  assert.equal(await name.evaluate(el => el === document.activeElement), true);
+  await page.waitForFunction(() => document.activeElement?.name === 'text');
   assert.equal(await name.getAttribute('aria-invalid'), 'true');
   const error = await name.getAttribute('aria-describedby');
   assert.equal(await page.locator('#' + error).textContent(), 'Escribe entre 1 y 200 caracteres.');
@@ -87,10 +87,12 @@ try {
   const rowId = await row.getAttribute('id');
   assert.equal(await row.evaluate(el => el === document.activeElement), true);
   assert.match(await row.innerText(), /Lucía[\s\S]*En lista de espera/);
+  assert.equal(await row.getByRole('status').textContent(), 'Solicitud enviada.');
   await submit(row.getByRole('button', { name: /^Confirmada · Lucía/ }));
   assert.equal(await row.getAttribute('id'), rowId);
   assert.equal(await row.evaluate(el => el === document.activeElement), true);
   assert.equal(await row.locator('.record-state').textContent(), 'Confirmada');
+  assert.equal(await row.getByRole('status').textContent(), 'Decisión guardada.');
   await submit(row.getByRole('button', { name: /^Llegada registrada · Lucía/ }));
   assert.equal(await row.locator('.record-state').textContent(), 'Llegada registrada');
   await screenshot('spanish-checked-in');

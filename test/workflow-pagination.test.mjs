@@ -39,14 +39,14 @@ test('workflow pagination applies after record permissions and preserves the pag
     ['fixture-reviewer', { id: 'reviewer', roles: ['reviewer'] }]
   ]);
   const server = createAppServer({ registry, storage, getDefinitions: () => ({ apps: new Map([[app.id, app]]), errors: [] }),
-    authenticate: request => sessions.get(request.headers.cookie) });
+    authenticate: request => sessions.get(request.headers.cookie?.split(';')[0]) });
   const ready = once(server, 'listening');
   server.listen(0, '127.0.0.1');
   await ready;
   t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
   const base = 'http://127.0.0.1:' + server.address().port;
-  const read = async (query, who = 'requester') => {
-    const response = await fetch(base + '/desk/queue' + query, { headers: { cookie: 'fixture-' + who } });
+  const read = async (query, who = 'requester', confirmation = '') => {
+    const response = await fetch(base + '/desk/queue' + query, { headers: { cookie: 'fixture-' + who + confirmation } });
     assert.equal(response.status, 200);
     return response.text();
   };
@@ -82,7 +82,12 @@ test('workflow pagination applies after record permissions and preserves the pag
     body: new URLSearchParams(workflowFields(await read(queue, 'reviewer'), '/desk/requests/item-e', { current: 'submitted', next: 'approved', _sintheto_focus: 'record' }))
   });
   assert.equal(filteredReview.headers.get('location'), '/desk/queue' + queue + '#workflow-filters-requests');
-  const after = await read(queue, 'reviewer');
+  const cookie = '; ' + filteredReview.headers.get('set-cookie').split(';')[0];
+  assert.doesNotMatch(await read(queue + '&success=true', 'reviewer', cookie), /role="status">Decision saved/);
+  assert.doesNotMatch(await read(queue, 'requester', cookie), /role="status">Decision saved/);
+  const after = await read(queue, 'reviewer', cookie);
+  assert.match(after, /id="workflow-filters-requests"[^>]*aria-describedby="workflow-action-confirmation"><p class="workflow-confirmation"[^>]*role="status">Decision saved\./);
+  assert.doesNotMatch(await read(queue, 'reviewer', cookie), /role="status">Decision saved/);
   assert.match(after, /1 matching request<\/p>/);
   assert.match(after, /Own oldest/);
   assert.doesNotMatch(after, /Own newest|Own middle/);

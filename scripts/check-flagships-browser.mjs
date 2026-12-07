@@ -5,8 +5,9 @@ import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createRequire } from 'node:module';
 
-const [project, output, driver] = process.argv.slice(2);
-assert.ok(project && output && driver, 'Usage: node scripts/check-flagships-browser.mjs <repo> <screenshots> <directory-with-browser-packages>');
+const [project, output, driver, only] = process.argv.slice(2);
+assert.ok(project && output && driver, 'Usage: node scripts/check-flagships-browser.mjs <repo> <screenshots> <directory-with-browser-packages> [desktop|phone]');
+assert.ok(!only || ['desktop', 'phone'].includes(only), 'Choose desktop or phone');
 const requireDriver = createRequire(resolve(driver, 'package.json'));
 const { chromium } = requireDriver('playwright');
 const { default: chrome } = await import(requireDriver.resolve('@sparticuz/chromium'));
@@ -17,6 +18,7 @@ console.log('Chromium:', browser.version());
 
 try {
   for (const [mode, viewport] of Object.entries({ desktop: { width: 1280, height: 720 }, phone: { width: 390, height: 844 } })) {
+    if (only && only !== mode) continue;
     const server = spawn(process.execPath, ['src/cli.mjs', 'showcase', '--port', '0'], { cwd: project, stdio: ['ignore', 'pipe', 'inherit'] });
     const context = await browser.newContext({ viewport, ...(mode === 'phone' ? { isMobile: true, hasTouch: true, deviceScaleFactor: 1 } : {}) });
     try {
@@ -41,7 +43,15 @@ try {
         label: document.activeElement.getAttribute('aria-label'),
         text: document.activeElement.textContent.trim().slice(0, 140)
       }));
+      const waitForFocus = (attribute, value) => page.waitForFunction(
+        ([attribute, value]) => document.activeElement?.getAttribute(attribute) === value, [attribute, value]);
       const text = loc => loc.innerText();
+      const confirmation = page.getByRole('status').filter({ hasText: /^Request submitted\.$|^Decision saved\.$/ });
+      async function confirmed(message) {
+        assert.equal(await confirmation.innerText(), message);
+        assert.equal(await confirmation.isVisible(), true);
+        assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-describedby')), await confirmation.getAttribute('id'));
+      }
       const keys = page.keyboard;
       const tabTo = async locator => {
         for (let i = 0; i < 100; i++) {
@@ -72,7 +82,7 @@ try {
       await keys.press('Tab'); assert.equal((await focus()).name, 'amount'); await keys.type('-5');
       await keys.press('Tab'); assert.match((await focus()).text, /Submit and view request/);
       const [bad] = await submit(() => keys.press('Enter'));
-      assert.equal(bad.status(), 422); assert.equal((await focus()).name, 'amount');
+      assert.equal(bad.status(), 422); await waitForFocus('name', 'amount');
       assert.equal(await page.getByLabel('Purchase title').inputValue(), title);
       assert.equal(await page.getByLabel('Department').inputValue(), 'Technology');
       assert.equal(await page.getByLabel('Supplier').inputValue(), 'Example Supply Co.');
@@ -80,7 +90,10 @@ try {
       await keys.press('Control+A'); await keys.type('5000');
       await submit(() => keys.press('Enter'));
       assert.match(page.url(), /\/purchase\/[^/#]+#main-content$/);
-      assert.equal((await focus()).id, 'main-content');
+      await waitForFocus('id', 'main-content');
+      await confirmed('Request submitted.');
+      await page.reload();
+      assert.equal(await confirmation.count(), 0);
       await activate(page.getByRole('link', { name: 'Request a purchase' }).first());
       await tabTo(page.getByLabel('Purchase title')); await keys.type(crates);
       await keys.press('Tab'); await keys.press('F');
@@ -121,7 +134,7 @@ try {
       const [badDecision] = await submit(() => keys.press('Enter'));
       assert.equal(badDecision.status(), 422);
       assert.equal(await page.locator('.workflow-decision-options details[open]').count(), 1);
-      assert.equal((await focus()).name, 'decisionReason');
+      await waitForFocus('name', 'decisionReason');
       const invalidReason = page.locator('textarea[name=decisionReason]:visible');
       assert.equal(await invalidReason.getAttribute('aria-invalid'), 'true');
       assert.equal(await page.locator('.workflow-decision-options [name=approved]:visible').isChecked(), true);
@@ -129,7 +142,8 @@ try {
       await keys.press('Control+A'); await keys.type('Replaces failed equipment');
       await keys.press('Tab'); await keys.press('Tab');
       await submit(() => keys.press('Enter'));
-      assert.equal((await focus()).id, 'workflow-filters-spend');
+      await waitForFocus('id', 'workflow-filters-spend');
+      await confirmed('Decision saved.');
       await page.getByText('No requests match these filters.').waitFor();
       await screenshot('northline-empty');
       await tabTo(filter); await keys.press('Control+A'); await keys.type('QA · Storage');
@@ -199,9 +213,11 @@ try {
       await page.getByRole('button', { name: 'Submit', exact: true }).click();
       const row = () => page.locator('.workflow-rows li').filter({ hasText: fault });
       assert.match(await text(row()), /Reported/);
+      await confirmed('Request submitted.');
       await draft();
       const [duplicate] = await submit(() => page.getByRole('button', { name: 'Submit', exact: true }).click());
-      assert.equal(duplicate.status(), 409); assert.equal((await focus()).name, 'asset');
+      assert.equal(duplicate.status(), 409); await waitForFocus('name', 'asset');
+      assert.equal(await confirmation.count(), 0);
       await go(board); assert.match(await text(boardControl()), /TC-104[\s\S]*On hold/);
       await boardControl().scrollIntoViewIfNeeded();
       await screenshot('hospital-board-on-hold');
@@ -211,14 +227,17 @@ try {
         assert.equal(await text(row().locator('.record-state')), status);
         await go(board); assert.match(await text(boardControl()), /On hold/);
       }
-      await go(app + '/queue');
+      await go(app + '/queue?repairs.q=QA&repairs.state=release-review');
       const location = await row().getAttribute('id');
       await page.evaluate(id => { location.hash = id; }, location);
       // Keyboard enters the row, confirms the return, then activates its first decision.
       await keys.press('Tab'); assert.equal((await focus()).name, 'approved'); await keys.press('Space');
       await keys.press('Tab'); assert.match((await focus()).label, /Returned to service/);
       await submit(() => keys.press('Enter'));
-      assert.equal(await text(row().locator('.record-state')), 'Returned to service');
+      await waitForFocus('id', 'workflow-filters-repairs');
+      await confirmed('Decision saved.');
+      await page.getByText('No requests match these filters.').waitFor();
+      await screenshot('hospital-release-confirmation');
       await go(board); assert.match(await text(boardControl()), /Available/);
       await boardControl().scrollIntoViewIfNeeded();
       await screenshot('hospital-board-available');

@@ -69,3 +69,32 @@ keyboard focus led to the recovery link in both viewports.
 Run `node --test test/problem-recovery.test.mjs` to reproduce the unconfirmed
 save and to check that missing and inaccessible records return the same response.
 The cases use only in-memory fictional records.
+
+## Confirming a saved change
+
+On December 7, 2026, Chromium 131.0.6778.0 passed the full flagship walkthrough
+at 1280 × 720 and 390 × 844. Northline intake confirmed the save beside the
+new request's heading. Facilities confirmed it on the new work-order row.
+In both queues, a decision that removed the last matching row kept the
+current filters and moved keyboard focus back to the controls. The focused
+controls referenced the confirmation, and the empty state remained visible.
+Invalid input and the duplicate-fault conflict did not show success.
+Reloading a saved record did not repeat the confirmation.
+
+The workflow still uses native page navigation. A short-lived, single-use
+browser pointer shows the confirmation only after a saved action and only
+where the current reader can see the affected record. The status is not
+stored in the blueprint or carried in a shared link. With cookies disabled
+or after runtime restart, the record and history remain the source of truth.
+These checks do not establish assistive-technology announcements or mobile
+Safari behavior.
+
+To rerun these checks with the Chromium 131 driver, use separate invocations
+for the two viewports:
+
+```sh
+driver=$(mktemp -d)
+npm --prefix "$driver" install --no-audit --no-fund playwright@1.49.1 @sparticuz/chromium@131.0.1
+node scripts/check-flagships-browser.mjs "$PWD" "$driver/evidence" "$driver" desktop
+node scripts/check-flagships-browser.mjs "$PWD" "$driver/evidence" "$driver" phone
+```
