@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { readEntityForm } from './entities.mjs';
+import { isArchived, readEntityForm } from './entities.mjs';
 import { fingerprint } from './fingerprint.mjs';
 
 export const entityRevisionField = '_sintheto_revision';
@@ -19,7 +19,7 @@ function uniqueConflict(entity, rows, values, except) {
 
 // All mutations go through the same synchronous read/validate/write path.
 // Storage is scoped by app in the caller.
-export function createEntityOperations({ entities, readEntity, saveEntity }) {
+export function createEntityOperations({ entities, readEntity, readAllEntityRows = readEntity, saveEntity }) {
   const definition = entityId => {
     const entity = entities.get(entityId);
     if (!entity) throw new Error('Unknown entity collection: ' + entityId);
@@ -29,7 +29,7 @@ export function createEntityOperations({ entities, readEntity, saveEntity }) {
     const entity = definition(entityId);
     const parsed = readEntityForm(entity, form, readEntity);
     if (parsed.error) return { status: 422, message: parsed.error };
-    const rows = readEntity(entityId);
+    const rows = readAllEntityRows(entityId);
     if (rows.length >= limit) return { status: 409, message: 'This local demo supports 1,000 records per entity.' };
     const conflict = uniqueConflict(entity, rows, parsed.values);
     if (conflict) return conflict;
@@ -39,8 +39,8 @@ export function createEntityOperations({ entities, readEntity, saveEntity }) {
   }
   function update(entityId, recordId, form) {
     const entity = definition(entityId);
-    const rows = readEntity(entityId);
-    const index = rows.findIndex(row => row.id === recordId);
+    const rows = readAllEntityRows(entityId);
+    const index = rows.findIndex(row => row.id === recordId && !isArchived(row));
     if (index === -1) return { status: 404, message: 'Record not found.' };
     const parsed = readEntityForm(entity, form, readEntity);
     const tokens = form.getAll(entityRevisionField);

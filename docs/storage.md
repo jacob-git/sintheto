@@ -101,3 +101,31 @@ release. For structural definition changes, verify the restored copy
 with a separate managed release directory; the existing ledger's strict
 rollback contract cannot be bypassed. App or collection renames, live
 upgrades, and a production database migration are outside this command.
+
+
+## Archive or recover an entity record
+
+Stop the app and all writers before running either command. Back up the
+store first and use the current active blueprint. For a managed deployment,
+use the exact active definition rather than a draft. These are local
+operator commands for built-in blueprints, not public app actions.
+
+    sintheto entity-archive apps/hospital-facilities.json equipment RECORD-ID --data-dir ./records --dry-run
+    sintheto entity-archive apps/hospital-facilities.json equipment RECORD-ID --data-dir ./records --expect-digest DIGEST
+
+Redacted reports show affected record IDs and issue codes, not field values.
+Use the returned digest only after reviewing a clean dry run. Apply rechecks
+the store and aborts on new incoming links, invalid data, or changes to the
+selected collection or definition. It does not lock other running writers.
+A single collection write is atomic; an archive is not a deletion.
+
+Archived records keep their IDs, field values, and unique keys in the same
+collection and are included in backups and storage quotas. App lists,
+details, search, reference choices, and workflow rules see active entity
+records only. An active entity or workflow reference, including a retained
+work order, blocks archiving its target. Archived sources can retain links
+to other archived records. Recover related targets before their dependents.
+
+Use the same preview and digest flow with `entity-restore` to recover the
+record. Restore checks outgoing references and unique keys before returning
+the record to active views. Both operations rotate the record's edit revision.

@@ -1,7 +1,7 @@
 import { validDeadline } from './workflow-deadline.mjs';
 import { appPages, walkBlocks } from './application.mjs';
 import { workflowTextLimit } from './form-limits.mjs';
-import { validEntityValue } from './entities.mjs';
+import { isArchived, validEntityValue } from './entities.mjs';
 import { workflowFields } from './workflow-fields.mjs';
 
 const mapById = items => new Map(items.map(item => [item.id, item]));
@@ -49,7 +49,7 @@ export function assessReleaseData({ before = new Map(), after, registry, storage
     for (const key of entityKeys) {
       const rows = read('entity', key);
       collections.set(key, rows);
-      ids.set(key, new Set(rows.filter(object).map(row => row.id)));
+      ids.set(key, new Set(rows.filter(row => object(row) && !isArchived(row)).map(row => row.id)));
     }
     function inspect(scope, key, rows, block, visit) {
       const rowIds = new Set();
@@ -72,7 +72,7 @@ export function assessReleaseData({ before = new Map(), after, registry, storage
       });
       report.affectedRecords += affected.size;
     }
-    function checkFields(values, fields, add) {
+    function checkFields(values, fields, add, archived = false) {
       const declared = new Set(fields.map(field => field.id));
       if (Object.keys(values).some(key => !declared.has(key))) add('undeclared-stored-field');
       for (const field of fields) {
@@ -83,7 +83,7 @@ export function assessReleaseData({ before = new Map(), after, registry, storage
           continue;
         }
         if (field.type === 'reference') {
-          if (!entities.has(field.target) || typeof value !== 'string' || !ids.get(field.target)?.has(value)) add('broken-reference', field.id);
+          if (!entities.has(field.target) || typeof value !== 'string' || !value || (!archived && !ids.get(field.target)?.has(value))) add('broken-reference', field.id);
         } else if (!validEntityValue(field.type, value) ||
           (field.choices && !field.choices.includes(value)) || (field.maxLength && value.length > field.maxLength)) add('invalid-field-value', field.id);
       }
@@ -94,7 +94,10 @@ export function assessReleaseData({ before = new Map(), after, registry, storage
       inspect('entity', key, rows, entity, (row, add, index) => {
         if (!entity) return;
         const values = row.values ?? {};
-        checkFields(values, entity.fields, add);
+        const archived = isArchived(row);
+        if (archived && (typeof row.archivedAt !== 'string' || !Number.isFinite(Date.parse(row.archivedAt)) ||
+          new Date(row.archivedAt).toISOString() !== row.archivedAt)) add('invalid-archive-date');
+        checkFields(values, entity.fields, add, archived);
         for (const { fields, seen } of unique) {
           if (!fields.every(field => Object.hasOwn(values, field))) continue;
           const key = JSON.stringify(fields.map(field => values[field]));

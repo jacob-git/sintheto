@@ -20,6 +20,9 @@ export function recordLabel(row, entity) {
   return label ? row.values[label.id] : row.id;
 }
 
+export const isArchived = row => row != null && Object.hasOwn(row, 'archivedAt');
+export const activeEntityRows = rows => rows.filter(row => !isArchived(row));
+
 export const entityCollection = app => new Map((app.entities ?? []).map(entity => [entity.id, entity]));
 
 export function validateEntities(app) {

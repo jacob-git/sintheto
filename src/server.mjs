@@ -6,7 +6,7 @@ import { entityListReturnQuery } from './capabilities/entity-list.mjs';
 import { createBuiltinRegistry } from './capabilities/builtins.mjs';
 import { CollectionLimitError, createFileStorage } from './storage.mjs';
 import { appAction, appPages, getStartedPath, pagePath, previewPath, remixStarterPath, studioPath, walkBlocks } from './application.mjs';
-import { entityCollection } from './entities.mjs';
+import { activeEntityRows, entityCollection } from './entities.mjs';
 import { exportCatalog } from './catalog.mjs';
 import { DefinitionLimitError, loadApps } from './definition.mjs';
 import { createPresentation } from './presentation.mjs';
@@ -186,12 +186,17 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
         if (!entities.has(entityId)) throw new Error('Unknown entity collection: ' + entityId);
       };
       const entityCache = new Map();
+      const allEntityRows = entityId => {
+        assertEntity(entityId);
+        if (!entityCache.has(entityId)) entityCache.set(entityId, storage.read('entity', appId, entityId));
+        return entityCache.get(entityId);
+      };
+      const activeCache = new Map();
       const entityAccess = {
         entities, actor, preview: Boolean(previewReview), appPrefix,
         readEntity: entityId => {
-          assertEntity(entityId);
-          if (!entityCache.has(entityId)) entityCache.set(entityId, storage.read('entity', appId, entityId));
-          return entityCache.get(entityId);
+          if (!activeCache.has(entityId)) activeCache.set(entityId, activeEntityRows(allEntityRows(entityId)));
+          return activeCache.get(entityId);
         }
       };
       const workflowCache = new Map();
@@ -246,6 +251,7 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
         data,
         query: url.searchParams,
         ...entityAccess,
+        readAllEntityRows: allEntityRows,
         saveEntity: (entityId, rows) => { assertEntity(entityId); storage.save('entity', appId, entityId, rows); },
         readRecords: () => storage.read('workflow', appId, blockId),
         saveRecords: rows => storage.save('workflow', appId, blockId, rows)
@@ -299,7 +305,7 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
         const appRegistry = registryForApp(app.id);
         const entityCache = new Map();
         const readEntity = entityId => {
-          if (!entityCache.has(entityId)) entityCache.set(entityId, storage.read('entity', app.id, entityId));
+          if (!entityCache.has(entityId)) entityCache.set(entityId, activeEntityRows(storage.read('entity', app.id, entityId)));
           return entityCache.get(entityId);
         };
         for (const page of appPages(app)) {
