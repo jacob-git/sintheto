@@ -98,3 +98,22 @@ npm --prefix "$driver" install --no-audit --no-fund playwright@1.49.1 @sparticuz
 node scripts/check-flagships-browser.mjs "$PWD" "$driver/evidence" "$driver" desktop
 node scripts/check-flagships-browser.mjs "$PWD" "$driver/evidence" "$driver" phone
 ```
+
+## Northline in Spanish
+
+On December 7, 2026, Chromium 131.0.6778.0 passed at 1280 × 720 and 390 × 844.
+An `es-MX` browser negotiated the Spanish dictionary and opened the intake
+from the localized dashboard. An invalid amount kept the submitted fields
+and focused the translated error. A fictional purchase for 25,000.75 USD
+entered priority review. The browser confirmed an approval with a Spanish
+reason, kept the active filter when the row disappeared, and found the
+purchase again in the register. An English browser showed the same URL,
+approved status, amount, deadline instant, and original decision reason.
+The long Spanish request title wrapped without horizontal page overflow.
+
+```sh
+driver=$(mktemp -d)
+npm --prefix "$driver" install --no-audit --no-fund playwright@1.49.1 @sparticuz/chromium@131.0.1
+node scripts/check-northline-spanish-browser.mjs "$driver/evidence" "$driver" desktop
+node scripts/check-northline-spanish-browser.mjs "$driver/evidence" "$driver" phone
+```

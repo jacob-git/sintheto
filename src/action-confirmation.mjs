@@ -21,7 +21,7 @@ export function createActionConfirmations(now = Date.now) {
       const token = randomUUID();
       if (pending.size >= capacity) pending.delete(pending.keys().next().value);
       pending.set(token, { url, actor: actor?.id ?? null,
-        blockId, recordId: outcome.recordId, message, expires: now() + maxAge * 1000 });
+        blockId, recordId: outcome.recordId, message, messageId: 'workflow.saved.' + outcome.kind, expires: now() + maxAge * 1000 });
       return cookieName + '=' + token + '; Path=' + url.split('?')[0] +
         '; HttpOnly; SameSite=Strict; Max-Age=' + maxAge + (secure ? '; Secure' : '');
     },

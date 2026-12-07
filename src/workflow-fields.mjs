@@ -29,10 +29,10 @@ export function readWorkflowTextFields(block, data) {
   for (const field of block.textFields ?? []) {
     const raw = data.get(field.id)?.trim();
     if (!raw) {
-      if (field.required) return { field: field.id, error: field.label + ' is required.' };
+      if (field.required) return { field: field.id, error: field.label + ' is required.', messageId: 'workflow.fieldRequired', fieldMessage: '{field} is required.' };
       continue;
     }
-    if (raw.length > workflowTextLimit || (field.choices && !field.choices.includes(raw))) return { field: field.id, error: field.label + ' must use an allowed value.' };
+    if (raw.length > workflowTextLimit || (field.choices && !field.choices.includes(raw))) return { field: field.id, error: field.label + ' must use an allowed value.', messageId: 'workflow.fieldChoice', fieldMessage: '{field} must use an allowed value.' };
     entries.push([field.id, raw]);
   }
   return { values: Object.fromEntries(entries) };
@@ -70,10 +70,10 @@ export function readWorkflowReferences(block, data, readEntity) {
   for (const field of block.referenceFields ?? []) {
     const raw = data.get(field.id)?.trim();
     if (!raw) {
-      if (field.required) return { field: field.id, error: field.label + ' is required.' };
+      if (field.required) return { field: field.id, error: field.label + ' is required.', messageId: 'workflow.fieldRequired', fieldMessage: '{field} is required.' };
       continue;
     }
-    if (raw.length > referenceInputLimit || !readEntity(field.target).some(row => row.id === raw)) return { field: field.id, error: field.label + ' must point to an existing record.' };
+    if (raw.length > referenceInputLimit || !readEntity(field.target).some(row => row.id === raw)) return { field: field.id, error: field.label + ' must point to an existing record.', messageId: 'workflow.fieldReference', fieldMessage: '{field} must point to an existing record.' };
     entries.push([field.id, raw]);
   }
   return { values: Object.fromEntries(entries) };

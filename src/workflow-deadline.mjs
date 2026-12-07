@@ -57,9 +57,9 @@ export function deadlineMatches(block, record, at, filter) {
 
 export function deadlineMarkup(block, record, { locale: { t, dateLabel }, renderedAt = Date.now() }) {
   if (!block?.deadline) return '';
-  if (!validDeadline(record.dueAt)) return esc(t('No deadline recorded'));
+  if (!validDeadline(record.dueAt)) return esc(t('No deadline recorded', 'workflow.noDeadline'));
   const status = deadlineStatus(block, record, renderedAt);
   const date = '<time datetime="' + new Date(record.dueAt).toISOString() + '">' + esc(dateLabel(record.dueAt)) + '</time>';
   const label = ({ overdue: 'Overdue', escalation: 'Needs escalation' })[status];
-  return label ? '<strong class="workflow-deadline-tag">' + esc(t(label)) + '</strong> · ' + date : date;
+  return label ? '<strong class="workflow-deadline-tag">' + esc(t(label, label === 'Overdue' ? 'workflow.overdue' : 'workflow.needsEscalation')) + '</strong> · ' + date : date;
 }

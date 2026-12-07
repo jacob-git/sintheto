@@ -78,7 +78,7 @@ export const operationsOverview = {
       const target = metric.queue ? pagePath(appId, metric.queue, undefined, appPrefix) +
         workflowMetricQuery(workflowDefinition(block.source), metric.states) : '';
       const link = target ? '<dd class="ops-metric-link"><a href="' + esc(target) + '" aria-label="' +
-        esc(t('View records') + ': ' + t(metric.label)) + '">' + esc(t('View records')) + ' <span aria-hidden="true">→</span></a></dd>' : '';
+        esc(t('View records', 'dashboard.viewRecords') + ': ' + t(metric.label)) + '">' + esc(t('View records', 'dashboard.viewRecords')) + ' <span aria-hidden="true">→</span></a></dd>' : '';
       return '<div><dt>' + esc(t(metric.label)) + '</dt><dd>' + esc(value) + '</dd>' + link + '</div>';
     }).join('');
     const links = block.links.map(link => '<a href="' + esc(pagePath(appId, link.page, undefined, appPrefix)) + '">' + esc(t(link.label)) + '</a>').join('');

@@ -19,11 +19,11 @@ function selectFields(block, workflow) {
 }
 const stepLabel = (step, t) => t(step.label ?? ({
   submitted: 'Submitted', timer: 'Timer advanced', decision: 'Status changed', assignment: 'Assignee changed'
-})[step.kind]);
+})[step.kind], step.label ? undefined : 'workflow.step.' + step.kind);
 
 function latestActivity(record, { t, dateLabel }) {
   const step = record.history?.at(-1);
-  if (!step) return esc(t('No history recorded'));
+  if (!step) return esc(t('No history recorded', 'workflow.noHistory'));
   const stamp = Date.parse(step.at);
   return esc(stepLabel(step, t)) + (Number.isFinite(stamp) ?
     ' · <time datetime="' + esc(step.at) + '">' + esc(dateLabel(stamp)) + '</time>' : '');
@@ -68,16 +68,18 @@ export const recordsCapability = {
           '</dt><dd>' + esc(workflowValue(field, record.values?.[field.id], context)) + '</dd></div>').join('') +
         extras(record).map(([label, html]) => '<div><dt>' + esc(locale.t(label)) + '</dt><dd>' + html + '</dd></div>').join('') +
         '</dl></li>').join('');
-      return '<section><h2>' + esc(block.heading) + '</h2><div class="entity-table workflow-register-table"><table><caption>' +
-        esc(block.heading) + ' · newest first</caption><thead><tr><th scope="col">Request</th><th scope="col">Status</th>' +
+      return '<section><h2>' + esc(locale.t(block.heading)) + '</h2><div class="entity-table workflow-register-table"><table><caption>' +
+        esc(locale.t(block.heading)) + ' · ' + esc(locale.t('newest first', 'records.newestFirst')) +
+        '</caption><thead><tr><th scope="col">' + esc(locale.t('Request', 'workflow.request')) + '</th><th scope="col">' +
+        esc(locale.t('Status', 'workflow.status')) + '</th>' +
         fields.map(field => '<th scope="col">' + esc(locale.t(field.label)) + '</th>').join('') +
         headers + '</tr></thead><tbody>' + body + '</tbody></table></div><ul class="workflow-register-cards">' + cards + '</ul></section>';
     }
     const rows = saved.map(record =>
       '<li><a href="' + esc(pagePath(appId, block.detailPage, record.id, appPrefix)) + '">' + esc(record.text) + '</a></li>'
     );
-    return '<section><h2>' + esc(block.heading) + '</h2>' +
-      (rows.length ? '<ul class="records-list">' + rows.join('') + '</ul>' : '<p class="empty-state">No records yet.</p>') + '</section>';
+    return '<section><h2>' + esc(locale.t(block.heading)) + '</h2>' +
+      (rows.length ? '<ul class="records-list">' + rows.join('') + '</ul>' : '<p class="empty-state">' + esc(locale.t('No records yet.', 'workflow.noRecords')) + '</p>') + '</section>';
   }
 };
 
@@ -94,9 +96,9 @@ function renderHistory(record, workflow, { t, dateLabel }) {
       (step.actorId ? ' · ' + esc(step.actorId) : '') + '</p>' +
       (step.reason ? '<p class="workflow-history-reason">' + esc(step.reason) + '</p>' : '') + '</li>';
   }).join('');
-  return '<div class="workflow-history"><h3>' + esc(t(workflow?.assignment ? 'Work history' : 'Decision history')) + '</h3>' +
-    (entries ? '<ol>' + entries + '</ol>' : '<p>' + esc(t('No history has been recorded for this request.')) + '</p>') +
-    (record.historyTruncated ? '<p>' + esc(t('Earlier entries are not shown.')) + '</p>' : '') + '</div>';
+  return '<div class="workflow-history"><h3>' + esc(workflow?.assignment ? t('Work history', 'workflow.workHistory') : t('Decision history', 'workflow.decisionHistory')) + '</h3>' +
+    (entries ? '<ol>' + entries + '</ol>' : '<p>' + esc(t('No history has been recorded for this request.', 'workflow.noRecordHistory')) + '</p>') +
+    (record.historyTruncated ? '<p>' + esc(t('Earlier entries are not shown.', 'workflow.historyTruncated')) + '</p>' : '') + '</div>';
 }
 
 export const recordCapability = {
@@ -118,14 +120,14 @@ export const recordCapability = {
       const facts = selectFields(block, workflow).map(field => '<div><dt>' + esc(locale.t(field.label)) + '</dt><dd>' +
         esc(workflowValue(field, record.values?.[field.id], context)) + '</dd></div>').join('');
       const deadline = workflow.deadline ?
-        '<div><dt>' + esc(locale.t('Due')) + '</dt><dd>' + deadlineMarkup(workflow, record, context) + '</dd></div>' : '';
+        '<div><dt>' + esc(locale.t('Due', 'workflow.due')) + '</dt><dd>' + deadlineMarkup(workflow, record, context) + '</dd></div>' : '';
       const stamp = !record.history?.length && workflow.access && record.lastDecision ?
         '<p>Last decision: <strong>' + esc(record.lastDecision.actorId) + '</strong> · <time datetime="' +
           esc(record.lastDecision.at) + '">' + esc(record.lastDecision.at) + '</time></p>' : '';
-      return '<section><p>Status: ' + esc(locale.t(state)) + '</p><h2>' + esc(record.text) +
+      return '<section><p>' + esc(locale.t('Status', 'workflow.status')) + ': ' + esc(locale.t(state)) + '</p><h2>' + esc(record.text) +
         '</h2><dl class="record-facts">' + facts + deadline + '</dl>' + stamp + history + '</section>';
     }
-    return '<section><h2>' + esc(block.heading) + '</h2><p>' + esc(record.text) + '</p><p>Status: ' +
+    return '<section><h2>' + esc(locale.t(block.heading)) + '</h2><p>' + esc(record.text) + '</p><p>' + esc(locale.t('Status', 'workflow.status')) + ': ' +
       esc(record.state) + '</p>' + history + '</section>';
   }
 };

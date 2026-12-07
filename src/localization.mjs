@@ -33,11 +33,17 @@ export function localize(app, header = '') {
     if (match) { lang = match; break; }
   }
   const dictionary = app.translations?.[lang];
+  const lookup = key => dictionary && key !== undefined && Object.hasOwn(dictionary, key) ? dictionary[key] : undefined;
   const number = new Intl.NumberFormat(lang, { maximumSignificantDigits: 17 });
   const dates = new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
   return {
     lang,
-    t: value => dictionary && Object.hasOwn(dictionary, value) ? dictionary[value] : value,
+    // Stable runtime IDs win; the English key still works in older blueprints.
+    t(value, key, values) {
+      const message = lookup(key) ?? lookup(value) ?? value;
+      return values ? message.replace(/\{([A-Za-z][A-Za-z0-9]*)\}/g, (placeholder, name) =>
+        Object.hasOwn(values, name) ? String(values[name]) : placeholder) : message;
+    },
     number: value => number.format(value),
     dateLabel: value => dates.format(value) + ' UTC',
     date: value => lang === 'en' ? new Date(value).toISOString() : dates.format(value) + ' UTC'

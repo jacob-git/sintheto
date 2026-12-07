@@ -30,7 +30,7 @@ const entries = [
 
 // Starter releases are independent of the blueprint schema version.
 const releases = {
-  'purchase-approvals': ['1.1.0', 'Purchasing teams', 'Set the amount that routes a request to escalated review.', 'Each dashboard metric now opens the matching records in the review queue. Existing workflow records and rules are unchanged.'],
+  'purchase-approvals': ['1.2.0', 'Purchasing teams', 'Set the amount that routes a request to escalated review.', 'Spanish is now available from intake through the purchase register. Dashboard metrics still open the matching records, and workflow data and rules are unchanged.'],
   'service-desk': ['1.0.0', 'Internal support teams', 'Replace sample owners with your team and review assignment and deadline rules.', 'Includes typed ownership, reassignment, due dates, and a complete ticket history.'],
   'customer-onboarding': ['1.0.0', 'Implementation and customer success teams', 'Replace the sample accounts and confirm which launch milestones your team owns.', 'Includes launch blockers, rollout records, and approval and handoff steps.'],
   'asset-register': ['1.0.0', 'Equipment and dispatch teams', 'Replace equipment tags, locations, and teams, then review who verifies repairs.', 'Includes a repair hold, verification history, and independent dispatch eligibility.'],

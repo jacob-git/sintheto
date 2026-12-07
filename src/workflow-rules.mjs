@@ -85,11 +85,11 @@ export function readWorkflowNumbers(block, data) {
   for (const field of block.numberFields ?? []) {
     const raw = data.get(field.id)?.trim();
     if (!raw) {
-      if (field.required) return { field: field.id, error: field.label + ' is required.' };
+      if (field.required) return { field: field.id, error: field.label + ' is required.', messageId: 'workflow.fieldRequired', fieldMessage: '{field} is required.' };
       continue;
     }
     const value = parseDecimalInput(raw);
-    if (value === null) return { field: field.id, error: field.label + ' must be a finite number.' };
+    if (value === null) return { field: field.id, error: field.label + ' must be a finite number.', messageId: 'workflow.fieldNumber', fieldMessage: '{field} must be a finite number.' };
     entries.push([field.id, value]);
   }
   return { values: Object.fromEntries(entries) };

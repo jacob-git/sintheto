@@ -201,18 +201,28 @@ Both packs use the pinned Pallattu 0.4.0 packages. The chart has no dependencies
 
 ### App translations
 
-An app can add a top-level `translations` object keyed by language tag. Each
-dictionary maps the original English display string to its translated text.
-The server negotiates the locale using the browser's `Accept-Language` header,
-falling back to a matching base language or English. Missing translations retain
-the original text. Keys and values are plain text, not HTML or expressions.
+An app can add a top-level `translations` object keyed by language tag. The
+server uses the browser's `Accept-Language` header, falls back to a matching
+base language, and uses English if no configured locale matches.
 
-The app title, page titles, app navigation, text blocks, and workflow screen
-labels (including action labels and status labels) support these dictionaries.
-Workflow numbers and localized timer timestamps use the negotiated locale. The
-workspace, server errors, and other capabilities are not fully localized.
-For a working Spanish example, see [Volunteer Signups](../apps/volunteers.json).
-Labels change; record IDs, state IDs, URLs, and rules do not.
+Use authored display strings as keys for titles, page and block headings,
+allowed choice labels, states, decision actions, and messages declared in rules.
+For shared workflow and navigation copy, use stable message IDs such as
+`chrome.skipToContent`, `queue.search`, `workflow.saved.decision`, or
+`workflow.fieldRequired`. The browser receives the translated copy, not the
+IDs. Runtime lookup prefers the stable ID, then an older English-key
+translation, then the original copy. Older blueprints can keep their keys.
+
+Some shared messages provide named placeholders: `{field}` in validation,
+`{count}` in queue counts, and `{page}` and `{total}` in pagination.
+Keep the names but move them as your language needs. Dictionaries are plain
+text, not markup or code. [Northline](../apps/northline.json) shows the
+shared IDs and authored labels used for a full Spanish purchase workflow.
+[Volunteer Signups](../apps/volunteers.json) shows the older English-key form.
+
+Workflow numbers and timestamps are formatted for display; record and state
+IDs, numeric values, UTC timestamps, rules, and URLs don't change with locale.
+Server problem pages, the Studio shell, and optional packs are not fully localized.
 
 ### Searching app reference pages
 

@@ -21,7 +21,7 @@ export function page(title, content, scripts = [], theme = defaultTheme, locale 
   return '<!doctype html><html lang="' + esc(locale.lang) + '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(title) +
     '</title><style>' + stylesheet + '</style></head><body class="app-body' + layout + '" data-typography="' + theme.typography +
     '" data-density="' + theme.density + '" style="color-scheme:' + theme.scheme + ';' + tokenCss(theme.tokens) +
-    '"><a class="skip-link" href="#main-content">' + esc(locale.t('Skip to content')) + '</a>' + navigation +
+    '"><a class="skip-link" href="#main-content">' + esc(locale.t('Skip to content', 'chrome.skipToContent')) + '</a>' + navigation +
     '<main' + fallbackTarget + '>' + content + '</main>' + scripts.map(path => '<script type="module" src="' + esc(path) + '"></script>').join('') + '</body></html>';
 }
 export function index(definitions) {
@@ -70,8 +70,8 @@ export function render(app, current, registry, readRecords, record, entityAccess
   const identity = '<a class="app-identity" href="' + esc(pagePath(app.id, 'home', undefined, appPrefix)) + '">' +
     sinthetoMark + '<span>' + esc(t(app.title)) + '</span></a>';
   const appLinks = (app.pages ? localLinks.join('') : '') +
-    (appPrefix ? '' : '<a class="back-to-apps" href="/">' + esc(t('All apps')) + '</a>');
-  const nav = appLinks ? '<nav class="app-nav" aria-label="' + esc(t('Application')) + '">' + appLinks + '</nav>' : '';
+    (appPrefix ? '' : '<a class="back-to-apps" href="/">' + esc(t('All apps', 'chrome.allApps')) + '</a>');
+  const nav = appLinks ? '<nav class="app-nav" aria-label="' + esc(t('Application', 'chrome.appNavigation')) + '">' + appLinks + '</nav>' : '';
   const navigation = app.presentation === 'workspace' ? '<aside class="workspace-rail">' + identity + nav + '</aside>' :
     '<header class="app-masthead"><div class="app-masthead-inner">' + identity + nav + '</div></header>';
   const scripts = new Set();
@@ -79,10 +79,11 @@ export function render(app, current, registry, readRecords, record, entityAccess
     for (const script of capability.scripts) scripts.add(script);
   }
   const previewBanner = entityAccess?.preview ?
-    '<p class="preview-note" role="note"><strong>Draft preview:</strong> sample data only.</p>' : '';
+    '<p class="preview-note" role="note"><strong>' + esc(t('Draft preview:', 'chrome.draftPreview')) +
+    '</strong> ' + esc(t('sample data only.', 'chrome.sampleDataOnly')) + '</p>' : '';
   const content = '<header class="app-page-heading">' + previewBanner + '<h1 id="main-content" tabindex="-1"' +
     (detailConfirmation ? confirmationDescription : '') + '>' + esc(t(current.title)) + '</h1>' +
-    (detailConfirmation ? confirmationMarkup(t(confirmation.message)) : '') +
+    (detailConfirmation ? confirmationMarkup(t(confirmation.message, confirmation.messageId)) : '') +
     '</header><div class="app-panels">' + context.renderBlocks(current.blocks) + '</div>';
   return page(t(current.title), content, [...scripts], theme, locale, app.presentation, navigation);
 }

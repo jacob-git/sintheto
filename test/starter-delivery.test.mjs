@@ -60,7 +60,7 @@ test('Studio starter previews render all bundled starters without changing the a
   for (const link of links) {
     const { html, csp } = await get(link);
     assert.match(csp, /frame-src 'self'/);
-    const version = /\/(purchase-approvals|hospital-facilities)$/.test(link) ? '1.1.0' : '1.0.0';
+    const version = link.endsWith('/purchase-approvals') ? '1.2.0' : link.endsWith('/hospital-facilities') ? '1.1.0' : '1.0.0';
     assert.ok(html.includes('VERSION ' + version));
     assert.match(html, /Release notes/);
     assert.match(html, /No external connectors required/);

@@ -193,13 +193,13 @@ test('setup creates separate named starter copies with pinned sample and empty b
   const root = await mkdtemp(join(tmpdir(), 'sintheto-starter-copy-'));
   let studio = await start(root, 'drafts');
   t.after(async () => { await studio.close(); await rm(root, { recursive: true, force: true }); });
-  const fields = { template: 'purchase-approvals', starterVersion: '1.1.0' };
+  const fields = { template: 'purchase-approvals', starterVersion: '1.2.0' };
   const configure = async (name, preset) => studio.post('/template', {
     ...fields, name, title: name, headline: name + ' welcome', preset
   });
   assert.equal((await configure('Lab Procurement', 'sample')).status, 303);
   assert.equal((await studio.current()).title, 'Lab Procurement');
-  assert.match(await studio.screen(), /purchase-approvals<\/a> v1\.1\.0 · Fictional sample baseline/);
+  assert.match(await studio.screen(), /purchase-approvals<\/a> v1\.2\.0 · Fictional sample baseline/);
   const register = async () => (await fetch(studio.base + '/northline/register')).text();
   assert.match(await register(), /Counter microphones/);
   const purchase = await fetch(studio.base + '/northline/spend', {
@@ -212,7 +212,7 @@ test('setup creates separate named starter copies with pinned sample and empty b
   const comparison = await fetch(studio.base + route + '/starter-comparison');
   assert.equal(comparison.status, 200);
   const review = await comparison.text();
-  assert.match(review, /Copy started at v1\.1\.0 · Bundled v1\.1\.0/);
+  assert.match(review, /Copy started at v1\.2\.0 · Bundled v1\.2\.0/);
   assert.match(review, /customizations, not an upgrade/);
   assert.match(review, /Lab Procurement[\s\S]*Northline Spend Desk/);
   assert.match(review, /Exact blueprint fields/);
@@ -252,7 +252,7 @@ test('setup creates separate named starter copies with pinned sample and empty b
   const bytes = await readFile(join(root, 'drafts', 'studio-drafts.json'), 'utf8');
   const [lab, office] = JSON.parse(bytes).drafts;
   assert.notEqual(lab.id, office.id);
-  assert.deepEqual(lab.starter, { id: 'purchase-approvals', version: '1.1.0', preset: 'sample' });
+  assert.deepEqual(lab.starter, { id: 'purchase-approvals', version: '1.2.0', preset: 'sample' });
   assert.equal(office.starter.preset, 'empty');
   assert.doesNotMatch(bytes, /Counter microphones|Disposable lab test request/);
 
@@ -274,7 +274,7 @@ test('setup creates separate named starter copies with pinned sample and empty b
   assert.equal((await studio.post('/open-draft', { draftId: lab.id })).status, 303);
   assert.doesNotMatch(await register(), /Counter microphones|Sample request \(preview only\)/);
   const older = await (await fetch(studio.base + route + '/starter-comparison')).text();
-  assert.match(older, /Copy started at v0\.9\.0 · Bundled v1\.1\.0/);
+  assert.match(older, /Copy started at v0\.9\.0 · Bundled v1\.2\.0/);
   assert.match(older, /both release changes and any customizations/);
   assert.match(await (await fetch(studio.base + route + '/reset-starter-preview')).text(), /original samples are unavailable/);
 
