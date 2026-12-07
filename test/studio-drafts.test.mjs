@@ -209,6 +209,32 @@ test('setup creates separate named starter copies with pinned sample and empty b
   assert.equal(purchase.status, 303);
   assert.match(await register(), /Disposable lab test request/);
 
+  const comparison = await fetch(studio.base + route + '/starter-comparison');
+  assert.equal(comparison.status, 200);
+  const review = await comparison.text();
+  assert.match(review, /Copy started at v1\.0\.0 · Bundled v1\.0\.0/);
+  assert.match(review, /customizations, not an upgrade/);
+  assert.match(review, /Lab Procurement[\s\S]*Northline Spend Desk/);
+  assert.match(review, /Exact blueprint fields/);
+  assert.doesNotMatch(review, /Disposable lab test request/);
+  assert.equal((await studio.post('/starter-comparison', {})).status, 404);
+
+  const originalStore = await readFile(join(root, 'drafts', 'studio-drafts.json'), 'utf8');
+  const reset = await fetch(studio.base + route + '/reset-starter-preview');
+  assert.equal(reset.status, 200);
+  assert.match(await reset.text(), /original fictional sample records will be restored/);
+  assert.match(await register(), /Disposable lab test request/);
+  assert.equal((await studio.post('/reset-starter-preview', {})).status, 422);
+  assert.match(await register(), /Disposable lab test request/);
+  const resetVersion = await studio.version();
+  assert.equal((await studio.post('/reset-starter-preview', { confirm: 'yes' }, resetVersion, 'http://example.test')).status, 403);
+  assert.equal((await studio.post('/reset-starter-preview', { confirm: 'yes' }, resetVersion)).status, 303);
+  assert.equal((await studio.post('/reset-starter-preview', { confirm: 'yes' }, resetVersion)).status, 409);
+  assert.match(await register(), /Counter microphones/);
+  assert.doesNotMatch(await register(), /Disposable lab test request/);
+  assert.equal(await readFile(join(root, 'drafts', 'studio-drafts.json'), 'utf8'), originalStore);
+
+
   assert.equal((await configure('Office Procurement', 'empty')).status, 303);
   assert.doesNotMatch(await register(), /Counter microphones|Disposable lab|Sample request \(preview only\)/);
   assert.match(await (await fetch(studio.base + '/__sintheto/preview')).text(), /starts without records/);
@@ -242,4 +268,14 @@ test('setup creates separate named starter copies with pinned sample and empty b
   assert.equal(exported.title, 'Office Procurement Revised');
   assert.equal(Object.hasOwn(exported, 'starter'), false);
   assert.doesNotMatch(await register(), /Counter microphones|Sample request \(preview only\)/);
+  const olderStore = JSON.parse(bytes);
+  olderStore.drafts[0].starter.version = '0.9.0';
+  await writeFile(join(root, 'drafts', 'studio-drafts.json'), JSON.stringify(olderStore));
+  assert.equal((await studio.post('/open-draft', { draftId: lab.id })).status, 303);
+  assert.doesNotMatch(await register(), /Counter microphones|Sample request \(preview only\)/);
+  const older = await (await fetch(studio.base + route + '/starter-comparison')).text();
+  assert.match(older, /Copy started at v0\.9\.0 · Bundled v1\.0\.0/);
+  assert.match(older, /both release changes and any customizations/);
+  assert.match(await (await fetch(studio.base + route + '/reset-starter-preview')).text(), /original samples are unavailable/);
+
 });

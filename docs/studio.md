@@ -28,6 +28,18 @@ original bundled fixture version if available, otherwise it opens empty.
 No fixture rows or entered preview records are saved to the draft file or
 copied into the exported JSON.
 
+Use **Reset preview records** to discard changes to the open preview and
+restore its original fictional or empty baseline. Studio asks you to confirm
+first. The blueprint, saved revision, and other drafts are left alone.
+
+**Compare with bundled starter** shows the copy’s source version, the bundled
+version, and the current release notes. It compares the open copy to the
+bundled blueprint, so differences can include your edits as well as changes
+to the starter. To try an upgrade, open it as a separate named draft; Studio
+does not replace, merge, or migrate an existing copy from the comparison.
+When changing a bundled starter’s blueprint or fixtures, bump its version and
+record the change and any setup or compatibility implications in its notes.
+
 From then on, the workflow runs in the browser:
 
 1. **Create draft.** Enter a prompt such as

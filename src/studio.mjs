@@ -78,6 +78,8 @@ const css = `
   .revisions{margin:.65rem 0 0;padding:0;list-style:none}
   .revision{display:flex;align-items:center;justify-content:space-between;gap:.65rem;flex-wrap:wrap;padding:.55rem 0;border-top:1px solid var(--sin-border)}
   .revision span{overflow-wrap:anywhere}
+  .reset-check{display:flex;align-items:center;gap:.6rem}
+  .reset-check input{width:1.15rem;min-width:1.15rem;height:1.15rem;min-height:0;margin:0}
   .starter-setup{margin-bottom:1.4rem}
   .starter-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:0 1rem}
   .starter-setup .actions{margin-bottom:.4rem}
@@ -151,7 +153,10 @@ function studioPage(starterCards, draft, revision, error, goal = '', actor = nul
   const starterLabel = starterSource ? '<p class="hint">Based on <a href="' + route + '/starters/' + esc(starterSource.id) +
     '">' + esc(starterSource.id) + '</a> v' + esc(starterSource.version) + ' · ' +
     (starterSource.preset === 'empty' ? 'Empty preview baseline' : starterWithoutFixtures ?
-      'Original sample records are not bundled in this release' : 'Fictional sample baseline') + '</p>' : '';
+      'Original sample records are not bundled in this release' : 'Fictional sample baseline') +
+    (canPreview ? ' · <a href="' + route + '/starter-comparison">Compare with bundled starter</a>' : '') + '</p>' : '';
+  const resetPreview = starterSource && canPreview ? '<a class="button secondary" href="' + route +
+    '/reset-starter-preview">Reset preview records</a>' : '';
   const storageNotice = local?.active ? 'You can reopen the saved draft later.' :
     local ? 'Name and save this draft to keep it.' : 'Export it first to keep a copy.';
   const history = local?.history ?? [];
@@ -197,7 +202,7 @@ function studioPage(starterCards, draft, revision, error, goal = '', actor = nul
     '<label for="file">Blueprint file</label><input id="file" name="blueprint" type="file" accept=".json,application/json" required>' +
     '<button class="secondary" type="submit">Import draft</button></form></details></section>' +
     '<section class="card"><p class="card-title">Current draft</p>' +
-    (draft ? '<h2' + (local?.active ? ' id="studio-draft-title"' : '') + '>' + esc(draft.title) + '</h2>' + starterLabel + '<div class="actions">' + openPreview +
+    (draft ? '<h2' + (local?.active ? ' id="studio-draft-title"' : '') + '>' + esc(draft.title) + '</h2>' + starterLabel + '<div class="actions">' + openPreview + resetPreview +
       '<a class="button secondary" href="' + structurePath + '">Edit structure</a>' +
       '<a class="button secondary" href="' + route + '/export">Export blueprint</a></div>' + roles +
       '<form method="post" action="' + route + '/edit"' + (local?.active ?
@@ -278,6 +283,13 @@ function starterPage(id, starter, revision, replacing, actor, local, error, subm
     '<details class="card"><summary>Capabilities and connectors</summary><p>' + capabilities.map(type => '<code>' + esc(type) + '</code>').join(', ') +
       '</p><p>' + (connectors.length ? 'Uses: ' + esc(connectors.join(', ')) : 'No external connectors required.') +
     '</p></details></div></main></body></html>' };
+}
+
+function starterReviewPage(title, content) {
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<title>' + esc(title) + '</title><style>' + css + '</style></head><body><header class="bar"><div>' +
+    '<a class="brand" href="' + route + '">' + sinthetoMark + 'Back to Studio</a></div></header>' +
+    '<main class="revision-review"><h1>' + esc(title) + '</h1>' + content + '</main></body></html>';
 }
 
 function handoffPage({ version, draft, flow, message, response, registry, starter }) {
@@ -564,6 +576,45 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
         if (!draft) return screen(404, 'Create or import a draft first.');
         return blueprintDownload(draft);
       }
+      if (action === '/starter-comparison' || action === '/reset-starter-preview') {
+        const draft = workspace.current();
+        const source = starterSource;
+        const version = editorVersion();
+        if (!draft || !source || !canReadApp(draft, previewActor(draft, demos.actor(req)))) {
+          return screen(404, 'Open a readable starter copy first.');
+        }
+        if (action === '/reset-starter-preview') {
+          const baseline = source.preset === 'empty' ? 'The preview will start without records.' :
+            starterFixtures === null ? 'The original samples are unavailable, so the preview will start without records.' :
+              'The original fictional sample records will be restored.';
+          return { status: 200, body: starterReviewPage('Reset preview records',
+            '<p>This removes the records and workflow history in the open preview only. The blueprint and saved draft are not changed. ' +
+            baseline + '</p><form method="post" class="card starter-setup" action="' + route + '/reset-starter-preview">' +
+            '<input type="hidden" name="revision" value="' + esc(version) + '">' +
+            '<label class="reset-check"><input type="checkbox" name="confirm" value="yes" required> Discard the current preview records</label>' +
+            '<div class="actions"><button>Reset records</button><a class="button secondary" href="' + route + '">Cancel</a></div></form>') };
+        }
+        const release = await loadStarterDelivery(source.id, workspace.registry);
+        if (editorVersion() !== version) return screen(409, 'The open draft changed. Open its comparison again.');
+        if (!release || release.definition.id !== draft.id) return screen(404, 'There is no matching bundled release for this copy.');
+        validate(release.definition, workspace.registry);
+        const matches = release.version === source.version;
+        const exact = compareBlueprints(draft, release.definition);
+        const note = matches ? 'Your copy started from the currently bundled version. Differences below are customizations, not an upgrade.' :
+          'Your copy started from a different release. The comparison includes both release changes and any customizations to this copy. Read the release notes before carrying changes over.';
+        return { status: 200, body: starterReviewPage('Compare with bundled starter',
+          '<p><strong>' + esc(release.name) + '</strong> · Copy started at v' + esc(source.version) + ' · Bundled v' +
+          esc(release.version) + '</p><p>' + esc(note) + '</p>' +
+          '<section class="card"><h2>Bundled release notes</h2><p>' + esc(release.notes) + '</p>' +
+          '<p>Nothing is applied here. To evaluate the bundled version, start a separate copy from its <a href="' +
+          route + '/starters/' + esc(source.id) + '">starter preview</a>. Keep this copy before replacing the open draft.</p></section>' +
+          '<p class="hint">Changes are shown from your open copy to the bundled starter.</p>' +
+          appReview(draft, release.definition, workspace.registry) +
+          '<details><summary>Exact blueprint fields · ' + exact.entries.length + (exact.truncated ? '+' : '') + '</summary>' +
+          (exact.entries.length ? '<ul class="diff">' + exact.entries.map(change => '<li><strong>' + esc(change.kind) +
+            ': </strong><code>' + esc(change.path) + '</code></li>').join('') + '</ul>' : '<p>No fields differ.</p>') +
+          '</details>') };
+      }
       const selection = /^\/starters\/([a-z0-9-]+)$/.exec(action);
       const starterFrame = /^\/starter-view\/([a-z0-9-]+)\/([a-z0-9-]+)(?:\/([a-z0-9-]+)(?:\/([^/]+))?)?$/.exec(action);
       if (selection || starterFrame) {
@@ -726,7 +777,7 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
     let goal;
     if (req.headers.origin !== url.origin) return showError(403, 'Submit from the Studio page.');
     const storageActions = ['/save', '/save-copy', '/open-draft', '/restore-revision'];
-    if (!['/draft', '/model-draft', '/edit', '/structure', '/import', '/repair', '/template', '/actor',
+    if (!['/draft', '/model-draft', '/edit', '/structure', '/import', '/repair', '/template', '/actor', '/reset-starter-preview',
       ...(savedDrafts ? storageActions : [])].includes(action)) return screen(404, 'Studio action not found.');
     if (action === '/model-draft' && !model) return screen(404, 'No model provider is configured.');
     const autosave = action === '/edit' && req.headers['x-sintheto-autosave'] === '1';
@@ -768,6 +819,15 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
       if (form.get('revision') !== version) return showError(409,
         'This draft changed in another tab. Review the current draft before editing again.', recovery);
       const previous = workspace.current();
+      if (action === '/reset-starter-preview') {
+        if (!previous || !starterSource || !canReadApp(previous, previewActor(previous, demos.actor(req)))) {
+          return screen(404, 'Open a readable starter copy first.');
+        }
+        if (form.get('confirm') !== 'yes') return screen(422, 'Confirm that the current preview records can be discarded.');
+        workspace.resetRecords(starterFixtures);
+        revision++;
+        return { status: 303, body: 'Preview records reset.', headers: { location: route } };
+      }
       if (action === '/actor') {
         const choices = demoChoices(previous);
         if (!choices.length) return screen(404, 'Open a draft with fictional accounts to choose a demo identity.');

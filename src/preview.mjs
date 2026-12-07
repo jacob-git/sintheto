@@ -216,6 +216,13 @@ export function createPreviewWorkspace({ target, rehearseIntegrations = false, a
   let targetReport;
   let rehearsal = '';
   let summary = '';
+  function seedRecords(app, fixtures) {
+    storage.reset();
+    for (const fixture of fixtures ?? []) storage.save(fixture.scope, app.id, fixture.collection, fixture.rows);
+    // A null fixture preset means intentionally empty, not synthetic rehearsal rows.
+    startsEmpty = fixtures === null;
+    skippedSamples = startsEmpty ? [] : seedSampleRecords(app, registry, storage, fixtures);
+  }
   return {
     registry,
     replace(draft, base, fixtures = []) {
@@ -226,14 +233,14 @@ export function createPreviewWorkspace({ target, rehearseIntegrations = false, a
       targetReport = checkTarget(app);
       rehearsal = rehearsalNotes(app, registry, targetReport);
       summary = appReview(before, app, registry);
-      storage.reset();
-      for (const fixture of fixtures ?? []) storage.save(fixture.scope, app.id, fixture.collection, fixture.rows);
-      // A null fixture preset means intentionally empty, not synthetic rehearsal rows.
-      startsEmpty = fixtures === null;
-      skippedSamples = startsEmpty ? [] : seedSampleRecords(app, registry, storage, fixtures);
+      seedRecords(app, fixtures);
       current = app;
       diff = comparison;
       definitions = { apps: new Map([[app.id, app]]), errors: [] };
+    },
+    resetRecords(fixtures = []) {
+      if (!current) throw new Error('Open a draft before resetting its preview.');
+      seedRecords(current, fixtures);
     },
     currentId: () => current?.id,
     current: () => current && structuredClone(current),
