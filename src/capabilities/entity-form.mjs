@@ -1,4 +1,5 @@
 import { copyKeepField, copySourceField, createEntityOperations } from '../entity-operations.mjs';
+import { formatCurrency, roundDecimal } from '../data-semantics.mjs';
 import { entityTextLimit } from '../form-limits.mjs';
 import { esc } from '../render.mjs';
 import { fail, id, list, shape, text } from '../validation.mjs';
@@ -25,7 +26,7 @@ function control(field, { entities, readEntity, locale }, value) {
       esc(locale ? msg('entity.no') : 'No') + '</option></select>';
   }
   const inputType = ['number', 'date', 'time'].includes(field.type) ? field.type : 'text';
-  const inputRules = inputType === 'number' ? ' step="any"' : inputType === 'text' ? ' maxlength="' + entityTextLimit + '"' : '';
+  const inputRules = inputType === 'number' ? (field.currency ? ' step="0.01"' : ' step="any"') : inputType === 'text' ? ' maxlength="' + entityTextLimit + '"' : '';
   const placeholder = Object.hasOwn(field, 'default') ? ' placeholder="' + esc(field.default) + '"' : '';
   const saved = value === undefined ? '' : ' value="' + esc(value) + '"';
   return '<input type="' + inputType + '"' + shared + required + inputRules + placeholder + saved + '>';
@@ -40,7 +41,11 @@ export function renderEntityFields(entity, context, values = {}) {
 export function entityDisplayText(field, value, { entities, readEntity, locale }) {
   if (value === undefined) return field.type === 'reference' && !field.required ? (locale ? locale.msg('entity.unassigned') : 'Unassigned') : '';
   if (field.type === 'boolean') return value ? (locale ? locale.msg('entity.yes') : 'Yes') : (locale ? locale.msg('entity.no') : 'No');
-  if (field.type === 'number' && typeof value === 'number' && locale) return locale.number(value);
+  if (field.type === 'number' && typeof value === 'number') {
+    if (field.currency) return formatCurrency(value, field.currency, locale?.lang ?? 'en');
+    const numeric = field.precision !== undefined ? roundDecimal(value, field.precision) : value;
+    return locale ? locale.number(numeric) : String(numeric);
+  }
   if (field.type === 'date' && locale) return locale.dateOnly(value);
   if (field.type !== 'reference') return String(value);
   const related = readEntity(field.target).find(parent => parent.id === value);

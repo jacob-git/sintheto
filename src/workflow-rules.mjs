@@ -1,4 +1,5 @@
-import { numberInputLimit, referenceInputLimit } from './form-limits.mjs';
+import { currencyCodes, parseDecimalValue } from './data-semantics.mjs';
+import { referenceInputLimit } from './form-limits.mjs';
 import { fail, id, list, shape, text } from './validation.mjs';
 
 const numberOps = new Map([
@@ -17,10 +18,13 @@ export function validateWorkflowRules(block, at, states) {
   if (Object.hasOwn(block, 'numberFields')) {
     list(block.numberFields, at + '.numberFields');
     for (const field of block.numberFields) {
-      shape(field, ['id', 'label', 'required'], at + '.numberField');
+      shape(field, ['id', 'label', 'required', 'currency'], at + '.numberField');
       id(field.id, at + '.numberField.id'); text(field.label, at + '.numberField.label');
       if (fields.has(field.id) || ['text','current','next'].includes(field.id)) fail(at + ': reserved or duplicate number field');
       if (Object.hasOwn(field, 'required') && typeof field.required !== 'boolean') fail(at + ': required must be true or false');
+      if (Object.hasOwn(field, 'currency') && !currencyCodes.includes(field.currency)) {
+        fail(at + ': currency must be USD, EUR or GBP');
+      }
       fields.add(field.id);
     }
   }
@@ -88,12 +92,11 @@ export function readWorkflowNumbers(block, data) {
         messageId: 'validation.fieldRequired', messageParams: { field: field.label } };
       continue;
     }
-    const value = raw.length <= numberInputLimit ? Number(raw) : NaN;
-    if (!finite(value) || !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw)) {
-      return { field: field.id, error: field.label + ' must be a finite number.',
-        messageId: 'validation.fieldFiniteNumber', messageParams: { field: field.label } };
+    const parsed = parseDecimalValue(raw, { currency: field.currency, label: field.label });
+    if (parsed.error) {
+      return { field: field.id, error: parsed.error, messageId: parsed.messageId, messageParams: parsed.messageParams };
     }
-    entries.push([field.id, value]);
+    entries.push([field.id, parsed.value]);
   }
   return { values: Object.fromEntries(entries) };
 }

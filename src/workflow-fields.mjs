@@ -1,3 +1,4 @@
+import { formatCurrency } from './data-semantics.mjs';
 import { recordLabel } from './entities.mjs';
 import { referenceInputLimit, workflowTextLimit } from './form-limits.mjs';
 import { fail, id, list, shape, text } from './validation.mjs';
@@ -107,5 +108,6 @@ export function workflowValue(field, value, { locale, readEntity, entities }) {
     const row = target && readEntity(field.target).find(record => record.id === value);
     return row ? recordLabel(row, target) : locale.msg('entity.unavailableRecord');
   }
-  return typeof value === 'number' ? locale.number(value) : field.choices ? locale.t(value) : value;
+  if (typeof value === 'number') return field.currency ? formatCurrency(value, field.currency, locale.lang) : locale.number(value);
+  return field.choices ? locale.t(value) : value;
 }

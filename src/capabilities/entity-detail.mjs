@@ -1,4 +1,6 @@
 import { esc } from '../render.mjs';
+import { computeEntityValues } from '../data-semantics.mjs';
+import { allEntityFields } from '../entities.mjs';
 import { fail, id, list, shape, text } from '../validation.mjs';
 import { entityDisplayValue } from './entity-form.mjs';
 import { availabilityActiveIds, validateAvailability, validateAvailabilityLink } from './entity-list.mjs';
@@ -20,7 +22,7 @@ export const entityDetailCapability = {
     const selection = selections.get(block.selection);
     if (!selection) fail(at + ': detail must bind a selection declared on this page');
     validateAvailabilityLink(block, selection.entity, workflows, at);
-    const fields = new Set(entities.get(selection.entity).fields.map(field => field.id));
+    const fields = new Set(allEntityFields(entities.get(selection.entity)).map(field => field.id));
     if (block.fields?.some(field => !fields.has(field))) fail(at + ': unknown detail field for selection entity');
   },
   render(block, context) {
@@ -30,8 +32,10 @@ export const entityDetailCapability = {
     if (!binding.record) return '<section class="entity-detail">' + heading +
       '<p class="empty-state">' + esc(msg(binding.id ? 'entity.notFound' : 'entity.selectForDetails')) + '</p></section>';
     const entity = context.entities.get(binding.entity);
-    const byId = new Map(entity.fields.map(field => [field.id, field]));
-    const fields = block.fields?.map(field => byId.get(field)) ?? entity.fields;
+    const available = allEntityFields(entity);
+    const byId = new Map(available.map(field => [field.id, field]));
+    const fields = block.fields?.map(field => byId.get(field)) ?? available;
+    const values = computeEntityValues(entity, binding.record);
     const status = block.availability;
     const availability = status ?
       '<dt>' + esc(t(status.label)) + '</dt><dd>' + esc(t(availabilityActiveIds(status, context).has(binding.record.id) ? status.held : status.ready)) + '</dd>' : '';
@@ -39,7 +43,7 @@ export const entityDetailCapability = {
       block.backLabel ? t(block.backLabel) : msg('entity.clearSelection');
     return '<section class="entity-detail">' + heading + '<a href="' +
       esc(context.pageState.href(block.selection, null)) + '">' + esc(backLabel) + '</a><dl>' +
-      fields.map(field => '<dt>' + esc(t(field.label)) + '</dt><dd>' + entityDisplayValue(field, binding.record.values[field.id], context) + '</dd>').join('') +
+      fields.map(field => '<dt>' + esc(t(field.label)) + '</dt><dd>' + entityDisplayValue(field, values[field.id], context) + '</dd>').join('') +
       availability + '</dl></section>';
   }
 };

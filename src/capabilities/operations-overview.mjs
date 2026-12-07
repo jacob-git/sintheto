@@ -1,4 +1,6 @@
 import { pagePath, walkBlocks } from '../application.mjs';
+import { computeEntityValues, formatCurrency, sumCurrency } from '../data-semantics.mjs';
+import { allEntityFields } from '../entities.mjs';
 import { esc } from '../render.mjs';
 import { fail, id, list, shape, text } from '../validation.mjs';
 
@@ -43,7 +45,7 @@ export const operationsOverview = {
       id(link.page, at + '.link.page'); text(link.label, at + '.link.label');
     }
     for (const metric of block.metrics) {
-      shape(metric, workflow ? ['label', 'states', 'sum', 'currency', 'page'] : ['label', 'where', 'page'], at + '.metric');
+      shape(metric, workflow ? ['label', 'states', 'sum', 'currency', 'page'] : ['label', 'where', 'sum', 'currency', 'page'], at + '.metric');
       if (Object.hasOwn(metric, 'where')) {
         shape(metric.where, ['field', 'presence'], at + '.metric.where');
         id(metric.where.field, at + '.metric.where.field');
@@ -78,19 +80,28 @@ export const operationsOverview = {
       }
       if (metric.where && !source.fields?.some(field => field.id === metric.where.field)) fail(at + ': metric requires a declared entity field');
       if ((metric.states ?? []).some(state => !source.states.some(entry => entry.id === state))) fail(at + ': unknown metric state');
-      if (metric.sum && !source.numberFields?.some(field => field.id === metric.sum)) fail(at + ': sum requires a workflow number field');
+      if (metric.sum) {
+        const numeric = block.source
+          ? source.numberFields?.some(field => field.id === metric.sum)
+          : allEntityFields(source).some(field => field.id === metric.sum && field.type === 'number');
+        if (!numeric) fail(at + (block.source ? ': sum requires a workflow number field' : ': sum requires a numeric or computed numeric entity field'));
+      }
     }
   },
   render(block, context) {
-    const { appId, appPrefix, readRecords, readEntity, locale } = context;
+    const { appId, appPrefix, readRecords, readEntity, entities, locale } = context;
     const { lang, t, msg, number } = locale;
-    const rows = block.source ? readRecords(block.source) : readEntity(block.entitySource).filter(row => !row.archivedAt);
+    const entity = block.entitySource ? entities?.get(block.entitySource) : null;
+    const rows = block.source ? readRecords(block.source) :
+      readEntity(block.entitySource).filter(row => !row.archivedAt)
+        .map(row => entity?.computed?.length ? { ...row, values: computeEntityValues(entity, row) } : row);
     const metrics = block.metrics.map(metric => {
       const relevant = metric.states ? rows.filter(row => metric.states.includes(row.state)) :
         metric.where ? rows.filter(row => Object.hasOwn(row.values, metric.where.field) === (metric.where.presence === 'present')) : rows;
-      const sum = metric.sum ? relevant.reduce((total, row) =>
-        total + (Number.isFinite(row.values?.[metric.sum]) ? row.values[metric.sum] : 0), 0) : relevant.length;
-      const value = metric.currency ? new Intl.NumberFormat(lang, { style: 'currency', currency: metric.currency }).format(sum) : number(sum);
+      const sum = metric.sum ? (metric.currency
+        ? sumCurrency(relevant.map(row => row.values?.[metric.sum]), metric.currency)
+        : relevant.reduce((total, row) => total + (Number.isFinite(row.values?.[metric.sum]) ? row.values[metric.sum] : 0), 0)) : relevant.length;
+      const value = metric.currency ? formatCurrency(sum, metric.currency, lang) : number(sum);
       const href = metricHref(block, metric, context);
       const label = t(metric.label);
       if (!href) return '<div><dt>' + esc(label) + '</dt><dd>' + esc(value) + '</dd></div>';

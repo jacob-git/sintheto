@@ -1,4 +1,6 @@
 import { pagePath } from '../application.mjs';
+import { computeEntityValues } from '../data-semantics.mjs';
+import { allEntityFields } from '../entities.mjs';
 import { createEntityOperations, entityRevision, entityRevisionField, listEntityRecords, missingReference } from '../entity-operations.mjs';
 import { defaultPresentation } from '../presentation.mjs';
 import { esc } from '../render.mjs';
@@ -99,7 +101,7 @@ export const entityListCapability = {
       fail(at + ': list must bind a selection for the same entity on this page');
     }
     validateAvailabilityLink(block, block.entity, workflows, at);
-    const fields = new Map(entity.fields.map(field => [field.id, field]));
+    const fields = new Map(allEntityFields(entity).map(field => [field.id, field]));
     for (const key of ['columns', ...optionalLists]) {
       for (const column of block[key] ?? []) {
         const field = fields.get(column);
@@ -114,7 +116,7 @@ export const entityListCapability = {
     const { t, msg, number, error: formatError } = locale;
     const heading = t(block.heading);
     const entity = entities.get(block.entity);
-    const fields = new Map(entity.fields.map(field => [field.id, field]));
+    const fields = new Map(allEntityFields(entity).map(field => [field.id, field]));
     const columns = block.columns.map(key => fields.get(key));
     const name = key => queryKey(block, key);
     const current = key => query.get(name(key)) ?? '';
@@ -135,7 +137,9 @@ export const entityListCapability = {
     const state = row => active.has(row.id) ? 'held' : 'ready';
     const availability = status && ['held', 'ready'].includes(current('availability')) ? current('availability') : '';
     const archived = block.lifecycle && ['archived', 'all'].includes(current('archived')) ? current('archived') : 'active';
-    const rows = context.readEntity(entity.id).filter(row => !availability || state(row) === availability);
+    const rows = context.readEntity(entity.id)
+      .filter(row => !availability || state(row) === availability)
+      .map(row => entity.computed?.length ? { ...row, values: computeEntityValues(entity, row) } : row);
 
     const results = listEntityRecords(rows, {
       search: { term, fields: block.search ?? [] }, filters, sort, descending, page, pageSize: block.pageSize ?? 20, archived
@@ -223,11 +227,12 @@ export const entityListCapability = {
       actionBase + '/' + esc(found.id) + '/' + (found.archivedAt ? 'restore' : 'archive') + actionReturnQuery + '">' +
       '<input type="hidden" name="' + entityRevisionField + '" value="' + entityRevision(found) + '">' +
       '<button type="submit">' + esc(msg(found.archivedAt ? 'entity.restoreRecord' : 'entity.archiveRecord')) + '</button></form>' : '';
+    const foundValues = found ? computeEntityValues(entity, found) : null;
     const detail = found ? '<section class="entity-detail"><h3>' + esc(msg('entity.recordDetails')) +
       (found.archivedAt ? ' <span class="record-state">' + esc(msg('entity.archivedBadge')) + '</span>' : '') + '</h3>' +
       conflict + '<a href="' + link({ record: '' }) +
-      '">' + esc(msg('entity.closeDetails')) + '</a><dl>' + entity.fields.map(field => '<dt>' + esc(t(field.label)) + '</dt><dd>' +
-      entityDisplayValue(field, found.values[field.id], context) + '</dd>').join('') +
+      '">' + esc(msg('entity.closeDetails')) + '</a><dl>' + allEntityFields(entity).map(field => '<dt>' + esc(t(field.label)) + '</dt><dd>' +
+      entityDisplayValue(field, foundValues[field.id], context) + '</dd>').join('') +
       (status ? '<dt>' + esc(t(status.label)) + '</dt><dd>' + esc(t(status[state(found)])) + '</dd>' : '') + '</dl>' +
       (block.editable && !found.archivedAt ? '<form method="post" action="' + actionBase + '/' + esc(found.id) + actionReturnQuery + '">' +
         '<input type="hidden" name="' + entityRevisionField + '" value="' + entityRevision(found) + '">' +
@@ -284,6 +289,7 @@ export const entityListCapability = {
       portabilityPanel = '<details class="entity-portability"' + (importIssue ? ' open' : '') + '><summary>' +
         esc(msg('entity.importExport')) + '</summary><div class="entity-export-links"><a href="' + esc(exportUrl) + '">' +
         esc(msg('entity.exportCsv')) + '</a>' +
+        (entity.computed?.length ? ' <a href="' + esc(exportUrl + '?includeComputed=1') + '">Download CSV (with computed columns)</a>' : '') +
         (block.lifecycle ? ' <a href="' + esc(exportUrl + '?includeArchived=1') + '">' + esc(msg('entity.exportAllCsv')) + '</a>' : '') +
         '</div>' + importForm + '</details>';
     }

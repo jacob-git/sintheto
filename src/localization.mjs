@@ -145,6 +145,7 @@ export const runtimeMessages = Object.freeze({
   'validation.fieldAllowedValue': '{field} must use an allowed value.',
   'validation.fieldFiniteNumber': '{field} must be a finite number.',
   'validation.fieldNumber': '{field} must be a number.',
+  'validation.currencyScale': '{field} must use at most {scale} decimal places for {currency}.',
   'validation.fieldBoolean': '{field} must be true or false.',
   'validation.fieldInvalid': 'Invalid value for {field}.',
   'validation.fieldExistingRecord': '{field} must point to an existing record.',
@@ -203,8 +204,14 @@ export function localize(app, header = '') {
     if (match) { lang = match; break; }
   }
   const dictionary = app.translations?.[lang];
+  const timeZone = app.timeZone ?? 'UTC';
   const number = new Intl.NumberFormat(lang, { maximumSignificantDigits: 17 });
-  const dates = new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
+  const dates = timeZone === 'UTC'
+    ? new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })
+    : new Intl.DateTimeFormat(lang, {
+      year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+      timeZone, timeZoneName: 'short'
+    });
   const calendar = new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeZone: 'UTC' });
   const list = typeof Intl.ListFormat === 'function'
     ? new Intl.ListFormat(lang, { style: 'long', type: 'conjunction' })
@@ -243,7 +250,9 @@ export function localize(app, header = '') {
       const parsed = Date.parse(String(value) + 'T00:00:00Z');
       return Number.isFinite(parsed) ? calendar.format(parsed) : String(value);
     },
-    dateLabel: value => dates.format(value) + ' UTC',
-    date: value => lang === 'en' ? new Date(value).toISOString() : dates.format(value) + ' UTC'
+    dateLabel: value => dates.format(value) + (timeZone === 'UTC' ? ' UTC' : ''),
+    date: value => lang === 'en' && timeZone === 'UTC'
+      ? new Date(value).toISOString()
+      : dates.format(value) + (timeZone === 'UTC' ? ' UTC' : '')
   };
 }

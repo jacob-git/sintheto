@@ -217,7 +217,8 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
           const match = appAction(app, appRegistry, blockId);
           if (!match || match.block.type !== 'entity-list' || !match.block.portability) return problem(res, 404, 'Page not found.');
           const csv = serializeEntityCsv(entities.get(match.block.entity), entityAccess.readEntity(match.block.entity), {
-            includeArchived: Boolean(match.block.lifecycle && url.searchParams.get('includeArchived') === '1')
+            includeArchived: Boolean(match.block.lifecycle && url.searchParams.get('includeArchived') === '1'),
+            includeComputed: url.searchParams.get('includeComputed') === '1'
           });
           return respond(res, 200, csv, {
             'content-type': 'text/csv; charset=utf-8',

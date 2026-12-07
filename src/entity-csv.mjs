@@ -1,3 +1,4 @@
+import { computeEntityValues } from './data-semantics.mjs';
 import { readEntityForm } from './entities.mjs';
 import { fingerprint } from './fingerprint.mjs';
 
@@ -92,13 +93,16 @@ function csvCell(value) {
   return /[",\r\n]/.test(text) ? '"' + text.replaceAll('"', '""') + '"' : text;
 }
 
-export function serializeEntityCsv(entity, rows, { includeArchived = false } = {}) {
+export function serializeEntityCsv(entity, rows, { includeArchived = false, includeComputed = false } = {}) {
   const activeRows = includeArchived ? rows : rows.filter(row => !row.archivedAt);
-  const headers = [...entity.fields.map(field => field.id), ...(includeArchived ? ['archivedAt'] : [])];
+  const computed = includeComputed ? (entity.computed ?? []) : [];
+  const fields = [...entity.fields, ...computed];
+  const headers = [...fields.map(field => field.id), ...(includeArchived ? ['archivedAt'] : [])];
   const lines = [headers.map(csvCell).join(',')];
   for (const row of activeRows) {
-    const cells = entity.fields.map(field => {
-      const val = row.values?.[field.id];
+    const view = computed.length ? computeEntityValues(entity, row) : (row.values ?? {});
+    const cells = fields.map(field => {
+      const val = view[field.id];
       return field.type === 'boolean' && typeof val === 'boolean' ? String(val) : val;
     });
     if (includeArchived) cells.push(row.archivedAt ?? '');
@@ -115,8 +119,12 @@ export function previewEntityCsvImport(entity, rawText, existingRows, { readEnti
 
   const headers = records[0].fields.map(name => name.trim());
   const byId = new Map(entity.fields.map(field => [field.id, field]));
+  const computedIds = new Set((entity.computed ?? []).map(field => field.id));
   const seenHeaders = new Set();
   for (const name of headers) {
+    if (computedIds.has(name)) {
+      return { parseError: 'Computed field "' + name + '" is calculated automatically and cannot be imported.' };
+    }
     if (!name || !byId.has(name)) {
       return { parseError: 'CSV header contains unknown field "' + name + '".' };
     }

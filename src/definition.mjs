@@ -5,13 +5,15 @@ import { validateAppAccess, validateAccessLinks } from './access.mjs';
 import { fail, id, list, maxBlueprintBytes, shape, text } from './validation.mjs';
 
 import { validateTranslations } from './localization.mjs';
+import { validTimeZone } from './data-semantics.mjs';
 import { validateSelections } from './page-state.mjs';
 import { validateEntities } from './entities.mjs';
 import { appPages, walkBlocks } from './application.mjs';
 
 export function validate(app, registry) {
-  shape(app, ['version', 'id', 'title', 'blocks', 'pages', 'entities', 'translations', 'presentation', 'access'], 'app');
+  shape(app, ['version', 'id', 'title', 'blocks', 'pages', 'entities', 'translations', 'presentation', 'access', 'timeZone'], 'app');
   if (Object.hasOwn(app, 'presentation') && !['workspace', 'editorial'].includes(app.presentation)) fail('app.presentation must be workspace or editorial');
+  if (Object.hasOwn(app, 'timeZone') && !validTimeZone(app.timeZone)) fail('app.timeZone must be a valid IANA time zone name');
   if (app.version !== 1) fail('version must be 1', { path: 'app.version', code: 'unsupported-version' });
   id(app.id, 'app.id'); text(app.title, 'app.title');
   const hasPages = Object.hasOwn(app, 'pages');
