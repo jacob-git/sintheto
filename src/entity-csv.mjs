@@ -1,0 +1,125 @@
+import { activeEntityRows, readEntityForm } from './entities.mjs';
+import { fingerprint } from './fingerprint.mjs';
+
+export const maxEntityCsvBytes = 2 * 1024 * 1024;
+const maxRecords = 1000;
+const maxColumns = 100;
+const rowExamples = 30;
+
+/** Bounded comma-separated records, with RFC-style escaped quotes and physical line numbers. */
+function readCsv(input) {
+  if (typeof input !== 'string' || Buffer.byteLength(input) > maxEntityCsvBytes || input.includes('\0')) {
+    throw new Error('CSV must be UTF-8 text of at most 2 MiB without NUL characters.');
+  }
+  const csv = input.charCodeAt(0) === 0xfeff ? input.slice(1) : input;
+  const rows = [];
+  let cells = [], cell = '', state = 'start', line = 1, rowLine = 1, rowHasInput = false;
+  function flushCell() {
+    if (cells.length >= maxColumns) throw new Error('CSV supports at most 100 columns.');
+    cells.push(cell);
+    cell = '';
+    state = 'start';
+  }
+  function flushRow() {
+    if (rowHasInput) {
+      flushCell();
+      if (rows.length > maxRecords) throw new Error('CSV supports at most 1,000 data records.');
+      rows.push({ line: rowLine, cells });
+    }
+    cells = [];
+    rowHasInput = false;
+  }
+  function malformed() { throw new Error('Malformed CSV near line ' + line + '.'); }
+  for (let i = 0; i < csv.length; i++) {
+    const character = csv[i];
+    const eol = character === '\r' && csv[i + 1] === '\n' ? '\r\n' : /[\r\n]/.test(character) ? character : '';
+    if (eol) {
+      if (state === 'quoted') cell += eol;
+      else flushRow();
+      line++;
+      if (state !== 'quoted') rowLine = line;
+      i += eol.length - 1;
+      continue;
+    }
+    rowHasInput = true;
+    if (character === '"') {
+      if (state === 'start') state = 'quoted';
+      else if (state === 'quoted') {
+        if (csv[i + 1] === '"') { cell += '"'; i++; }
+        else state = 'closed';
+      } else malformed();
+    } else if (character === ',' && state !== 'quoted') flushCell();
+    else {
+      if (state === 'closed') malformed();
+      if (state === 'start') state = 'bare';
+      cell += character;
+    }
+  }
+  if (state === 'quoted') malformed();
+  flushRow();
+  return rows;
+}
+
+const signature = (values, fields) => fields.every(field => Object.hasOwn(values, field))
+  ? JSON.stringify(fields.map(key => values[key])) : undefined;
+
+function entityRows(storage, appId, entityId) {
+  const values = storage.read('entity', appId, entityId);
+  if (!Array.isArray(values) || values.length > 50_000 || values.some(row =>
+    !row || typeof row.id !== 'string' || !row.values || typeof row.values !== 'object' || Array.isArray(row.values))) {
+    throw new Error('Cannot preview CSV against an invalid entity collection.');
+  }
+  return values;
+}
+
+// Preview with exactly the same value parser as entity forms. A future
+// apply uses the private plan, not field values from the public report.
+export function planEntityCsv({ app, entityId, csv, storage, scope }) {
+  const entity = app.entities?.find(candidate => candidate.id === entityId);
+  if (!entity) throw new Error('Choose a declared entity.');
+  const [head, ...rows] = readCsv(csv);
+  const fields = new Set(entity.fields.map(field => field.id));
+  const columns = head?.cells ?? [];
+  if (!columns.length || columns.some(column => !fields.has(column)) || new Set(columns).size !== columns.length) {
+    throw new Error('CSV headers must be distinct declared entity field IDs.');
+  }
+  const snapshots = new Map();
+  const readRaw = collection => {
+    if (!snapshots.has(collection)) snapshots.set(collection, entityRows(storage, app.id, collection));
+    return snapshots.get(collection);
+  };
+  const active = new Map();
+  const readEntity = collection => {
+    if (!active.has(collection)) active.set(collection, activeEntityRows(readRaw(collection)));
+    return active.get(collection);
+  };
+  const existing = readRaw(entityId);
+  const keys = (entity.unique ?? []).map(fields => ({
+    fields, seen: new Set(existing.map(row => signature(row.values, fields)).filter(value => value !== undefined))
+  }));
+  const accepted = [];
+  const report = { app: app.id, entity: entityId, rows: rows.length, accepted: 0, rejected: 0, examples: [] };
+  const reject = (line, code, detail) => {
+    report.rejected++;
+    if (report.examples.length < rowExamples) report.examples.push({ line, code, ...detail });
+  };
+  for (const row of rows) {
+    if (row.cells.length !== columns.length) { reject(row.line, 'column-count'); continue; }
+    const form = new URLSearchParams(columns.map((key, index) => [key, row.cells[index]]));
+    const parsed = readEntityForm(entity, form, readEntity);
+    if (parsed.error) { reject(row.line, 'invalid-value', { message: parsed.error }); continue; }
+    const unique = keys.map(({ fields, seen }) => ({ fields, seen, key: signature(parsed.values, fields) }));
+    const duplicate = unique.find(x => x.key !== undefined && x.seen.has(x.key));
+    if (duplicate) { reject(row.line, 'duplicate', { fields: duplicate.fields }); continue; }
+    if (existing.length + accepted.length >= maxRecords) { reject(row.line, 'collection-full'); continue; }
+    for (const { seen, key } of unique) if (key !== undefined) seen.add(key);
+    accepted.push(parsed.values);
+  }
+  report.accepted = accepted.length;
+  report.digest = fingerprint({ scope, app, entityId, csv, data: [...snapshots] });
+  return { report, existing, accepted };
+}
+
+export function previewEntityCsv(options) {
+  return planEntityCsv(options).report;
+}

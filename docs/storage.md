@@ -129,3 +129,21 @@ to other archived records. Recover related targets before their dependents.
 Use the same preview and digest flow with `entity-restore` to recover the
 record. Restore checks outgoing references and unique keys before returning
 the record to active views. Both operations rotate the record's edit revision.
+
+## Preview a typed entity CSV
+
+The preview does not write any records:
+
+    sintheto entity-import apps/hospital-facilities.json equipment equipment.csv --data-dir ./records --dry-run
+
+Use UTF-8 CSV (commas, optional quotes, doubled quotes inside quoted
+cells) with declared field IDs as the first row. Quoted fields can
+contain commas or line breaks. The preview accepts up to 1,000 records,
+100 columns, and 2 MiB. Forms and CSV use the same type and default
+rules. References use existing active record IDs, not display labels.
+Unique keys also account for archived records and earlier accepted rows.
+
+The preview returns totals, a digest, and up to 30 rejected line numbers
+and issue codes without echoing CSV field values. Rejected rows produce
+exit status 1; the report remains available on standard output. Apply
+and export are not yet available.
