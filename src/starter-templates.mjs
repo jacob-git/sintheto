@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { appPages } from './application.mjs';
+import { appPages, walkBlocks } from './application.mjs';
 
 const entries = [
   { id: 'purchase-approvals', name: 'Purchase approvals', kind: 'workflow',
@@ -28,6 +28,18 @@ const entries = [
     file: '../examples/templates/resource-hub.json' }
 ];
 
+// Starter releases are independent of the blueprint schema version.
+const releases = {
+  'purchase-approvals': ['1.0.0', 'Purchasing teams', 'Set the amount that routes a request to escalated review.', 'Includes the separate intake and review screens, with both on-time and overdue requests.'],
+  'service-desk': ['1.0.0', 'Internal support teams', 'Replace sample owners with your team and review assignment and deadline rules.', 'Includes typed ownership, reassignment, due dates, and a complete ticket history.'],
+  'customer-onboarding': ['1.0.0', 'Implementation and customer success teams', 'Replace the sample accounts and confirm which launch milestones your team owns.', 'Includes launch blockers, rollout records, and approval and handoff steps.'],
+  'asset-register': ['1.0.0', 'Equipment and dispatch teams', 'Replace equipment tags, locations, and teams, then review who verifies repairs.', 'Includes a repair hold, verification history, and independent dispatch eligibility.'],
+  'church-ministry': ['1.0.0', 'Service coordinators and volunteers', 'Enter your own service times, serving roles, and meeting locations.', 'Includes reusable serving slots, coverage filters, and a phone-friendly arrival view.'],
+  'hospital-facilities': ['1.0.0', 'Facilities and maintenance teams', 'Replace the fictional equipment inventory, locations, and dispatch readiness rules.', 'Includes a facilities board, fault reporting, repair tracking, and release to service.'],
+  'admin-operations': ['1.0.0', 'Internal operations and approval teams', 'Map real requester and reviewer roles before deploying. The demo actors are fictional.', 'Includes role boundaries and shows why a reviewer cannot approve their own request.'],
+  'resource-hub': ['1.0.0', 'Team leads and onboarding owners', 'Replace the access policy, working agreements, and first-week checklist.', 'Includes a same-app search index for policies and onboarding.']
+};
+
 export const showcaseStarters = new Map([
   ['northline', 'purchase-approvals'],
   ['hospital-facilities', 'hospital-facilities'],
@@ -52,6 +64,19 @@ export function loadStarterCards() {
     return { id, name, kind, detail, title: lead?.heading ?? definition.title,
       pages: pages.slice(0, 3).map(page => page.title) };
   }));
+}
+
+export async function loadStarterDelivery(id, registry, now = Date.now()) {
+  const match = entries.find(entry => entry.id === id);
+  if (!match) return null;
+  const starter = await loadStarter(id, now);
+  const blocks = appPages(starter.definition).flatMap(page =>
+    Array.from(walkBlocks(page.blocks, registry), ({ block }) => block));
+  const [version, audience, setup, notes] = releases[id];
+  return { ...starter, name: match.name, detail: match.detail, audience, setup, notes, version,
+    capabilities: [...new Set(blocks.map(block => block.type))].sort(),
+    connectors: [...new Set(blocks.filter(block => block.type === 'connector-table')
+      .map(block => block.connector + ' / ' + block.operation))].sort() };
 }
 
 export async function loadStarter(id, now = Date.now()) {

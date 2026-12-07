@@ -2,16 +2,16 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { appReview } from './app-review.mjs';
-import { entityCollection } from './entities.mjs';
-import { canReadApp } from './access.mjs';
+import { activeEntityRows, entityCollection } from './entities.mjs';
+import { canReadApp, filterWorkflowRecords } from './access.mjs';
 import { createStudioDraftStore, StaleStudioSaveError } from './studio-drafts.mjs';
 import { editStructure, structurePage, structurePath, structureSection } from './studio-structure.mjs';
 import { applyStudioRepair, inspectStudioImport, repairPath, studioRepairPage } from './studio-repair.mjs';
 import { guidePath, guidedMaintenanceId, guidedActors, guidedPage, recognizeGuidedGoal, buildGuidedMaintenance } from './guided-authoring.mjs';
 import { createPreviewTargetCheck } from './preview-target.mjs';
 import { createDemoIdentity, demoActors } from './demo-identity.mjs';
-import { appPages, handoffPath, pagePath, previewPath, remixStarterPath, studioPath as route, studioPreviewPath } from './application.mjs';
-import { loadStarter, loadStarterBlueprint, loadStarterCards } from './starter-templates.mjs';
+import { appAction, appPages, handoffPath, pagePath, previewPath, remixStarterPath, studioPath as route, studioPreviewPath } from './application.mjs';
+import { loadStarter, loadStarterBlueprint, loadStarterCards, loadStarterDelivery } from './starter-templates.mjs';
 import flagshipThemes from '../examples/flagship-themes.json' with { type: 'json' };
 import { blueprintDownload, blueprintPage, matchBlueprintRoute } from './blueprints.mjs';
 import { validate } from './definition.mjs';
@@ -78,6 +78,11 @@ const css = `
   .revisions{margin:.65rem 0 0;padding:0;list-style:none}
   .revision{display:flex;align-items:center;justify-content:space-between;gap:.65rem;flex-wrap:wrap;padding:.55rem 0;border-top:1px solid var(--sin-border)}
   .revision span{overflow-wrap:anywhere}
+  .starter-release{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.8rem;margin-block:1rem 1.4rem}
+  .starter-release h2{font-size:1.15rem}
+  .starter-release p{margin:0}
+  .starter-pages{margin-bottom:.8rem}
+  .starter-release details{grid-column:1/-1}
   .revision-review iframe{display:block;width:100%;height:42rem;max-height:72vh;border:1px solid var(--sin-input-border);border-radius:.8rem}
   .revision-review code{white-space:pre-wrap;overflow-wrap:anywhere}
   .revision-review .diff>li{margin:.65rem 0}
@@ -126,6 +131,7 @@ function studioPage(starterCards, draft, revision, error, goal = '', actor = nul
       </div>
       <div class="starter-body"><h3>${esc(card.name)}</h3><p>${esc(card.detail)}</p>
         <div class="starter-actions"><button class="secondary" type="submit" aria-label="Use ${esc(card.name)} template">Use template</button>
+          <a class="starter-link" href="${route}/starters/${card.id}" aria-label="Preview ${esc(card.name)}">Preview</a>
           <a class="starter-link" href="${blueprints}/${card.id}" aria-label="View blueprint for ${esc(card.name)}">View blueprint</a><a class="starter-link" href="${remixStarterPath(card.id)}" aria-label="Remix ${esc(card.name)} with AI">Remix with AI</a></div>
       </div>
     </form>`).join('');
@@ -220,6 +226,37 @@ function studioPage(starterCards, draft, revision, error, goal = '', actor = nul
     (importState?.pending ? '<p><a href="' + repairPath + '">Review pending import</a></p>' : '') + recoveryPanel +
     (draft ? drafts + (local ? '<div class="grid">' + savePanel + savedList + '</div>' : '') + gallerySection :
       savedList + gallerySection + drafts) + '</main>' + (local?.active ? '<script type="module" src="' + route + '/editor.js"></script>' : '') + '</body></html>';
+}
+
+function starterPage(id, starter, revision, replacing, actor) {
+  const { definition, name, detail, audience, setup, notes, version, capabilities, connectors, fixtures } = starter;
+  const prefix = route + '/starter-view/' + id;
+  const start = pagePath(definition.id, 'home', undefined, prefix);
+  const frame = 'starter-screen';
+  const screens = appPages(definition).filter(page => !page.recordSource).map(page =>
+    '<a class="button secondary" target="' + frame + '" href="' +
+    esc(pagePath(definition.id, page.id, undefined, prefix)) + '">' + esc(page.title) + '</a>').join('');
+  return { status: 200, headers: { 'content-security-policy':
+    "default-src 'none'; frame-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'" },
+  body: '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<title>' + esc(name) + ' | Starter preview</title><style>' + css + '</style></head><body><header class="bar"><div>' +
+    '<a class="brand" href="' + route + '#starter-title">' + sinthetoMark + 'Studio templates</a></div></header>' +
+    '<main class="revision-review"><header class="intro"><p class="card-title">STARTER · VERSION ' + esc(version) + '</p>' +
+    '<h1>' + esc(name) + '</h1><p>' + esc(detail) + '</p></header>' +
+    '<form method="post" action="' + route + '/template">' +
+      '<input type="hidden" name="revision" value="' + esc(revision) + '"><input type="hidden" name="template" value="' + id + '">' +
+      '<div class="actions"><button>Use this template</button><a class="button secondary" href="' + blueprints + '/' + id + '">View blueprint</a></div>' +
+      (replacing ? '<p class="hint">Using this template replaces the open draft. Save a copy or export it first to keep your edits.</p>' : '') +
+    '</form><h2>Browse the screens</h2><p class="hint">Read-only preview. Forms, filters, and actions are disabled. ' +
+      (fixtures.length ? 'Records are fictional.' : 'This starter has no record fixtures.') +
+      (actor ? ' Viewing as ' + esc(actor.label) + '.' : '') + '</p><nav class="actions starter-pages" aria-label="Starter screens">' +
+      screens + '</nav><iframe title="' + esc(name) + ' app screens" name="' + frame + '" sandbox="" src="' + esc(start) + '"></iframe>' +
+    '<div class="starter-release"><section class="card"><h2>Who it is for</h2><p>' + esc(audience) + '</p></section>' +
+    '<section class="card"><h2>What to customize</h2><p>' + esc(setup) + '</p></section>' +
+    '<section class="card"><h2>Release notes</h2><p>' + esc(notes) + ' First catalog release.</p></section>' +
+    '<details class="card"><summary>Capabilities and connectors</summary><p>' + capabilities.map(type => '<code>' + esc(type) + '</code>').join(', ') +
+      '</p><p>' + (connectors.length ? 'Uses: ' + esc(connectors.join(', ')) : 'No external connectors required.') +
+    '</p></details></div></main></body></html>' };
 }
 
 function handoffPage({ version, draft, flow, message, response, registry, starter }) {
@@ -504,6 +541,41 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
         const draft = workspace.current();
         if (!draft) return screen(404, 'Create or import a draft first.');
         return blueprintDownload(draft);
+      }
+      const selection = /^\/starters\/([a-z0-9-]+)$/.exec(action);
+      const starterFrame = /^\/starter-view\/([a-z0-9-]+)\/([a-z0-9-]+)(?:\/([a-z0-9-]+)(?:\/([^/]+))?)?$/.exec(action);
+      if (selection || starterFrame) {
+        const id = (selection ?? starterFrame)[1];
+        const now = Date.now();
+        const starter = await loadStarterDelivery(id, workspace.registry, now);
+        if (!starter) return { status: 404, body: 'Starter not found.' };
+        const { definition, fixtures } = starter;
+        validate(definition, workspace.registry);
+        const actor = demoChoices(definition).find(choice =>
+          canReadApp(definition, choice) && choice.roles.includes('reviewer')) ?? null;
+        if (!canReadApp(definition, actor)) return { status: 404, body: 'Starter preview not available.' };
+        if (selection) return starterPage(id, starter, editorVersion(), Boolean(workspace.currentId()), actor);
+        const [, , appId, pageId = 'home', routeRecord] = starterFrame;
+        const selected = appId === definition.id && appPages(definition).find(page => page.id === pageId);
+        if (!selected || Boolean(selected.recordSource) !== Boolean(routeRecord)) return { status: 404, body: 'Starter screen not found.' };
+        const rows = (scope, collection) => fixtures.find(fixture => fixture.scope === scope && fixture.collection === collection)?.rows ?? [];
+        const readRecords = collection => filterWorkflowRecords(appAction(definition, workspace.registry, collection)?.block,
+          rows('workflow', collection), actor);
+        let record;
+        if (routeRecord) {
+          let recordId;
+          try { recordId = decodeURIComponent(routeRecord); }
+          catch { return { status: 404, body: 'Starter sample record not found.' }; }
+          record = readRecords(selected.recordSource).find(row => row.id === recordId);
+          if (!record) return { status: 404, body: 'Starter sample record not found.' };
+        }
+        const theme = Object.hasOwn(flagshipThemes, appId) ? createTheme(flagshipThemes[appId], workspace.registry) : undefined;
+        return { status: 200, headers: {
+          'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; frame-ancestors 'self'; base-uri 'none'"
+        }, body: render(definition, selected, workspace.registry, readRecords, record, {
+          actor, preview: true, appPrefix: route + '/starter-view/' + id, renderedAt: now,
+          entities: entityCollection(definition), readEntity: entity => activeEntityRows(rows('entity', entity))
+        }, theme) };
       }
       const match = matchBlueprintRoute(url.pathname, blueprints);
       if (match) {

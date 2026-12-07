@@ -10,6 +10,14 @@ node src/cli.mjs studio
 ```
 
 Open the printed address (`http://127.0.0.1:3002/__sintheto/studio` by default).
+In **Start with a template**, choose **Preview** to browse a starter's screens
+before opening it in the editor. These screens use only the bundled fictional
+records and do not change the current draft. Open **Use this template** when
+you want to try the workflow with working controls. It replaces the current
+open draft, so save or export existing work first. Each preview also lists its
+starter version (separate from the blueprint format version), release notes,
+capabilities, and the organization-specific values to replace.
+
 From then on, the workflow runs in the browser:
 
 1. **Create draft.** Enter a prompt such as
