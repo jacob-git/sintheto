@@ -1,3 +1,4 @@
+import { parseDecimalInput } from './scalar-input.mjs';
 import { appPages, studioPath } from './application.mjs';
 import { esc } from './render.mjs';
 import { lightPalette, sinthetoMark, uiFont } from './ui-design.mjs';
@@ -179,11 +180,12 @@ export function editStructure(app, form) {
       const [, condition] = find(numericRules(block.events), 'rule', 'rule', ([key]) => key);
       const op = value('operator');
       const raw = label('threshold', 'Comparison value', 50);
-      if (!Object.hasOwn(operatorLabels, op) || !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(raw) || !Number.isFinite(Number(raw))) {
+      const threshold = parseDecimalInput(raw);
+      if (!Object.hasOwn(operatorLabels, op) || threshold === null) {
         throw new Error('Enter a finite number and choose a comparison.');
       }
       condition.op = op;
-      condition.value = Number(raw);
+      condition.value = threshold;
       return 'Updated numeric workflow rule';
     }
     case 'edit-action':

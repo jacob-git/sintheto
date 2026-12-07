@@ -39,6 +39,8 @@ The action at `POST /<app-id>/<form-id>` accepts field names from its entity con
 
 ## Entity lists and editing
 
+See [data value semantics](data-semantics.md) for defaults, blanks, numbers, and calendar values shared with CSV.
+
 An `entity-list` takes a unique action `id`, `heading`, `entity`, and `columns` (field IDs). Optional fields:
 
 - `search`: scalar fields to search, case-insensitive substring match across any configured field.

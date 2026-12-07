@@ -1,4 +1,5 @@
-import { entityTextLimit, numberInputLimit, referenceInputLimit } from './form-limits.mjs';
+import { parseDecimalInput } from './scalar-input.mjs';
+import { entityTextLimit, referenceInputLimit } from './form-limits.mjs';
 import { fail, id, list, shape, text } from './validation.mjs';
 
 const types = ['text', 'number', 'boolean', 'date', 'time', 'reference'];
@@ -96,8 +97,8 @@ export function readEntityForm(entity, form, readEntity) {
     }
     let value;
     if (field.type === 'number') {
-      if (raw.length > numberInputLimit || !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw)) return { error: field.label + ' must be a number.' };
-      value = Number(raw);
+      value = parseDecimalInput(raw);
+      if (value === null) return { error: field.label + ' must be a finite number.' };
     } else if (field.type === 'boolean') {
       if (!['true', 'false'].includes(raw)) return { error: field.label + ' must be true or false.' };
       value = raw === 'true';
