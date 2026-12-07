@@ -5,48 +5,193 @@
   "presentation": "workspace",
   "entities": [
     {
-      "id": "sites", "label": "Operating locations",
+      "id": "sites",
+      "label": "Operating locations",
       "fields": [
         { "id": "name", "label": "Location name", "type": "text", "required": true },
         { "id": "area", "label": "Region", "type": "text", "required": true }
       ]
     },
     {
-      "id": "assets", "label": "Equipment register",
+      "id": "owners",
+      "label": "Asset owners",
+      "fields": [
+        { "id": "name", "label": "Owner team", "type": "text", "required": true },
+        { "id": "lead", "label": "Team lead", "type": "text", "required": true }
+      ]
+    },
+    {
+      "id": "assets",
+      "label": "Equipment register",
+      "unique": [["tag"]],
       "fields": [
         { "id": "name", "label": "Equipment name", "type": "text", "required": true },
         { "id": "tag", "label": "Asset tag", "type": "text", "required": true },
         { "id": "site", "label": "Operating location", "type": "reference", "target": "sites", "required": true },
-        { "id": "owner", "label": "Responsible team", "type": "text", "required": true },
-        { "id": "available", "label": "Ready for use", "type": "boolean", "default": true },
+        { "id": "owner", "label": "Asset owner", "type": "reference", "target": "owners", "required": true },
         { "id": "notes", "label": "Condition notes", "type": "text" }
       ]
     }
   ],
   "pages": [
     {
-      "id": "home", "title": "Browse equipment",
+      "id": "home",
+      "title": "Browse equipment",
       "selections": [{ "id": "asset", "entity": "assets" }],
       "blocks": [
-        { "type": "content-page", "heading": "Know what is ready before you dispatch.", "body": "Find equipment by tag or team, verify where it is assigned, and review its recorded condition before planning work." },
         {
-          "type": "browse-detail", "id": "equipment", "entity": "assets", "selection": "asset",
-          "list": { "heading": "Equipment register", "columns": ["name", "tag", "site", "available"], "search": ["name", "tag", "owner"], "filters": ["available"], "sort": ["name", "tag"], "pageSize": 8 },
-          "detail": { "heading": "Equipment detail", "fields": ["name", "tag", "site", "owner", "available", "notes"] }
+          "type": "operations-overview",
+          "eyebrow": "EQUIPMENT LIFECYCLE",
+          "heading": "Know what is ready before you dispatch.",
+          "body": "Locate equipment by tag, site, or owner, flag an issue when something breaks, and track repairs until the asset returns to service.",
+          "source": "maintenance",
+          "links": [
+            { "page": "maintenance", "label": "Flag or track maintenance" },
+            { "page": "register", "label": "Add equipment" },
+            { "page": "history", "label": "Maintenance log" }
+          ],
+          "metrics": [
+            { "label": "Open maintenance", "states": ["flagged", "in-repair", "verification"] },
+            { "label": "In repair", "states": ["in-repair"] },
+            { "label": "Ready check", "states": ["verification"] },
+            { "label": "Returned to service", "states": ["ready"] }
+          ]
+        },
+        {
+          "type": "browse-detail",
+          "id": "equipment",
+          "entity": "assets",
+          "selection": "asset",
+          "list": {
+            "heading": "Equipment register",
+            "description": "Readiness updates automatically from open maintenance records.",
+            "columns": ["name", "tag", "site"],
+            "search": ["name", "tag"],
+            "filters": ["site", "owner"],
+            "sort": ["name", "tag"],
+            "pageSize": 8,
+            "compactFilters": true,
+            "availability": {
+              "source": "maintenance",
+              "label": "Readiness",
+              "ready": "Ready for use",
+              "held": "In maintenance"
+            }
+          },
+          "detail": {
+            "heading": "Equipment detail",
+            "fields": ["name", "tag", "site", "owner", "notes"]
+          }
         }
       ]
     },
     {
-      "id": "register", "title": "Add equipment",
+      "id": "maintenance",
+      "title": "Maintenance queue",
+      "blocks": [
+        {
+          "type": "text",
+          "heading": "Flag and track equipment repairs",
+          "body": "Flagging an issue puts the asset in maintenance automatically until repairs are verified and returned to service. Only one open maintenance order is allowed per asset."
+        },
+        {
+          "type": "workflow",
+          "id": "maintenance",
+          "heading": "Flag and track maintenance",
+          "fieldLabel": "Issue summary",
+          "initial": "flagged",
+          "pageSize": 12,
+          "queueFilters": true,
+          "compactDecisions": true,
+          "queuePriority": ["flagged", "in-repair", "verification"],
+          "detailPage": "work-order",
+          "referenceFields": [
+            { "id": "asset", "label": "Asset", "target": "assets", "required": true },
+            { "id": "assignee", "label": "Assigned team", "target": "owners" }
+          ],
+          "assignment": { "field": "assignee", "states": ["flagged", "in-repair", "verification"] },
+          "textFields": [
+            { "id": "issue-type", "label": "Issue type", "required": true, "choices": ["Hardware fault", "Calibration", "Missing parts", "Preventive check"] },
+            { "id": "urgency", "label": "Urgency", "required": true, "choices": ["Routine", "Urgent"] }
+          ],
+          "exclusiveActive": { "field": "asset", "states": ["flagged", "in-repair", "verification"] },
+          "states": [
+            { "id": "flagged", "label": "Issue flagged", "next": ["in-repair"] },
+            { "id": "in-repair", "label": "In repair", "next": ["verification"] },
+            { "id": "verification", "label": "Ready check", "next": ["ready", "in-repair"] },
+            { "id": "ready", "label": "Returned to service" }
+          ],
+          "decisionActions": [
+            { "id": "start-repair", "label": "Start repair", "from": "flagged", "to": "in-repair" },
+            { "id": "finish-repair", "label": "Send to ready check", "from": "in-repair", "to": "verification", "reasonLabel": "Work completed" },
+            { "id": "return-to-service", "label": "Return to service", "from": "verification", "to": "ready", "reasonLabel": "Verification notes" },
+            { "id": "rework", "label": "Return to repair", "from": "verification", "to": "in-repair", "reasonLabel": "What still needs work?" }
+          ],
+          "events": {
+            "transitioned": [{
+              "type": "if",
+              "when": { "op": "state-is", "state": "ready" },
+              "then": [{
+                "type": "require",
+                "when": { "op": "reference-present", "field": "asset" },
+                "message": "Restore the linked asset record before returning it to service."
+              }]
+            }]
+          },
+          "durable": { "approvalStates": ["verification"] }
+        }
+      ]
+    },
+    {
+      "id": "history",
+      "title": "Maintenance log",
       "blocks": [{
-        "type": "form", "id": "register-asset", "heading": "Register equipment", "entity": "assets",
-        "intro": "Choose a valid location. The runtime checks the relationship before saving the record."
+        "type": "records",
+        "heading": "Maintenance history",
+        "source": "maintenance",
+        "detailPage": "work-order",
+        "columns": ["asset", "assignee", "issue-type", "urgency"]
       }]
     },
     {
-      "id": "locations", "title": "Locations",
+      "id": "work-order",
+      "title": "Maintenance record",
+      "recordSource": "maintenance",
+      "blocks": [{
+        "type": "record",
+        "heading": "Maintenance summary",
+        "columns": ["asset", "assignee", "issue-type", "urgency"]
+      }]
+    },
+    {
+      "id": "register",
+      "title": "Add equipment",
+      "blocks": [{
+        "type": "form",
+        "id": "register-asset",
+        "heading": "Register equipment",
+        "entity": "assets",
+        "intro": "Choose a registered location and owner team. Asset tags must be unique."
+      }]
+    },
+    {
+      "id": "locations",
+      "title": "Locations & owners",
       "blocks": [
-        { "type": "form", "id": "add-site", "heading": "Add an operating location", "entity": "sites", "intro": "Create the location first, then assign equipment to it from the register." }
+        {
+          "type": "form",
+          "id": "add-site",
+          "heading": "Add an operating location",
+          "entity": "sites",
+          "intro": "Create the location first, then assign equipment to it from the register."
+        },
+        {
+          "type": "form",
+          "id": "add-owner",
+          "heading": "Add an asset owner",
+          "entity": "owners",
+          "intro": "Register owner teams so they can hold assets and receive maintenance handoffs."
+        }
       ]
     }
   ]

@@ -42,6 +42,31 @@ function defaultTable({ caption, headers, rows }, { renderRecordLink }) {
 }
 const tableHelpers = Object.freeze({ escape: esc, renderRecordLink: recordLink });
 
+export function validateAvailability(block, at) {
+  if (!Object.hasOwn(block, 'availability')) return;
+  const config = block.availability;
+  shape(config, ['source', 'label', 'ready', 'held'], at + '.availability');
+  id(config.source, at + '.availability.source');
+  for (const key of ['label', 'ready', 'held']) text(config[key], at + '.availability.' + key);
+}
+
+export function validateAvailabilityLink(block, entityId, workflows, at) {
+  if (!block.availability) return;
+  const workflow = workflows.get(block.availability.source);
+  const ref = workflow?.referenceFields?.find(field => field.id === workflow.exclusiveActive?.field);
+  if (ref?.target !== entityId) fail(at + ': availability requires a workflow with exclusiveActive for the same entity');
+}
+
+export function availabilityActiveIds(status, context) {
+  const active = new Set();
+  if (!status) return active;
+  const policy = context.workflowDefinition(status.source).exclusiveActive;
+  for (const record of context.readRecords(status.source)) {
+    if (policy.states.includes(record.state)) active.add(record.values?.[policy.field]);
+  }
+  return active;
+}
+
 export const entityListCapability = {
   validate(block, at) {
     shape(block, ['type', 'id', 'heading', 'description', 'entity', 'columns', 'search', 'filters', 'sort', 'pageSize', 'editable', 'selection', 'presentation', 'availability', 'compactFilters'], at);
@@ -60,12 +85,7 @@ export const entityListCapability = {
     if (Object.hasOwn(block, 'presentation') && block.presentation !== 'adaptive') fail(at + ': unsupported list presentation');
     if (block.compactFilters !== undefined && typeof block.compactFilters !== 'boolean') fail(at + ': compactFilters must be true or false');
     if (block.presentation === 'adaptive' && block.editable) fail(at + ': adaptive lists cannot edit');
-    if (Object.hasOwn(block, 'availability')) {
-      const config = block.availability;
-      shape(config, ['source', 'label', 'ready', 'held'], at + '.availability');
-      id(config.source, at + '.availability.source');
-      for (const key of ['label', 'ready', 'held']) text(config[key], at + '.availability.' + key);
-    }
+    validateAvailability(block, at);
     if (block.editable !== undefined && typeof block.editable !== 'boolean') fail(at + ': editable must be true or false');
   },
   validateLinks(block, { entities, selections, workflows, at }) {
@@ -74,11 +94,7 @@ export const entityListCapability = {
     if (block.selection && selections.get(block.selection)?.entity !== block.entity) {
       fail(at + ': list must bind a selection for the same entity on this page');
     }
-    if (block.availability) {
-      const workflow = workflows.get(block.availability.source);
-      const ref = workflow?.referenceFields?.find(field => field.id === workflow.exclusiveActive?.field);
-      if (ref?.target !== block.entity) fail(at + ': availability requires a workflow with exclusiveActive for the same entity');
-    }
+    validateAvailabilityLink(block, block.entity, workflows, at);
     const fields = new Map(entity.fields.map(field => [field.id, field]));
     for (const key of ['columns', ...optionalLists]) {
       for (const column of block[key] ?? []) {
@@ -109,13 +125,7 @@ export const entityListCapability = {
     const rawPage = current('page');
     const page = /^\d{1,7}$/.test(rawPage) ? Number(rawPage) : 1;
     const status = block.availability;
-    const active = new Set();
-    if (status) {
-      const policy = context.workflowDefinition(status.source).exclusiveActive;
-      for (const record of context.readRecords(status.source)) {
-        if (policy.states.includes(record.state)) active.add(record.values?.[policy.field]);
-      }
-    }
+    const active = availabilityActiveIds(status, context);
     const state = row => active.has(row.id) ? 'held' : 'ready';
     const availability = status && ['held', 'ready'].includes(current('availability')) ? current('availability') : '';
     const rows = context.readEntity(entity.id).filter(row => !availability || state(row) === availability);

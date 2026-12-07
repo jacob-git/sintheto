@@ -1,11 +1,68 @@
 [
-  { "scope": "entity", "collection": "sites", "rows": [
-    { "id": "30000000-0000-4000-8000-000000000001", "values": { "name": "North Distribution Hub", "area": "North" } },
-    { "id": "30000000-0000-4000-8000-000000000002", "values": { "name": "Riverside Service Center", "area": "Central" } }
-  ] },
-  { "scope": "entity", "collection": "assets", "rows": [
-    { "id": "31000000-0000-4000-8000-000000000001", "values": { "name": "RFID scanner kit", "tag": "KIT-086", "site": "30000000-0000-4000-8000-000000000001", "owner": "Receiving", "available": true, "notes": "Includes charging cradle and one spare battery." } },
-    { "id": "31000000-0000-4000-8000-000000000002", "values": { "name": "Portable inspection camera", "tag": "CAM-214", "site": "30000000-0000-4000-8000-000000000002", "owner": "Field Maintenance", "available": false, "notes": "Awaiting cable replacement. Use CAM-102 for the next inspection." } },
-    { "id": "31000000-0000-4000-8000-000000000003", "values": { "name": "Thermal label printer", "tag": "PRN-119", "site": "30000000-0000-4000-8000-000000000001", "owner": "Dispatch", "available": true, "notes": "Calibrated for standard shipping labels." } }
-  ] }
+  {
+    "scope": "entity",
+    "collection": "sites",
+    "rows": [
+      { "id": "30000000-0000-4000-8000-000000000001", "values": { "name": "North Distribution Hub", "area": "North" } },
+      { "id": "30000000-0000-4000-8000-000000000002", "values": { "name": "Riverside Service Center", "area": "Central" } }
+    ]
+  },
+  {
+    "scope": "entity",
+    "collection": "owners",
+    "rows": [
+      { "id": "32000000-0000-4000-8000-000000000001", "values": { "name": "Receiving", "lead": "Jordan Ortiz" } },
+      { "id": "32000000-0000-4000-8000-000000000002", "values": { "name": "Field Maintenance", "lead": "Priya Nair" } },
+      { "id": "32000000-0000-4000-8000-000000000003", "values": { "name": "Dispatch", "lead": "Owen Brooks" } }
+    ]
+  },
+  {
+    "scope": "entity",
+    "collection": "assets",
+    "rows": [
+      { "id": "31000000-0000-4000-8000-000000000001", "values": { "name": "RFID scanner kit", "tag": "KIT-086", "site": "30000000-0000-4000-8000-000000000001", "owner": "32000000-0000-4000-8000-000000000001", "notes": "Includes charging cradle and one spare battery." } },
+      { "id": "31000000-0000-4000-8000-000000000002", "values": { "name": "Portable inspection camera", "tag": "CAM-214", "site": "30000000-0000-4000-8000-000000000002", "owner": "32000000-0000-4000-8000-000000000002", "notes": "Awaiting cable replacement. Use CAM-102 for the next inspection." } },
+      { "id": "31000000-0000-4000-8000-000000000003", "values": { "name": "Thermal label printer", "tag": "PRN-119", "site": "30000000-0000-4000-8000-000000000001", "owner": "32000000-0000-4000-8000-000000000003", "notes": "Calibrated for standard shipping labels." } },
+      { "id": "31000000-0000-4000-8000-000000000004", "values": { "name": "Pallet scale deck", "tag": "SCL-305", "site": "30000000-0000-4000-8000-000000000002", "owner": "32000000-0000-4000-8000-000000000001", "notes": "Calibrated quarterly for outbound freight." } }
+    ]
+  },
+  {
+    "scope": "workflow",
+    "collection": "maintenance",
+    "rows": [
+      {
+        "id": "33000000-0000-4000-8000-000000000001",
+        "text": "Replace frayed probe cable on CAM-214",
+        "state": "in-repair",
+        "values": {
+          "asset": "31000000-0000-4000-8000-000000000002",
+          "assignee": "32000000-0000-4000-8000-000000000002",
+          "issue-type": "Hardware fault",
+          "urgency": "Urgent"
+        },
+        "history": [
+          { "kind": "submitted", "at": "2026-12-04T15:10:00.000Z", "to": "flagged" },
+          { "kind": "assignment", "at": "2026-12-04T15:25:00.000Z", "to": "flagged", "assignment": { "fromId": null, "fromLabel": null, "toId": "32000000-0000-4000-8000-000000000002", "toLabel": "Field Maintenance" } },
+          { "kind": "decision", "at": "2026-12-04T16:00:00.000Z", "from": "flagged", "to": "in-repair", "action": "start-repair", "label": "Start repair" }
+        ]
+      },
+      {
+        "id": "33000000-0000-4000-8000-000000000002",
+        "text": "Recalibrate print head on PRN-119",
+        "state": "ready",
+        "values": {
+          "asset": "31000000-0000-4000-8000-000000000003",
+          "assignee": "32000000-0000-4000-8000-000000000003",
+          "issue-type": "Calibration",
+          "urgency": "Routine"
+        },
+        "history": [
+          { "kind": "submitted", "at": "2026-12-02T14:00:00.000Z", "to": "flagged" },
+          { "kind": "decision", "at": "2026-12-02T15:15:00.000Z", "from": "flagged", "to": "in-repair", "action": "start-repair", "label": "Start repair" },
+          { "kind": "decision", "at": "2026-12-03T11:20:00.000Z", "from": "in-repair", "to": "verification", "action": "finish-repair", "label": "Send to ready check", "reason": "Cleaned thermal elements and aligned media sensor." },
+          { "kind": "decision", "at": "2026-12-03T13:45:00.000Z", "from": "verification", "to": "ready", "action": "return-to-service", "label": "Return to service", "reason": "Printed test batch across three label rolls." }
+        ]
+      }
+    ]
+  }
 ]

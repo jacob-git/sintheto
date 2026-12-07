@@ -249,12 +249,13 @@ unless their rules explicitly require the reference.
 enforces one active workflow record per value of that required reference.
 This policy is not compatible with automatic workflow timers in v1.
 
-An entity-list can declare
+An `entity-list`, `entity-detail`, or `browse-detail` (`list`) block can declare
 `availability: { "source": "repairs", "label": "Availability", "ready": "Available", "held": "On hold" }`.
-The source workflow's exclusive reference must target the list's entity.
-The runtime computes the label and filter from active records. A read-only
+The source workflow's exclusive reference must target the block's entity.
+The runtime computes the label and filter from active records, and `browse-detail`
+propagates `availability` to its detail pane. A read-only
 list may use `presentation: "adaptive"` for cards on phones and a desktop table.
-Set `"compactFilters": true` to put secondary filters and sorting behind
+Set `"compactFilters": true` (on `entity-list` or `browse-detail.list`) to put secondary filters and sorting behind
 a native disclosure while keeping search visible. The disclosure shows the
 number of applied choices, and clearing those choices preserves search.
 An optional `description` of up to 500 characters appears below the heading.

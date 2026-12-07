@@ -14,7 +14,7 @@ const entries = [
     detail: 'Track implementation, clear launch blockers, and hand off to Customer Success.',
     file: '../examples/templates/customer-onboarding.json', fixtures: '../examples/templates/customer-onboarding-fixtures.json' },
   { id: 'asset-register', name: 'Asset register', kind: 'data',
-    detail: 'Search equipment and check its readiness, owner, and assigned location.',
+    detail: 'Locate equipment by site or owner, flag maintenance issues, and track repairs back to service.',
     file: '../examples/templates/asset-register.json', fixtures: '../examples/templates/asset-register-fixtures.json' },
   { id: 'church-ministry', name: 'Church Ministry Hub', kind: 'data',
     detail: 'Plan services, fill serving slots, and give volunteers a quick assignment view.',

@@ -44,7 +44,8 @@ function browseParts(block) {
   return [
     { type: 'entity-list', id: block.id, entity: block.entity, selection: block.selection, presentation: 'adaptive',
       ...options },
-    { type: 'entity-detail', selection: block.selection, backLabel: 'Back to results', ...detail }
+    { type: 'entity-detail', selection: block.selection, backLabel: 'Back to results',
+      ...(options.availability ? { availability: options.availability } : {}), ...detail }
   ];
 }
 
@@ -52,7 +53,7 @@ export const browseDetailCapability = {
   validate(block, at) {
     shape(block, ['type', 'id', 'entity', 'selection', 'list', 'detail'], at);
     id(block.id, at + '.id'); id(block.entity, at + '.entity'); id(block.selection, at + '.selection');
-    shape(block.list, ['heading', 'columns', 'search', 'filters', 'sort', 'pageSize'], at + '.list');
+    shape(block.list, ['heading', 'description', 'columns', 'search', 'filters', 'sort', 'pageSize', 'compactFilters', 'availability'], at + '.list');
     shape(block.detail, ['heading', 'fields'], at + '.detail');
     if (!Object.hasOwn(block.list, 'heading') || !Object.hasOwn(block.detail, 'heading')) fail(at + ': list and detail each need a heading');
   },

@@ -157,16 +157,19 @@ test('Studio starter apps are selectable, interactive, editable, and export only
   assert.equal([...detailPage.matchAll(/Assignee changed/g)].length, 2);
 
   assert.equal((await use('asset-register', 2)).status, 303);
-  const assets = await get('/asset-register?equipment.filter-available=false');
+  const assets = await get('/asset-register?equipment.availability=held');
   assert.match(assets, /data-density="compact"[^>]+--sin-accent:#25603b/);
-  assert.match(assets, /Portable inspection camera/);
+  assert.match(assets, /Portable inspection camera[\s\S]*<td>In maintenance<\/td>/);
   assert.doesNotMatch(assets, /Thermal label printer/);
   const detail = assets.match(/href="(\/asset-register\?[^"]+selection%3Aasset[^"]+)"/)[1].replaceAll('&amp;', '&');
-  assert.match(await get(detail), /Awaiting cable replacement/);
-  assert.match(await get('/asset-register/register'), /North Distribution Hub/);
+  const detailHtml = await get(detail);
+  assert.match(detailHtml, /Awaiting cable replacement/);
+  assert.match(detailHtml, /<dt>Readiness<\/dt><dd>In maintenance<\/dd>/);
+  assert.match(await get('/asset-register/register'), /North Distribution Hub[\s\S]*Receiving/);
   const name = 'Travel scanner';
-  assert.equal((await post('/asset-register/register-asset', { name, tag: 'KIT-92', owner: 'Operations', site: 'unknown' })).status, 422);
-  assert.equal((await post('/asset-register/register-asset', { name, tag: 'KIT-92', owner: 'Operations', site: '30000000-0000-4000-8000-000000000001' })).status, 303);
+  assert.equal((await post('/asset-register/register-asset', { name, tag: 'KIT-92', owner: '32000000-0000-4000-8000-000000000001', site: 'unknown' })).status, 422);
+  assert.equal((await post('/asset-register/register-asset', { name, tag: 'KIT-92', owner: 'unknown', site: '30000000-0000-4000-8000-000000000001' })).status, 422);
+  assert.equal((await post('/asset-register/register-asset', { name, tag: 'KIT-92', owner: '32000000-0000-4000-8000-000000000001', site: '30000000-0000-4000-8000-000000000001' })).status, 303);
   assert.match(await get('/asset-register?equipment.q=KIT-92'), /Travel scanner/);
   const exportText = await get(studio + '/export');
   assert.equal(JSON.parse(exportText).id, 'asset-register');
