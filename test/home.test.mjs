@@ -70,3 +70,14 @@ test('the viewer requires an explicit, matching definition and the app read role
   assert.equal((await get(path)).status, 404);
   assert.doesNotMatch(await (await get('/')).text(), /class="app-blueprint"/);
 });
+
+test('workspace homepage separates flagship walkthroughs from reference examples when both exist', () => {
+  const home = index({
+    apps: new Map([
+      ['northline', { id: 'northline', title: 'Northline Spend Desk' }],
+      ['website', { id: 'website', title: 'Team Website' }]
+    ]),
+    errors: []
+  });
+  assert.match(home, /<h3 class="directory-group">Flagship walkthroughs<\/h3>[\s\S]*Northline Spend Desk[\s\S]*<h3 class="directory-group">Reference examples<\/h3>[\s\S]*Team Website/);
+});

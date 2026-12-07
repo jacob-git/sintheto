@@ -60,6 +60,10 @@ test('one showcase serves four curated workspaces with independent fixtures and 
   assert.equal((await fetch(origin + '/directory')).status, 404);
   const blueprints = [...directory.matchAll(/class="app-blueprint" href="([^"]+)"/g)].map(([, path]) => path);
   assert.equal(blueprints.length, [...directory.matchAll(/class="app-card"/g)].length);
+  const customizers = [...directory.matchAll(/class="app-customize" href="([^"]+)"/g)].map(([, path]) => path);
+  assert.equal(customizers.length, demos.length);
+  assert.match(directory, /For Procurement leads and department budget owners/);
+  assert.ok(customizers.includes('/__sintheto/studio/starter-preview/purchase-approvals'));
   for (const path of blueprints) assert.match(await get(path), /Read-only blueprint/);
   const blueprintPath = '/__sintheto/blueprints/northline';
   const blueprint = await get(blueprintPath);
@@ -223,7 +227,11 @@ test('one showcase serves four curated workspaces with independent fixtures and 
   assert.match(handoffPage, /Follow up with the site lead next week/);
   assert.match(handoffPage, /Noah Patel/);
 
-  assert.match(await get(studio), /href="\/">Back to showcase/);
+  const studioPage = await get(studio);
+  assert.match(studioPage, /href="\/">Back to showcase/);
+  assert.match(studioPage, /Featured walkthroughs[\s\S]*Purchase approvals[\s\S]*More operational and reference starters[\s\S]*Asset register/);
+  assert.match(studioPage, /class="starter-art" aria-label="Template preview" style="background:#e6eaff;color:#18243a/);
+  assert.match(studioPage, /href="\/__sintheto\/studio\/starter-preview\/purchase-approvals">Preview starter/);
   assert.match(await get(studio + '/blueprints/purchase-approvals'), /If Estimated cost is at least \$5,000/);
   assert.equal(await post(studio + '/template', { template: 'purchase-approvals', revision: '0' }), 303);
   assert.match(await get(studio), /href="\/__sintheto\/studio\/preview">Open preview/);

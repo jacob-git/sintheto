@@ -1,5 +1,6 @@
 import northlineFixtures from '../examples/northline-fixtures.json' with { type: 'json' };
 import { appPages, getStartedPath } from './application.mjs';
+import { showcaseStarters, starterInfo } from './starter-entries.mjs';
 import { lightPalette, sinthetoMark, uiFont } from './ui-design.mjs';
 
 const arrow = '<span class="arrow" aria-hidden="true">→</span>';
@@ -70,18 +71,36 @@ export function homeContent({ apps, errors, blueprints = new Map(), studioHref }
   const demo = featured ?? facilities;
   const demoHref = demo && !bothFlagships ? '/' + escape(demo.id) : '#apps';
   const demoLabel = bothFlagships ? 'Explore demos' : demo ? 'Explore the demo' : 'Browse apps';
-  const cards = [...apps.values()].map(app => {
+  const renderCard = app => {
     const overview = studioHref && appPages(app).find(page => page.id === 'home')?.blocks.find(block => block.type === 'operations-overview');
+    const starterId = showcaseStarters.get(app.id);
+    const meta = starterId ? starterInfo(starterId) : null;
     const type = overview?.eyebrow ?? (app === featured ? 'Procurement workflow' : app === facilities ? 'Equipment operations' : appType(app));
+    const description = studioHref ? (meta?.job ?? overview?.body ?? '') : '';
+    const audience = studioHref && meta ? `<span class="card-audience">For ${escape(meta.audience)}</span>` : '';
+    const actions = blueprints.has(app.id) || (studioHref && starterId) ? '<div class="card-footer">' +
+      (blueprints.has(app.id) ? '<a class="app-blueprint" href="' + escape(blueprints.get(app.id)) + '" aria-label="View blueprint for ' + escape(app.title) + '">View blueprint</a>' : '') +
+      (studioHref && starterId ? '<a class="app-customize" href="' + escape(studioHref + '/starter-preview/' + starterId) + '" aria-label="Customize ' + escape(app.title) + ' in Studio">Customize in Studio</a>' : '') +
+      '</div>' : '';
     return `
-    <li${blueprints.has(app.id) ? ' class="with-blueprint"' : ''}><a class="app-card" href="/${escape(app.id)}">
+    <li${actions ? ' class="with-blueprint"' : ''}><a class="app-card" href="/${escape(app.id)}">
       <span class="card-title">${escape(app.title)}</span>
       <span class="card-type">${escape(type)}</span>
-      ${overview ? `<span class="card-description">${escape(overview.body)}</span>` : ''}
+      ${description ? `<span class="card-description">${escape(description)}</span>` : ''}
+      ${audience}
       ${arrow}
-    </a>${blueprints.has(app.id) ?
-      '<a class="app-blueprint" href="' + escape(blueprints.get(app.id)) + '" aria-label="View blueprint for ' + escape(app.title) + '">View blueprint</a>' : ''}</li>`;
-  }).join('');
+    </a>${actions}</li>`;
+  };
+  const allApps = [...apps.values()];
+  const flagshipApps = !studioHref ? allApps.filter(app => showcaseStarters.has(app.id)) : [];
+  const referenceApps = !studioHref ? allApps.filter(app => !showcaseStarters.has(app.id)) : [];
+  const splitGroups = !studioHref && flagshipApps.length > 0 && referenceApps.length > 0;
+  const cards = allApps.map(renderCard).join('');
+  const directoryMarkup = splitGroups ?
+    '<h3 class="directory-group">Flagship walkthroughs</h3><ul class="app-grid">' + flagshipApps.map(renderCard).join('') + '</ul>' +
+    '<h3 class="directory-group">Reference examples</h3><ul class="app-grid">' + referenceApps.map(renderCard).join('') + '</ul>' :
+    (cards ? '<ul class="app-grid">' + cards + '</ul>' :
+      '<div class="home-empty"><h3>No apps yet</h3><p>Add a <code>.json</code> definition to your apps directory and refresh.</p></div>');
   const warnings = errors.length ?
     '<details class="home-warning"><summary>Skipped definitions <span class="warning-count">' + errors.length +
     '</span></summary><p>Valid apps are still available. Fix the following definitions and refresh.</p><pre>' +
@@ -131,8 +150,7 @@ export function homeContent({ apps, errors, blueprints = new Map(), studioHref }
         ${warnings}
         ${bothFlagships && !studioHref ? `<nav class="flagship-links" aria-label="Flagship demos"><a href="/northline">Open Northline ${arrow}</a>
           <a href="/hospital-facilities">Open Facilities Desk ${arrow}</a></nav>` : ''}
-        ${cards ? '<ul class="app-grid">' + cards + '</ul>' :
-          '<div class="home-empty"><h3>No apps yet</h3><p>Add a <code>.json</code> definition to your apps directory and refresh.</p></div>'}
+        ${directoryMarkup}
       </section>
       <section id="how-it-works" class="home-section how-section" aria-labelledby="how-title">
         <div>
@@ -236,8 +254,11 @@ export const homeCss = `
   .app-card:hover{background:#f9f6ff;border-color:#b9a8e3}
   .with-blueprint{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:.75rem;background:#fff}
   .with-blueprint .app-card{flex:1;border:0;border-radius:.75rem .75rem 0 0}
-  .home .app-blueprint{display:flex;align-items:center;min-height:2.5rem;border-top:1px solid var(--line);border-radius:0 0 .75rem .75rem;padding:.4rem 1.15rem;color:var(--accent-dark);font-size:.85rem;font-weight:650}
-  .home .app-blueprint:hover{background:#f9f6ff;text-decoration:underline;text-underline-offset:3px}
+  .home .app-blueprint,.home .app-customize{display:inline-flex;align-items:center;min-height:2.5rem;padding:.4rem .5rem;color:var(--accent-dark);font-size:.85rem;font-weight:650}
+  .home .app-blueprint:hover,.home .app-customize:hover{text-decoration:underline;text-underline-offset:3px}
+  .card-footer{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.25rem .75rem;border-top:1px solid var(--line);border-radius:0 0 .75rem .75rem;padding:.1rem .65rem}
+  .card-audience{grid-column:1/-1;color:var(--ink);font-size:.82rem;font-weight:600}
+  .directory-group{margin:1.5rem 0 .75rem;font-size:1.12rem;letter-spacing:-.02em}
   .card-type{grid-column:1;color:#605578;font-size:.8rem}
   .card-title{grid-column:1;grid-row:1;font-size:1.04rem;font-weight:670;letter-spacing:-.025em;overflow-wrap:anywhere}
   .app-card .arrow{grid-column:2;grid-row:1 / 3;align-self:center;color:var(--accent)}
@@ -249,7 +270,7 @@ export const homeCss = `
   .showcase-demos .card-title{grid-row:2;font-size:clamp(1.3rem,2.5vw,1.8rem);line-height:1.15}
   .showcase-demos .card-description{grid-column:1/-1;color:var(--muted);max-width:47ch;font-size:.94rem;text-wrap:pretty}
   .showcase-demos .app-card .arrow{grid-row:2}
-  .showcase-demos .app-blueprint{padding:.55rem clamp(1rem,2.6vw,1.65rem);border-radius:0 0 1rem 1rem}
+  .showcase-demos .card-footer{padding:.25rem clamp(.65rem,2vw,1.15rem);border-radius:0 0 1rem 1rem}
   @media(max-width:600px){.showcase-demos .app-grid{grid-template-columns:minmax(0,1fr)}}
   .home-warning,.home-empty{padding:1rem 1.2rem;border:1px solid var(--line);border-radius:.8rem;background:white}
   .home-warning{margin-bottom:1rem;background:#fff8e8;border-color:#eadbb7;color:#65481d}

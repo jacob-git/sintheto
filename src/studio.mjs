@@ -58,17 +58,21 @@ const css = `
   .actions{display:flex;flex-wrap:wrap;gap:.5rem;margin:.65rem 0 1.2rem}
   a{color:var(--sin-accent-text)}:focus-visible{outline:2px solid var(--sin-focus);outline-offset:3px}
   .starter-heading{margin:0 0 1rem}
+  .starter-group{margin:1.25rem 0 .75rem;font-size:1.12rem;letter-spacing:-.02em}
   .starters + .grid{margin-top:clamp(1.5rem,4vw,3rem)}
   .starter-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18.25rem),1fr));gap:.9rem}
   .starter{display:flex;flex-direction:column;min-width:0;overflow:hidden;border:1px solid var(--sin-border);border-radius:var(--sin-radius);background:var(--sin-surface)}
-  .starter-art{display:flex;flex-direction:column;justify-content:space-between;gap:.7rem;min-height:8.8rem;padding:.9rem 1rem .8rem;background:#f1ebfc;border-bottom:1px solid var(--sin-border);color:#392668}
+  .starter-art{display:flex;flex-direction:column;justify-content:space-between;gap:.6rem;min-height:9.2rem;padding:.9rem 1rem .8rem;background:#f1ebfc;border-bottom:1px solid var(--sin-border);color:#392668}
   .starter[data-kind="data"] .starter-art{background:#e8f5f0;color:#254d40}
   .starter[data-kind="content"] .starter-art{background:#f8eee6;color:#674532}
+  .starter-meta{display:flex;align-items:center;justify-content:space-between;gap:.4rem;font-size:.72rem;font-weight:700}
+  .starter-badge{display:inline-block;padding:.15rem .45rem;border:1px solid var(--sin-border);border-radius:999px;background:#ffffffcc;color:inherit}
   .starter-art strong{font-size:1.15rem;font-weight:735;letter-spacing:-.04em;line-height:1.18;text-wrap:balance;overflow-wrap:anywhere}
   .starter-art ul{display:flex;flex-wrap:wrap;gap:.27rem;margin:0;padding:0;list-style:none}
   .starter-art li{min-width:0;padding:.22rem .42rem;border:1px solid #ffffffbf;border-radius:.35rem;background:#ffffffa3;font-size:.7rem;font-weight:650;overflow-wrap:anywhere}
   .starter-body{display:flex;flex:1;flex-direction:column;align-items:start;padding:1rem}
   .starter h3{margin:0;font-size:1.13rem;letter-spacing:-.026em}
+  .starter .starter-audience{margin:.35rem 0 0;color:var(--sin-text);font-size:.82rem}
   .starter p{margin:.42rem 0 .8rem;color:var(--sin-muted);font-size:.87rem}
   .starter-actions{display:flex;align-items:center;flex-wrap:wrap;gap:.45rem .85rem;margin-top:auto}
   .starter-link{font-size:.88rem;font-weight:650;text-underline-offset:.2em}
@@ -126,17 +130,29 @@ function studioPage(starterCards, draft, revision, error, goal = '', actor = nul
       esc(workflow.fieldLabel) + '">' : '');
   const options = designs.map(([key, label]) => '<option value="' + key + '"' +
     ((draft?.presentation ?? '') === key ? ' selected' : '') + '>' + label + '</option>').join('');
-  const gallery = starterCards.map(card => `
+  const starterCard = card => {
+    const theme = flagshipThemes[card.appId]?.tokens;
+    const artStyle = theme ? ' style="background:' + theme.accentSurface + ';color:' + theme.text + ';border-bottom-color:' + theme.border + '"' : '';
+    const pillStyle = theme ? ' style="background:' + theme.surface + ';color:' + theme.accentText + ';border-color:' + theme.border + '"' : '';
+    return `
     <form class="starter" data-kind="${card.kind}" method="post" action="${route}/template">
       ${version}<input type="hidden" name="template" value="${card.id}">
-      <div class="starter-art" aria-label="Template preview">
+      <div class="starter-art" aria-label="Template preview"${artStyle}>
+        <div class="starter-meta"><span class="starter-badge"${pillStyle}>v${esc(card.version)} · ${esc(card.kind)}</span></div>
         <strong>${esc(card.title)}</strong><ul>${card.pages.map(title => '<li>' + esc(title) + '</li>').join('')}</ul>
       </div>
-      <div class="starter-body"><h3>${esc(card.name)}</h3><p>${esc(card.detail)}</p>
+      <div class="starter-body"><h3>${esc(card.name)}</h3>
+        <p class="starter-audience"><strong>For:</strong> ${esc(card.audience)}</p>
+        <p>${esc(card.job)}</p>
         <div class="starter-actions"><button class="secondary" type="submit" aria-label="Use ${esc(card.name)} template">Use template</button>
-          <a class="starter-link" href="${blueprints}/${card.id}" aria-label="View blueprint for ${esc(card.name)}">View blueprint</a><a class="starter-link" href="${remixStarterPath(card.id)}" aria-label="Remix ${esc(card.name)} with AI">Remix with AI</a></div>
+          <a class="starter-link" href="${route}/starter-preview/${card.id}">Preview starter</a>
+          <a class="starter-link" href="${blueprints}/${card.id}" aria-label="View blueprint for ${esc(card.name)}">View blueprint</a>
+          <a class="starter-link" href="${remixStarterPath(card.id)}" aria-label="Remix ${esc(card.name)} with AI">Remix with AI</a></div>
       </div>
-    </form>`).join('');
+    </form>`;
+  };
+  const featuredStarters = starterCards.filter(card => card.showcase).map(starterCard).join('');
+  const moreStarters = starterCards.filter(card => !card.showcase).map(starterCard).join('');
   const identities = demoChoices(draft);
   const roles = identities.length ? '<form method="post" action="' + route + '/actor">' + version +
     '<label for="actor">Demo identity</label><select id="actor" name="actor" required><option value="">Choose a role to try</option>' +
@@ -178,7 +194,8 @@ function studioPage(starterCards, draft, revision, error, goal = '', actor = nul
     '</section>' : '';
   const gallerySection = '<section class="starters" aria-labelledby="starter-title"><div class="starter-heading"><h2 id="starter-title">Start with a template</h2>' +
     (draft ? '<p class="hint">Choosing a template replaces the open draft. ' + storageNotice + '</p>' : '') +
-    '</div><div class="starter-grid">' + gallery + '</div></section>';
+    '</div><h3 class="starter-group">Featured walkthroughs</h3><div class="starter-grid">' + featuredStarters + '</div>' +
+    '<h3 class="starter-group">More operational and reference starters</h3><div class="starter-grid">' + moreStarters + '</div></section>';
   const drafts = '<div class="grid"><section class="card"><h2>Start a draft</h2><form method="post" action="' + route + '/draft">' +
     version + '<label for="goal">What do you want to build?</label><textarea id="goal" name="goal" required maxlength="2000" aria-describedby="examples">' +
     esc(goal) + '</textarea><p class="hint" id="examples">Try: Create an approval tracker called “Equipment Requests” for “Equipment needed”.</p>' +

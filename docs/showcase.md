@@ -1,11 +1,13 @@
 # Northline Spend Desk
 
 Run **`npm run showcase`** and open the printed local address. Choose
-**Open Studio** to build an app, or **Explore demos** and choose
-**Northline Spend Desk**. The showcase also runs
-[Hospital Facilities Desk](hospital-facilities.md), Service Desk, and Customer
-Onboarding, each with its own sample data and blueprint viewer. The smaller
-examples in `apps/` and `examples/` can be run separately as capability references.
+**Open Studio** to build an app, or **Explore demos** to browse the four
+featured walkthroughs (**Northline Spend Desk**,
+[Hospital Facilities Desk](hospital-facilities.md), **Service Desk**, and
+**Customer Onboarding**), each showing who it serves, what it does, a
+**View blueprint** link, and **Customize in Studio** to preview and turn it
+into a working draft. The smaller examples in `apps/` and `examples/` appear
+under **Reference examples** when serving the full `apps/` directory.
 
 Northline is a fictional procurement workspace with 24 fictional purchases,
 four live indicators, a request queue, a purchase register, and individual
