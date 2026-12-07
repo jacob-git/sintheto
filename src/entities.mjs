@@ -1,3 +1,4 @@
+import { isCalculated, validateCalculations } from './entity-calculation.mjs';
 import { isCanonicalMoney, parseMoneyInput, validMoneyField } from './money.mjs';
 import { parseDecimalInput } from './scalar-input.mjs';
 import { entityTextLimit, referenceInputLimit } from './form-limits.mjs';
@@ -42,7 +43,7 @@ export function validateEntities(app) {
     const fields = new Set();
     for (const [index, field] of entity.fields.entries()) {
       const fieldAt = at + '.fields[' + index + ']';
-      shape(field, ['id', 'label', 'type', 'required', 'default', 'target', 'currency', 'scale'], fieldAt);
+      shape(field, ['id', 'label', 'type', 'required', 'default', 'target', 'currency', 'scale', 'calculation'], fieldAt);
       id(field.id, fieldAt + '.id'); text(field.label, fieldAt + '.label');
       if (fields.has(field.id)) fail(fieldAt + ': duplicate field id');
       fields.add(field.id);
@@ -63,6 +64,7 @@ export function validateEntities(app) {
         }
       }
     }
+    validateCalculations(entity, at);
     if (Object.hasOwn(entity, 'unique')) {
       list(entity.unique, at + '.unique');
       if (entity.unique.length > 8) fail(at + ': at most eight unique keys');
@@ -71,6 +73,9 @@ export function validateEntities(app) {
         list(key, at + '.unique key');
         if (key.length > 6 || key.some(field => !fields.has(field)) || new Set(key).size !== key.length) {
           fail(at + ': unique keys must use distinct declared fields');
+        }
+        if (key.some(id => isCalculated(entity.fields.find(field => field.id === id)))) {
+          fail(at + ': unique keys cannot use calculated fields');
         }
         const signature = [...key].sort().join(',');
         if (keys.has(signature)) fail(at + ': duplicate unique key');
@@ -91,6 +96,10 @@ export function validateEntities(app) {
 export function readEntityForm(entity, form, readEntity) {
   const pairs = [];
   for (const field of entity.fields) {
+    if (isCalculated(field)) {
+      if (form.has(field.id)) return { error: field.label + ' is calculated and cannot be entered.' };
+      continue;
+    }
     const raw = form.get(field.id)?.trim();
     if (!raw) {
       if (Object.hasOwn(field, 'default')) pairs.push([field.id, field.default]);

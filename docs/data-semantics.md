@@ -81,8 +81,30 @@ when the definition or host zone rules change. Escalation still measures
 elapsed hours after the stored instant. See the
 [deadline definition](app-definition-v1.md#workflow-deadlines).
 
-## Still open
+## Calculated numbers
+
+A calculated number is derived when a record is shown, not saved separately.
+It supports two stored number operands on the same record and one basic
+arithmetic operation. There are no literal expressions, calls, chains,
+cross-record references, defaults, or unique keys for calculated fields.
+HTTP forms and CSV imports cannot supply the result. Portable CSV exports
+omit it, so a round trip recomputes the result from the stored inputs.
+Changing a formula changes the view of existing records without rewriting
+them. Use a new field ID when changing a stored field into a calculation.
+
+Zero (including normalized negative zero) is a value. Missing fields,
+invalid operands, division by zero and nonfinite results remain blank.
+A list total sums only the available results across the filtered active
+records and reports how many matched when some results are blank. It shows
+no calculated values when none are available, and an unavailable total if
+the sum overflows. Ordinary numbers and these totals use binary
+floating-point with no decimal rounding during calculation. Use the exact
+money field for persisted currency amounts and exact totals; these numeric
+formulas do not accept money operands.
+
+## Not covered in v1
 
 One-time workflow deadlines do not provide recurrence, business-day
-calendars, or time zones on entity fields. Calculated fields and report
-totals need a shared evaluator and an explicit policy for missing values.
+calendars, or time zones on entity fields. The calculation contract does
+not provide financial formulas, aggregation across entities, or a general
+expression language.

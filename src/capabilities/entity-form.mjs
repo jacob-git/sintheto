@@ -1,3 +1,4 @@
+import { isCalculated, projectEntityValues } from '../entity-calculation.mjs';
 import { moneyInputLimit } from '../money.mjs';
 import { createEntityOperations } from '../entity-operations.mjs';
 import { entityTextLimit } from '../form-limits.mjs';
@@ -30,7 +31,7 @@ function control(field, { entities, readEntity }, value) {
 }
 
 export function renderEntityFields(entity, context, values = {}) {
-  return entity.fields.map(field => '<label>' + esc(field.label + (field.type === 'money' ? ' (' + field.currency + ')' : '')) + ' ' + control(field, context,
+  return entity.fields.filter(field => !isCalculated(field)).map(field => '<label>' + esc(field.label + (field.type === 'money' ? ' (' + field.currency + ')' : '')) + ' ' + control(field, context,
     Object.hasOwn(values, field.id) ? values[field.id] : undefined) + '</label>').join('');
 }
 
@@ -59,9 +60,11 @@ export const entityFormCapability = {
     const { appId, appPrefix = '', entities, readEntity } = context;
     const entity = entities.get(block.entity);
     const input = renderEntityFields(entity, context);
-    const rows = readEntity(entity.id).map(row => '<li>' +
-      entity.fields.map(field => entityDisplayValue(field, row.values[field.id], context)).filter(Boolean).join(' · ') +
-      '</li>').join('');
+    const project = projectEntityValues(entity);
+    const rows = readEntity(entity.id).map(row => {
+      const values = project(row.values);
+      return '<li>' + entity.fields.map(field => entityDisplayValue(field, values[field.id], context)).filter(Boolean).join(' · ') + '</li>';
+    }).join('');
     return '<section><h2>' + esc(block.heading) + '</h2><form class="entity-entry" method="post" action="' + appPrefix + '/' + appId + '/' +
       block.id + '">' + input + '<button type="submit">Create record</button></form>' +
       (rows ? '<ul class="entity-saved">' + rows + '</ul>' : '<p class="empty-state">No records yet.</p>') + '</section>';

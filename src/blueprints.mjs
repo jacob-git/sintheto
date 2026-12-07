@@ -53,7 +53,7 @@ const number = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 21 });
 const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 20, minimumFractionDigits: 0 });
 const operators = { gt: 'is greater than', gte: 'is at least', lt: 'is below', lte: 'is at most', eq: 'equals' };
 const events = { created: 'When a request is submitted', transitioned: 'When the status changes' };
-const fieldDescription = (field, type) => field.label + ' (' + type + (field.required ? ', required' : '') + ')';
+const fieldDescription = (field, type) => field.label + ' (' + (field.calculation ? 'calculated ' : '') + type + (field.required ? ', required' : '') + ')';
 
 function workflowGuide(block, path) {
   const states = new Map(block.states.map(state => [state.id, state.label]));

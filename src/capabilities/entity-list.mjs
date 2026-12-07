@@ -1,3 +1,4 @@
+import { isCalculated, projectEntityValues } from '../entity-calculation.mjs';
 import { pagePath } from '../application.mjs';
 import { createEntityOperations, entityRevision, entityRevisionField, listEntityRecords, missingReference } from '../entity-operations.mjs';
 import { defaultPresentation } from '../presentation.mjs';
@@ -44,7 +45,7 @@ const tableHelpers = Object.freeze({ escape: esc, renderRecordLink: recordLink }
 
 export const entityListCapability = {
   validate(block, at) {
-    shape(block, ['type', 'id', 'heading', 'description', 'entity', 'columns', 'search', 'filters', 'sort', 'pageSize', 'editable', 'selection', 'presentation', 'availability', 'compactFilters', 'moneyTotals'], at);
+    shape(block, ['type', 'id', 'heading', 'description', 'entity', 'columns', 'search', 'filters', 'sort', 'pageSize', 'editable', 'selection', 'presentation', 'availability', 'compactFilters', 'moneyTotals', 'calculatedTotals'], at);
     text(block.heading, at + '.heading');
     if (block.description !== undefined) text(block.description, at + '.description', 500);
     id(block.entity, at + '.entity');
@@ -53,9 +54,10 @@ export const entityListCapability = {
     if (block.pageSize !== undefined && (!Number.isInteger(block.pageSize) || block.pageSize < 1 || block.pageSize > 100)) {
       fail(at + ': pageSize must be an integer from 1 to 100');
     }
-    if (Object.hasOwn(block, 'moneyTotals')) {
-      keyList(block.moneyTotals, at + '.moneyTotals');
-      if (block.moneyTotals.length > 12) fail(at + ': at most 12 money totals');
+    for (const key of ['moneyTotals', 'calculatedTotals']) {
+      if (!Object.hasOwn(block, key)) continue;
+      keyList(block[key], at + '.' + key);
+      if (block[key].length > 12) fail(at + '.' + key + ': at most 12 totals');
     }
     if (Object.hasOwn(block, 'selection')) {
       id(block.selection, at + '.selection');
@@ -93,6 +95,11 @@ export const entityListCapability = {
         }
       }
     }
+    for (const key of block.calculatedTotals ?? []) {
+      if (!block.columns.includes(key) || !isCalculated(fields.get(key))) {
+        fail(at + '.calculatedTotals: use a displayed calculated column');
+      }
+    }
     for (const key of block.moneyTotals ?? []) {
       if (!block.columns.includes(key) || fields.get(key)?.type !== 'money') {
         fail(at + '.moneyTotals: use a displayed money column');
@@ -128,16 +135,23 @@ export const entityListCapability = {
     }
     const state = row => active.has(row.id) ? 'held' : 'ready';
     const availability = status && ['held', 'ready'].includes(current('availability')) ? current('availability') : '';
-    const rows = context.readEntity(entity.id).filter(row => !availability || state(row) === availability);
+    const project = projectEntityValues(entity);
+    const rows = context.readEntity(entity.id).filter(row => !availability || state(row) === availability)
+      .map(row => ({ ...row, values: project(row.values) }));
 
     const results = listEntityRecords(rows, {
       search: { term, fields: block.search ?? [] }, filters, sort, sortField: fields.get(sort), descending, page,
-      pageSize: block.pageSize ?? 20, moneyFields: (block.moneyTotals ?? []).map(key => fields.get(key))
+      pageSize: block.pageSize ?? 20, moneyFields: (block.moneyTotals ?? []).map(key => fields.get(key)),
+      calculatedFields: (block.calculatedTotals ?? []).map(key => fields.get(key))
     });
     const totals = results.moneyTotals.length ? '<dl class="entity-money-totals" aria-label="Totals across all matching records">' +
       results.moneyTotals.map(({ field, status, value }) => '<dt>' + esc(field.label) + ' total</dt><dd>' +
         (status === 'ok' ? esc(field.currency + ' ' + value) : status === 'empty' ? 'No amounts' : 'Total unavailable') +
         '</dd>').join('') + '</dl>' : '';
+    const calculatedTotals = results.calculatedTotals.length ? '<dl class="entity-money-totals" aria-label="Calculated totals across all matching records">' +
+      results.calculatedTotals.map(({ field, status, value, included, excluded }) => '<dt>' + esc(field.label) + ' total</dt><dd>' +
+        (status === 'ok' ? esc(value) + (excluded ? ' (' + included + ' of ' + (included + excluded) + ' records)' : '') :
+          status === 'empty' ? 'No calculated values' : 'Total unavailable') + '</dd>').join('') + '</dl>' : '';
     const route = pagePath(appId, pageId, undefined, appPrefix);
     const hrefFor = overrides => {
       const params = new URLSearchParams(query);
@@ -198,9 +212,10 @@ export const entityListCapability = {
     const issue = context.formIssue?.blockId === block.id ? context.formIssue : undefined;
     const requestedRecord = issue?.recordId ?? limit('record', 60);
     const found = !block.selection && requestedRecord ? createEntityOperations(context).lookup(entity.id, requestedRecord) : null;
+    const foundValues = found && project(found.values);
     const attempted = issue?.error.attemptedValues;
     const display = (field, value) => entityDisplayValue(field, value, context) || 'Not set';
-    const differences = found && attempted ? entity.fields.filter(field => found.values[field.id] !== attempted[field.id])
+    const differences = found && attempted ? entity.fields.filter(field => !isCalculated(field) && found.values[field.id] !== attempted[field.id])
       .map(field => '<li><strong>' + esc(field.label) + '</strong><dl><dt>Current</dt><dd>' +
         display(field, found.values[field.id]) + '</dd><dt>Not saved</dt><dd>' + display(field, attempted[field.id]) + '</dd></dl></li>').join('') : '';
     const conflict = issue ? '<div class="entity-conflict"><p class="workflow-form-error" role="alert" tabindex="-1" autofocus>' +
@@ -208,7 +223,7 @@ export const entityListCapability = {
       (differences ? '<ul>' + differences + '</ul>' : '') + '</div>' : '';
     const detail = found ? '<section class="entity-detail"><h3>Record details</h3>' + conflict + '<a href="' + link({ record: '' }) +
       '">Close details</a><dl>' + entity.fields.map(field => '<dt>' + esc(field.label) + '</dt><dd>' +
-      entityDisplayValue(field, found.values[field.id], context) + '</dd>').join('') +
+      entityDisplayValue(field, foundValues[field.id], context) + '</dd>').join('') +
       (status ? '<dt>' + esc(status.label) + '</dt><dd>' + esc(status[state(found)]) + '</dd>' : '') + '</dl>' +
       (block.editable ? '<form method="post" action="' + appPrefix + '/' + appId + '/' + block.id + '/' + esc(found.id) + esc(entityListReturnQuery(block, query)) + '">' +
         '<input type="hidden" name="' + entityRevisionField + '" value="' + entityRevision(found) + '">' +
@@ -238,7 +253,7 @@ export const entityListCapability = {
       '<form class="entity-controls' + (block.compactFilters && selectors ? ' entity-controls-compact' : '') +
       '" method="get" action="' + esc(route) + '">' + retained + controls + '</form>' : '') +
       '<p>' + results.total + ' matching ' + (results.total === 1 ? 'record' : 'records') + '</p>' +
-      totals + (table ? '<div class="entity-table entity-adaptive-table">' + table + '</div>' : '<p class="empty-state">No records match.</p>') +
+      totals + calculatedTotals + (table ? '<div class="entity-table entity-adaptive-table">' + table + '</div>' : '<p class="empty-state">No records match.</p>') +
       mobile + pager + detail + '</section>';
   },
   action(block, context) {

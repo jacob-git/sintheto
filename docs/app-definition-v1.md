@@ -228,6 +228,33 @@ option. An `operations-overview` may use `entitySource` instead of workflow
 `source` to count records. Entity metrics can include
 `where: { "field": "volunteer", "presence": "missing" }` or `"present"`.
 
+### Calculated entity fields
+
+Add a read-only number to an entity by naming two stored number fields on
+the same record. For example, multiply the quantity of cartons by the units
+in each carton:
+
+```json
+{
+  "id": "total-units",
+  "label": "Total units",
+  "type": "number",
+  "calculation": { "op": "multiply", "fields": ["cartons", "units-per-carton"] }
+}
+```
+
+Use `add`, `subtract`, `multiply`, or `divide`. Operand order matters for
+subtraction and division. The field is available in lists and details and
+can be searched, filtered, or sorted as a number. To sum it across
+matching records before pagination, add `"calculatedTotals": ["total-units"]`
+to the entity list (or the list within a browse-detail block). Missing
+operands, division by zero and nonfinite results produce no field value,
+not zero. Totals report coverage when some matching records are skipped.
+
+Define the calculation in blueprint JSON; it is not a script. Only the
+inputs are editable or included in portable CSV. See
+[calculation and rounding semantics](data-semantics.md#calculated-numbers).
+
 ### Workflow references and derived availability
 
 Workflow `referenceFields` are named, labeled links to declared entities.

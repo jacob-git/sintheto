@@ -1,3 +1,4 @@
+import { totalCalculatedRows } from './entity-calculation.mjs';
 import { moneyMinorUnits, totalMoneyRows } from './money.mjs';
 import { randomUUID } from 'node:crypto';
 import { isArchived, readEntityForm } from './entities.mjs';
@@ -67,12 +68,13 @@ export function createEntityOperations({ entities, readEntity, readAllEntityRows
 }
 
 const normalize = value => String(value ?? '').toLowerCase();
-export function listEntityRecords(rows, { search, filters, sort, sortField, descending, page, pageSize, moneyFields = [] }) {
+export function listEntityRecords(rows, { search, filters, sort, sortField, descending, page, pageSize, moneyFields = [], calculatedFields = [] }) {
   const term = normalize(search.term);
   const found = rows.filter(({ values }) =>
     (!term || search.fields.some(key => normalize(values[key]).includes(term))) &&
     [...filters].every(([key, value]) => (value === missingReference ? !Object.hasOwn(values, key) : normalize(values[key]) === normalize(value)))
   );
+  const calculatedTotals = calculatedFields.map(field => totalCalculatedRows(found, field));
   if (sort) found.sort((a, b) => {
     const x = a.values[sort], y = b.values[sort];
     if (x === undefined || y === undefined) {
@@ -93,5 +95,5 @@ export function listEntityRecords(rows, { search, filters, sort, sortField, desc
   });
   const pages = Math.max(1, Math.ceil(found.length / pageSize));
   const current = Math.min(pages, Math.max(1, page));
-  return { total: found.length, pages, current, moneyTotals: moneyFields.map(field => ({ field, ...totalMoneyRows(found, field) })), rows: found.slice((current - 1) * pageSize, current * pageSize) };
+  return { total: found.length, pages, current, calculatedTotals, moneyTotals: moneyFields.map(field => ({ field, ...totalMoneyRows(found, field) })), rows: found.slice((current - 1) * pageSize, current * pageSize) };
 }

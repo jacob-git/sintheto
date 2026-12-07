@@ -1,3 +1,4 @@
+import { projectEntityValues } from '../entity-calculation.mjs';
 import { pagePath } from '../application.mjs';
 import { esc } from '../render.mjs';
 import { fail, id, list, shape, text } from '../validation.mjs';
@@ -50,12 +51,15 @@ export const operationsOverview = {
       if (metric.sum && !source.numberFields?.some(field => field.id === metric.sum)) fail(at + ': sum requires a workflow number field');
     }
   },
-  render(block, { appId, appPrefix, readRecords, readEntity, locale }) {
+  render(block, { appId, appPrefix, readRecords, readEntity, entities, locale }) {
     const { lang, t, number } = locale;
     const rows = block.source ? readRecords(block.source) : readEntity(block.entitySource);
+    const project = block.entitySource && block.metrics.some(metric => metric.where)
+      ? projectEntityValues(entities.get(block.entitySource)) : null;
+    const projected = project ? rows.map(({ values }) => project(values)) : null;
     const metrics = block.metrics.map(metric => {
       const relevant = metric.states ? rows.filter(row => metric.states.includes(row.state)) :
-        metric.where ? rows.filter(row => Object.hasOwn(row.values, metric.where.field) === (metric.where.presence === 'present')) : rows;
+        metric.where ? rows.filter((_, index) => Object.hasOwn(projected[index], metric.where.field) === (metric.where.presence === 'present')) : rows;
       const sum = metric.sum ? relevant.reduce((total, row) =>
         total + (Number.isFinite(row.values?.[metric.sum]) ? row.values[metric.sum] : 0), 0) : relevant.length;
       const value = metric.currency ? new Intl.NumberFormat(lang, { style: 'currency', currency: metric.currency }).format(sum) : number(sum);

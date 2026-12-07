@@ -60,6 +60,13 @@ function preserveEditIdentity(base, candidate, registry) {
       { subject: 'Entity ' + entity.id, before: 'Stored record collection', after: 'Collection removed' });
     const fields = new Map(next.fields.map(field => [field.id, field]));
     for (const field of entity.fields) {
+      const nextIsCalculated = fields.has(field.id) && Object.hasOwn(fields.get(field.id), 'calculation');
+      if (nextIsCalculated !== Object.hasOwn(field, 'calculation') && fields.has(field.id)) {
+        throw new AuthoringMigrationError('An edit cannot switch an existing field between stored and calculated without migration', {
+          subject: entity.id + '.' + field.id, before: nextIsCalculated ? 'Stored field' : 'Calculated field',
+          after: nextIsCalculated ? 'Calculated field' : 'Stored field'
+        });
+      }
       if (fields.get(field.id)?.type !== field.type || fields.get(field.id)?.target !== field.target) {
         const nextField = fields.get(field.id);
         throw new AuthoringMigrationError('An edit cannot remove or retype existing field ' + entity.id + '.' + field.id + ' without migration', {

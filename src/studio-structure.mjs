@@ -158,6 +158,11 @@ export function editStructure(app, form) {
       view.heading = label('heading', 'View heading');
       if (columns.length) view.columns = columns;
       else delete view.columns;
+      if (view.calculatedTotals) {
+        const visibleTotals = view.calculatedTotals.filter(id => columns.includes(id));
+        if (visibleTotals.length) view.calculatedTotals = visibleTotals;
+        else delete view.calculatedTotals;
+      }
       return 'Updated view ' + view.heading;
     }
     case 'add-state': {
@@ -253,7 +258,7 @@ function renderPages({ pages, blocks }, form, disclosure) {
 function renderFields(fields, target, entities, form, disclosure) {
   return fields.map(field => disclosure(field.label, form('edit-field', { ...target, field: field.id },
     input('Field label', 'label', field.label), 'Rename field'), field.target ?
-    'Links to ' + entities.find(entity => entity.id === field.target)?.label : field.type ?? '')).join('') +
+    'Links to ' + entities.find(entity => entity.id === field.target)?.label : field.calculation ? 'Calculated number' : field.type ?? '')).join('') +
     disclosure('Add a field', form('add-field', target, input('Field label', 'label') +
       select('Field type', 'type', [['text', 'Text'], ['number', 'Number']]) +
       tick('Required on new records', 'required', 'yes', false), 'Add field')) +

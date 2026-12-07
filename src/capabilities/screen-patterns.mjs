@@ -52,7 +52,7 @@ export const browseDetailCapability = {
   validate(block, at) {
     shape(block, ['type', 'id', 'entity', 'selection', 'list', 'detail'], at);
     id(block.id, at + '.id'); id(block.entity, at + '.entity'); id(block.selection, at + '.selection');
-    shape(block.list, ['heading', 'columns', 'search', 'filters', 'sort', 'pageSize'], at + '.list');
+    shape(block.list, ['heading', 'columns', 'search', 'filters', 'sort', 'pageSize', 'calculatedTotals'], at + '.list');
     shape(block.detail, ['heading', 'fields'], at + '.detail');
     if (!Object.hasOwn(block.list, 'heading') || !Object.hasOwn(block.detail, 'heading')) fail(at + ': list and detail each need a heading');
   },

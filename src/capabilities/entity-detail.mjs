@@ -1,3 +1,4 @@
+import { projectEntityValues } from '../entity-calculation.mjs';
 import { esc } from '../render.mjs';
 import { fail, id, list, shape, text } from '../validation.mjs';
 import { entityDisplayValue } from './entity-form.mjs';
@@ -26,11 +27,12 @@ export const entityDetailCapability = {
     if (!binding.record) return '<section class="entity-detail">' + heading +
       '<p class="empty-state">' + (binding.id ? 'That record was not found.' : 'Select a record to see its details.') + '</p></section>';
     const entity = context.entities.get(binding.entity);
+    const values = projectEntityValues(entity)(binding.record.values);
     const byId = new Map(entity.fields.map(field => [field.id, field]));
     const fields = block.fields?.map(field => byId.get(field)) ?? entity.fields;
     return '<section class="entity-detail">' + heading + '<a href="' +
       esc(context.pageState.href(block.selection, null)) + '">' + esc(block.backLabel ?? 'Clear selection') + '</a><dl>' +
-      fields.map(field => '<dt>' + esc(field.label) + '</dt><dd>' + entityDisplayValue(field, binding.record.values[field.id], context) + '</dd>').join('') +
+      fields.map(field => '<dt>' + esc(field.label) + '</dt><dd>' + entityDisplayValue(field, values[field.id], context) + '</dd>').join('') +
       '</dl></section>';
   }
 };

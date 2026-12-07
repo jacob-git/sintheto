@@ -1,3 +1,4 @@
+import { isCalculated } from './entity-calculation.mjs';
 import { validDeadline } from './workflow-deadline.mjs';
 import { appPages, walkBlocks } from './application.mjs';
 import { workflowTextLimit } from './form-limits.mjs';
@@ -79,6 +80,10 @@ export function assessReleaseData({ before = new Map(), after, registry, storage
       for (const field of fields) {
         const present = Object.hasOwn(values, field.id);
         const value = values[field.id];
+        if (isCalculated(field)) {
+          if (present) add('stored-calculated-value', field.id);
+          continue;
+        }
         if (!present) {
           if (field.required && !Object.hasOwn(field, 'default')) add('required-field-missing', field.id);
           continue;

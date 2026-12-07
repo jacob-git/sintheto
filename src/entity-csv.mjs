@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { activeEntityRows, readEntityForm, validEntityValue } from './entities.mjs';
+import { isCalculated } from './entity-calculation.mjs';
 import { fingerprint } from './fingerprint.mjs';
 import { referenceInputLimit } from './form-limits.mjs';
 
@@ -81,6 +82,9 @@ export function planEntityCsv({ app, entityId, csv, storage, scope }) {
   const [head, ...rows] = readCsv(csv);
   const fields = new Map(entity.fields.map(field => [field.id, field]));
   const columns = head?.cells ?? [];
+  if (columns.some(column => isCalculated(fields.get(column)))) {
+    throw new Error('CSV input cannot include calculated field IDs.');
+  }
   if (!columns.length || columns.some(column => !fields.has(column)) || new Set(columns).size !== columns.length) {
     throw new Error('CSV headers must be distinct declared entity field IDs.');
   }
@@ -166,7 +170,7 @@ export function exportEntityCsv({ app, entityId, storage, rawForImport = false }
   const entity = app.entities?.find(candidate => candidate.id === entityId);
   if (!entity) throw new Error('Choose a declared entity.');
   if (typeof rawForImport !== 'boolean') throw new TypeError('Choose a valid CSV export mode.');
-  const fields = entity.fields;
+  const fields = entity.fields.filter(field => !isCalculated(field));
   const rows = activeEntityRows(entityRows(storage, app.id, entityId));
   if (fields.length > maxColumns || rows.length > maxRecords) {
     throw new Error('CSV supports at most 100 columns and 1,000 data records.');
