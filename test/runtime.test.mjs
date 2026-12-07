@@ -552,7 +552,15 @@ test('built-in and flagship themes meet text, control and keyboard focus contras
   const luminance = color => [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16) / 255)
     .map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
     .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
-  for (const [name, spec] of Object.entries({ light: 'light', midnight: 'midnight', ...flagships })) {
+  const customBrand = {
+    base: 'light', typography: 'humanist', density: 'comfortable',
+    tokens: {
+      canvas: '#f4f7f5', surface: '#ffffff', navigationSurface: '#eef4f0',
+      text: '#162019', muted: '#435449', border: '#c5d3c9', inputBorder: '#5d7365',
+      accent: '#1e5c3a', accentSurface: '#e5f2ea', accentText: '#14442a', focus: '#1e5c3a', radius: 12
+    }
+  };
+  for (const [name, spec] of Object.entries({ light: 'light', midnight: 'midnight', customBrand, ...flagships })) {
     const { tokens } = createTheme(spec);
     const ratio = (a, b) => {
       const colors = [luminance(tokens[a]), luminance(tokens[b])].sort((a,b) => b-a);
@@ -571,5 +579,81 @@ test('built-in and flagship themes meet text, control and keyboard focus contras
       assert.ok(ratio('muted', 'navigationSurface') >= 4.5, name + ': link text vs navigation');
       assert.ok(ratio('focus', 'navigationSurface') >= 3, name + ': focus vs navigation');
     }
+  }
+});
+
+test('flagship workflows preserve readability and behavior under midnight and custom brand themes', async t => {
+  const { createAppServer } = await import('../src/server.mjs');
+  const { createMemoryStorage } = await import('../src/preview.mjs');
+  const { createBuiltinRegistry } = await import('../src/capabilities/builtins.mjs');
+  const { loadStarter } = await import('../src/starter-templates.mjs');
+  const { validate } = await import('../src/definition.mjs');
+  const customBrand = {
+    base: 'light', typography: 'humanist', density: 'comfortable',
+    tokens: {
+      canvas: '#f4f7f5', surface: '#ffffff', navigationSurface: '#eef4f0',
+      text: '#162019', muted: '#435449', border: '#c5d3c9', inputBorder: '#5d7365',
+      accent: '#1e5c3a', accentSurface: '#e5f2ea', accentText: '#14442a', focus: '#1e5c3a', radius: 12
+    }
+  };
+  for (const [label, theme, styleMarker] of [
+    ['midnight', 'midnight', /style="color-scheme:dark;--sin-canvas:#101525;--sin-surface:#192237;/],
+    ['customBrand', customBrand, /data-typography="humanist" data-density="comfortable" style="color-scheme:light;--sin-canvas:#f4f7f5;/]
+  ]) {
+    const registry = createBuiltinRegistry();
+    const storage = createMemoryStorage();
+    const apps = new Map();
+    for (const starterId of ['purchase-approvals', 'hospital-facilities']) {
+      const { definition, fixtures } = await loadStarter(starterId);
+      const app = validate(definition, registry);
+      apps.set(app.id, app);
+      for (const { scope, collection, rows } of fixtures) storage.save(scope, app.id, collection, rows);
+    }
+    const server = createAppServer({ registry, storage, theme, getDefinitions: () => ({ apps, errors: [] }) });
+    const ready = once(server, 'listening');
+    server.listen(0, '127.0.0.1');
+    t.after(() => new Promise(resolve => server.close(resolve)));
+    await ready;
+    const origin = 'http://127.0.0.1:' + server.address().port;
+    const getHtml = async path => {
+      const res = await fetch(origin + path);
+      assert.equal(res.status, 200, label + ' GET ' + path);
+      return res.text();
+    };
+    const submitForm = async (path, values) => fetch(origin + path, {
+      method: 'POST', headers: { origin }, body: new URLSearchParams(values), redirect: 'manual'
+    });
+
+    const northOverview = await getHtml('/northline');
+    assert.match(northOverview, styleMarker);
+    assert.match(northOverview, /Approved spend<\/dt><dd>\$17,005\.00<\/dd>/);
+    const createdPurchase = await submitForm('/northline/spend', {
+      text: 'Theme parity scanner', team: 'Technology', supplier: 'Sample Corp', amount: '5000'
+    });
+    assert.equal(createdPurchase.status, 303);
+    const purchasePath = createdPurchase.headers.get('location').split('#')[0];
+    const purchaseDetail = await getHtml(purchasePath);
+    assert.match(purchaseDetail, styleMarker);
+    assert.match(purchaseDetail, /Status: Escalated review/);
+    const northQueue = await getHtml('/northline/requests');
+    const approveAction = '/northline/spend/' + purchasePath.split('/').at(-1);
+    const approved = await submitForm(approveAction, workflowFields(northQueue, approveAction, {
+      current: 'escalated-review', decision: 'approve-escalated', approved: 'yes', decisionReason: 'Verified theme flow'
+    }));
+    assert.equal(approved.status, 303);
+    assert.match(await getHtml('/northline'), /Approved spend<\/dt><dd>\$22,005\.00<\/dd>/);
+
+    const facOverview = await getHtml('/hospital-facilities');
+    assert.match(facOverview, styleMarker);
+    assert.match(facOverview, /Awaiting release review<\/dt><dd>1<\/dd>/);
+    const board = await getHtml('/hospital-facilities/equipment?availability-board.q=LC-042');
+    assert.match(board, styleMarker);
+    assert.match(board, /<td>On hold<\/td>/);
+    const releasePath = '/hospital-facilities/repairs/51000000-0000-4000-8000-000000000002';
+    const facQueue = await getHtml('/hospital-facilities/queue');
+    assert.equal((await submitForm(releasePath, workflowFields(facQueue, releasePath, {
+      current: 'release-review', next: 'released', approved: 'yes'
+    }))).status, 303);
+    assert.match(await getHtml('/hospital-facilities/equipment?availability-board.q=LC-042'), /<td>Available<\/td>/);
   }
 });
