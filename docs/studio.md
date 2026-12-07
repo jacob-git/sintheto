@@ -215,3 +215,58 @@ response does not replace the current draft.
 The repository tests use a controlled stand-in for a model. End-to-end
 verification against a real provider requires a host adapter, credentials,
 and consent to send synthetic prompts to that provider.
+
+
+### Let authors select and review a model
+
+For a managed connection, provide `modelConnection` instead of the older
+one-step `propose` callback. The CLI remains offline by default.
+
+```js
+import { createStudioServer } from './src/studio.mjs';
+import { checkModel, proposeWithModel } from './your-host-adapter.mjs';
+
+createStudioServer({
+  modelConnection: {
+    label: 'My approved model service',
+    models: ['approved-model-a', 'approved-model-b'],
+    test: ({ model, signal }) => checkModel(model, { signal }),
+    propose: (request, { model, signal }) => proposeWithModel(request, { model, signal })
+  }
+}).listen(3002, '127.0.0.1');
+```
+
+The host sets the display label and allowlist. Keep service destinations and
+credentials in the host adapter, not in labels, models, browser-entered URLs,
+or JSON blueprints. Implement the test as a minimal provider check and return
+`true` only when that model is available. Pass the supplied abort signal to
+both the provider check and proposal call. This is still a local, single-user
+Studio, not a hosted sign-in or credential manager.
+
+In **Connect model**, select a host-approved model. Connecting or reconnecting
+does not itself make a provider call. **Test connection** runs the separate
+host check with the selected model name and abort signal, without sending a
+prompt, draft, catalog, or records. Studio shows a generic failure without
+echoing provider diagnostics.
+
+When preparing a draft, the author sees the provider and selected model,
+then the exact authoring JSON passed to the adapter. The host adapter may
+add provider-specific transport fields, as before. Nothing is sent until
+the author approves that request. The prepared request is create-only:
+it contains the prompt, installed capability catalog, and response contract,
+but no existing draft or preview records. Use the separate
+[AI handoff and remix flow](authoring.md#bring-your-own-ai-chat-from-studio) to review edits to an existing
+blueprint. Approval expires after ten minutes and cannot be replayed.
+Changing the open draft or model invalidates an outstanding review.
+
+**Revoke Studio connection** invalidates pending reviews and aborts attempts
+from this workspace. It neither rotates the host's API key nor retracts a
+request already received by a provider. Existing blueprints and previews
+continue to work offline. The connection setting lives in memory for this
+Studio process and is not saved in a blueprint, draft, or export.
+
+Verified December 7, 2026 using a fictional adapter and Chromium 131 at
+1280 × 720 and 390 × 844: selection, explicit test, comparison of the visible
+JSON to the adapter input, keyboard confirmation, revocation, and a runnable
+offline preview. This verifies the controls and data contract, not any live
+provider.

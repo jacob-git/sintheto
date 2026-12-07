@@ -1,3 +1,4 @@
+import { configureStudioModel, modelSettingsMarkup, modelSettingsPath } from './studio-model.mjs';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
@@ -121,7 +122,7 @@ function demoChoices(draft) {
 }
 const previewActor = (draft, actor) => demoChoices(draft).some(choice => choice.id === actor?.id) ? actor : null;
 
-function studioPage(starterCards, draft, revision, error, goal = '', actor = null, provider = false, local = null, showcase = false, recovery = [], importState, starterSource, starterWithoutFixtures) {
+function studioPage(starterCards, draft, revision, error, goal = '', actor = null, provider = false, local = null, showcase = false, recovery = [], importState, starterSource, starterWithoutFixtures, managedModel) {
   const version = '<input type="hidden" name="revision" value="' + revision + '">';
   const { content, workflow } = editableBlocks(draft);
   const editFields = (content ? '<label for="headline">Home headline</label><input id="headline" name="headline" required maxlength="200" value="' +
@@ -203,7 +204,9 @@ function studioPage(starterCards, draft, revision, error, goal = '', actor = nul
     '<div class="actions"><button type="submit">Create draft offline</button>' +
     (provider ? '<button class="secondary" type="submit" formaction="' + route + '/model-draft" aria-describedby="model-note">Create with configured model</button>' : '') +
     '</div>' + (provider ? '<p class="hint" id="model-note">The model option sends this prompt and the runtime capabilities to your configured provider. Do not include secrets or private data.</p>' : '') +
-    '</form><div class="actions"><a href="' + guidePath + '">Guided creation</a><a href="' + handoffPath + '">Use your own AI chat</a></div><details id="studio-import"' + (importState?.retry ? ' open' : '') + '><summary>Import a blueprint file</summary>' +
+    '</form><div class="actions"><a href="' + guidePath + '">Guided creation</a><a href="' + handoffPath + '">Use your own AI chat</a>' +
+    (managedModel ? '<a href="' + modelSettingsPath + '">' + (managedModel.selected() ? 'Manage model connection' : 'Connect model') + '</a>' : '') +
+    '</div><details id="studio-import"' + (importState?.retry ? ' open' : '') + '><summary>Import a blueprint file</summary>' +
     '<p class="hint">Import replaces the open draft. ' + storageNotice + '</p>' +
     '<form method="post" enctype="multipart/form-data" action="' + route + '/import">' + version +
     '<label for="file">Blueprint file</label><input id="file" name="blueprint" type="file" accept=".json,application/json" required>' +
@@ -429,26 +432,26 @@ function editDraft(draft, form) {
   return draft;
 }
 
-function modelAdapter(provider, timeoutMs) {
-  return async request => {
-    const controller = new AbortController();
-    let timer;
-    try {
-      return await Promise.race([
-        Promise.resolve().then(() => provider(request, { signal: controller.signal })),
-        new Promise((_, reject) => {
-          timer = setTimeout(() => {
-            reject(new Error('Model timeout'));
-            controller.abort();
-          }, timeoutMs);
-        })
-      ]);
-    } catch {
-      throw new Error('The configured model did not respond successfully. Try again or create a draft offline.');
-    } finally {
-      clearTimeout(timer);
-    }
-  };
+async function invokeModel(invoke, timeoutMs, external) {
+  const controller = new AbortController();
+  const signal = external ? AbortSignal.any([controller.signal, external]) : controller.signal;
+  let timer, aborted;
+  try {
+    return await Promise.race([
+      Promise.resolve().then(() => { signal.throwIfAborted(); return invoke(signal); }),
+      new Promise((_, reject) => {
+        aborted = () => reject(new Error('Model call stopped'));
+        signal.addEventListener('abort', aborted, { once: true });
+        if (signal.aborted) aborted();
+        timer = setTimeout(() => controller.abort(), timeoutMs);
+      })
+    ]);
+  } catch {
+    throw new Error('The configured model did not respond successfully. Try again or create a draft offline.');
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', aborted);
+  }
 }
 
 export function createStudioServer(options) {
@@ -459,12 +462,15 @@ export function mountShowcaseStudio(server, draftDirectory, target, rehearseInte
   return studioRuntime({ draftDirectory, target, rehearseIntegrations }, server);
 }
 
-function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, target, rehearseIntegrations } = {}, server) {
+function studioRuntime({ propose, modelConnection, modelTimeoutMs = 30_000, draftDirectory, target, rehearseIntegrations } = {}, server) {
   if (propose !== undefined && typeof propose !== 'function') throw new TypeError('Studio propose must be a function');
   if (!Number.isInteger(modelTimeoutMs) || modelTimeoutMs < 1 || modelTimeoutMs > 120_000) {
     throw new RangeError('Studio model timeout must be between 1 and 120000 milliseconds');
   }
-  const model = propose && modelAdapter(propose, modelTimeoutMs);
+  if (propose && modelConnection !== undefined) throw new TypeError('Choose either Studio propose or modelConnection');
+  const managed = configureStudioModel(modelConnection);
+  const invoke = (call, signal) => invokeModel(call, modelTimeoutMs, signal);
+  const model = propose && (request => invoke(signal => propose(request, { signal })));
   let modelPending = false;
   const workspace = createPreviewWorkspace({ target, rehearseIntegrations, appThemes: flagshipThemes });
   const savedDrafts = draftDirectory === undefined ? null : createStudioDraftStore(draftDirectory, workspace.registry);
@@ -497,7 +503,7 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
       const cards = await (gallery ??= loadStarterCards());
       return { status, body: studioPage(cards, workspace.current(), editorVersion(), error, goal,
         demos.actor(req), Boolean(model), localState(), Boolean(server), recovery,
-        { pending: importCurrent(), retry: action === '/import' && status >= 400 }, starterSource, starterFixtures === null), autosave: Boolean(active) };
+        { pending: importCurrent(), retry: action === '/import' && status >= 400 }, starterSource, starterFixtures === null, managed), autosave: Boolean(active) };
     };
     const guideScreen = (status, warning) => {
       if (pendingGuide?.version !== structureVersion()) pendingGuide = null;
@@ -525,6 +531,44 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
     };
     const showError = (status, error, recovery) => action === '/structure' ?
       showStructure(status, error) : screen(status, error, goal, recovery);
+    const connectionPage = (status, warning, goal) => ({ status, body: starterReviewPage('Connect model',
+      modelSettingsMarkup(managed, structureVersion(), warning, goal)) });
+    if (url.pathname === modelSettingsPath) {
+      if (!managed) return screen(404, 'No model provider is configured.');
+      if (req.method === 'GET') return connectionPage(200);
+      if (req.headers.origin !== url.origin) return connectionPage(403, 'Submit from the Studio page.');
+      try {
+        const form = await readStudioForm(req, false);
+        if (form.get('connectionVersion') !== managed.version()) return connectionPage(409, 'The model connection changed. Review the current selection.');
+        switch (form.get('command')) {
+          case 'connect':
+            if (!managed.connect(form.get('model'))) return connectionPage(422, 'Choose a model approved by your host.');
+            break;
+          case 'revoke':
+            managed.revoke();
+            break;
+          case 'cancel': {
+            if (!managed.take(form.get('modelReview'), structureVersion())) return connectionPage(409, 'This review is no longer current.');
+            break;
+          }
+          case 'prepare': {
+            if (form.get('draftVersion') !== structureVersion()) return connectionPage(409, 'The open draft changed. Review it first.');
+            const request = createAuthoringRequest({ goal: form.get('goal'), registry: workspace.registry });
+            if (!managed.prepare(request, structureVersion())) return connectionPage(409, 'Connect a model before preparing a draft.');
+            break;
+          }
+          case 'test': {
+            const status = await managed.probe(invoke);
+            if (status === 409) return connectionPage(status, 'The connection changed or a test is already in progress.');
+            return connectionPage(status);
+          }
+          default: return connectionPage(422, 'Choose a model connection action.');
+        }
+        return { status: 303, body: 'Model settings updated.', headers: { location: modelSettingsPath } };
+      } catch (error) {
+        return connectionPage(422, error.message);
+      }
+    }
     if (req.method === 'GET') {
       const historyRoute = /^\/(revision-review|revision-view)\/([a-f0-9-]{36})\/([1-9]\d{0,15})(?:\/([a-z0-9-]+)(?:\/([a-z0-9-]+))?)?$/.exec(action);
       if (historyRoute) {
@@ -786,7 +830,7 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
     const storageActions = ['/save', '/save-copy', '/open-draft', '/restore-revision'];
     if (!['/draft', '/model-draft', '/edit', '/structure', '/import', '/repair', '/template', '/actor', '/reset-starter-preview',
       ...(savedDrafts ? storageActions : [])].includes(action)) return screen(404, 'Studio action not found.');
-    if (action === '/model-draft' && !model) return screen(404, 'No model provider is configured.');
+    if (action === '/model-draft' && !model && !managed) return screen(404, 'No model provider is configured.');
     const autosave = action === '/edit' && req.headers['x-sintheto-autosave'] === '1';
     let recovery = [];
     try {
@@ -823,7 +867,8 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
           .filter(([, field]) => form.has(field)).map(([label, field, limit]) => [label, form.get(field).slice(0, limit)]);
       }
       const version = action === '/structure' ? structureVersion() : editorVersion();
-      if (form.get('revision') !== version) return showError(409,
+      const reviewed = action === '/model-draft' && managed;
+      if (!reviewed && form.get('revision') !== version) return showError(409,
         'This draft changed in another tab. Review the current draft before editing again.', recovery);
       const previous = workspace.current();
       if (action === '/reset-starter-preview') {
@@ -902,13 +947,27 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
         let result;
         if (useModel) {
           modelPending = true;
+          let item;
           try {
-            result = await authorBlueprint({ goal, registry: workspace.registry, propose: model });
+            if (reviewed) {
+              if (form.get('confirm') !== 'yes') return connectionPage(422, 'Confirm the exact request before sending it.');
+              item = managed.take(form.get('modelReview'), structureVersion());
+              if (!item) return connectionPage(409, 'This request is no longer current. Review a fresh request before sending.');
+              const response = await invoke(signal => managed.propose(item, signal), item.lease.controller.signal);
+              if (!managed.current(item.lease)) return connectionPage(409, 'The model connection changed; no draft was applied.');
+              result = acceptAuthoringResponse({ response, registry: workspace.registry });
+            } else {
+              result = await authorBlueprint({ goal, registry: workspace.registry, propose: model });
+            }
+          } catch (error) {
+            if (reviewed) return item && !managed.current(item.lease) ?
+              connectionPage(409, 'The model connection changed; no draft was applied.') : connectionPage(422, error.message);
+            throw error;
           } finally { modelPending = false; }
         } else {
           result = await authorBlueprint({ goal: goal?.replace(/[“”]/g, '"'), registry: workspace.registry });
         }
-        if (result.kind === 'unsupported') return screen(422, result.reason, form.get('goal'));
+        if (result.kind === 'unsupported') return reviewed ? connectionPage(422, result.reason) : screen(422, result.reason, form.get('goal'));
         candidate = result.definition;
       } else if (action === '/edit') {
         if (!previous) return screen(404, 'Create or import a draft first.');
