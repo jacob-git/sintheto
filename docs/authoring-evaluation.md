@@ -49,22 +49,21 @@ lifecycle for live providers remain part of SIN-413. An adapter is host
 code; the host must make sure it forwards only the approved request to
 the named destination.
 
-## Live evaluation gate (not yet run)
+## Live evaluation gate (awaiting authorized live provider run)
 
-1. Obtain authorization for a specific provider/model and configure it
-   with test credentials outside the blueprint. Inspect the exact request
-   and use only these synthetic jobs. Record the provider, model/version,
-   date and catalog hash.
-2. Run at least three fresh sessions for each job. Time from first prompt
-   submission to a runnable preview or clear refusal. Keep clarification
-   turns, correction attempts, validation/API failures and human waiting
-   time visible, even when the job fails.
-3. Verify the outcome, not just valid JSON. Check only the requested fields
-   changed on edits; submit both Northline boundary amounts; require a
-   meaningful follow-up for ambiguity; refuse unsupported capabilities
-   without inventing them. Separately inject invalid/stale output to test
-   repair and rejection when the live model doesn't produce those errors.
-4. Record accepted, corrected, refused and failed counts, median and range
-   for completed sessions, and unresolved errors. Do not include raw
-   prompts or payloads in reports from private workspaces. Do not mix
-   scripted and live results or count failed attempts as previews.
+Use the live runner in [scripts/evaluate-authoring-live.mjs](../scripts/evaluate-authoring-live.mjs) when you are ready to run `SIN-406`, `SIN-412`, and `SIN-405` against an authorized hosted API or local Ollama endpoint:
+
+```sh
+SINTHETO_MODEL_API_KEY=<your-key> node scripts/evaluate-authoring-live.mjs \
+  --provider openai-compatible \
+  --model gpt-4o-mini \
+  --runs 3 \
+  --output live-eval-report.json
+```
+
+For local Ollama (`--provider local-ollama --model llama3.2`), omit `SINTHETO_MODEL_API_KEY`. Running without `--provider` exits nonzero without sending any request.
+
+1. Obtain authorization for a specific provider/model and supply test credentials via `SINTHETO_MODEL_API_KEY` outside blueprints. Inspect the output JSON to record provider, model/version, date, and `catalogHash`.
+2. Run at least three fresh sessions (`--runs 3`) for each job. Time from first prompt submission to a runnable preview or clear refusal. Keep clarification turns, correction attempts, validation/API failures, and human waiting time visible, even when the job fails.
+3. Verify the outcome, not just valid JSON: check only the requested fields changed on edits; submit both Northline boundary amounts (`$9,999` Standard vs. `$10,000` Escalated); require a meaningful follow-up for ambiguity; refuse unsupported capabilities without inventing them. Separately inject invalid or stale output to test repair and rejection when the live model does not produce those errors.
+4. Record accepted, corrected, refused, and failed counts, median and range for completed sessions, and unresolved errors. Do not include raw prompts or payloads in reports from private workspaces. Do not mix scripted and live results or count failed attempts as previews.
