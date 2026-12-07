@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { readEntityForm } from './entities.mjs';
+import { previewEntityCsvImport } from './entity-csv.mjs';
 import { fingerprint } from './fingerprint.mjs';
 
 export const entityRevisionField = '_sintheto_revision';
@@ -12,7 +13,7 @@ export const missingReference = Symbol('unassigned reference');
 function uniqueConflict(entity, rows, values, except) {
   for (const key of entity.unique ?? []) {
     if (key.some(field => !Object.hasOwn(values, field))) continue;
-    if (rows.some(row => row.id !== except && key.every(field => row.values[field] === values[field]))) {
+    if (rows.some(row => !row.archivedAt && row.id !== except && key.every(field => row.values[field] === values[field]))) {
       const labels = key.map(id => entity.fields.find(field => field.id === id).label);
       return { status: 409, messageId: 'validation.uniqueConflict', messageParams: { fields: labels },
         message: 'A record already uses this combination: ' + labels.join(' and ') + '.' };
@@ -22,7 +23,7 @@ function uniqueConflict(entity, rows, values, except) {
 
 // All mutations go through the same synchronous read/validate/write path.
 // Storage is scoped by app in the caller.
-export function createEntityOperations({ entities, readEntity, saveEntity }) {
+export function createEntityOperations({ entities, readEntity, saveEntity, now = Date.now }) {
   const definition = entityId => {
     const entity = entities.get(entityId);
     if (!entity) throw new Error('Unknown entity collection: ' + entityId);
@@ -42,7 +43,7 @@ export function createEntityOperations({ entities, readEntity, saveEntity }) {
       if (!rows.some(row => row.id === sourceId)) return { status: 422, messageId: 'validation.copySourceRequired', message: 'Choose an existing record to copy from.' };
       const childEntity = definition(copyChildren.entity);
       const childRows = readEntity(copyChildren.entity);
-      const sourceChildren = childRows.filter(row => row.values[copyChildren.referenceField] === sourceId);
+      const sourceChildren = childRows.filter(row => !row.archivedAt && row.values[copyChildren.referenceField] === sourceId);
       if (childRows.length + sourceChildren.length > limit) {
         return { status: 409, messageId: 'validation.entityLimit', message: 'This local demo supports 1,000 records per entity.' };
       }
@@ -93,6 +94,9 @@ export function createEntityOperations({ entities, readEntity, saveEntity }) {
         attemptedValues: parsed.values };
     }
     if (parsed.error) return { status: 422, message: parsed.error, messageId: parsed.messageId, messageParams: parsed.messageParams };
+    if (rows[index].archivedAt) {
+      return { status: 409, messageId: 'validation.editArchived', message: 'Restore this archived record before editing it.' };
+    }
     const conflict = uniqueConflict(entity, rows, parsed.values, recordId);
     if (conflict) return conflict;
     // Rotate even if a later edit restores all of the prior field values.
@@ -101,17 +105,77 @@ export function createEntityOperations({ entities, readEntity, saveEntity }) {
     saveEntity(entityId, rows);
     return { record };
   }
+  function archive(entityId, recordId, form) {
+    definition(entityId);
+    const rows = readEntity(entityId);
+    const index = rows.findIndex(row => row.id === recordId);
+    if (index === -1) return { status: 404, messageId: 'validation.notFound', message: 'Record not found.' };
+    const tokens = form.getAll(entityRevisionField);
+    if (tokens.length !== 1 || tokens[0] !== entityRevision(rows[index])) {
+      return { status: 409, code: 'entity-revision-conflict',
+        messageId: 'validation.entityRevisionConflict',
+        message: 'This editor is out of date. Review the latest record before saving again.' };
+    }
+    if (rows[index].archivedAt) return { status: 409, messageId: 'validation.alreadyArchived', message: 'This record is already archived.' };
+    const record = { ...rows[index], archivedAt: new Date(now()).toISOString(), revision: randomUUID() };
+    rows[index] = record;
+    saveEntity(entityId, rows);
+    return { record };
+  }
+  function restore(entityId, recordId, form) {
+    const entity = definition(entityId);
+    const rows = readEntity(entityId);
+    const index = rows.findIndex(row => row.id === recordId);
+    if (index === -1) return { status: 404, messageId: 'validation.notFound', message: 'Record not found.' };
+    const tokens = form.getAll(entityRevisionField);
+    if (tokens.length !== 1 || tokens[0] !== entityRevision(rows[index])) {
+      return { status: 409, code: 'entity-revision-conflict',
+        messageId: 'validation.entityRevisionConflict',
+        message: 'This editor is out of date. Review the latest record before saving again.' };
+    }
+    if (!rows[index].archivedAt) return { status: 409, messageId: 'validation.notArchived', message: 'This record is not archived.' };
+    const conflict = uniqueConflict(entity, rows, rows[index].values, recordId);
+    if (conflict) return conflict;
+    const { archivedAt: _, ...rest } = rows[index];
+    const record = { ...rest, revision: randomUUID() };
+    rows[index] = record;
+    saveEntity(entityId, rows);
+    return { record };
+  }
+  function previewImport(entityId, csvText) {
+    const entity = definition(entityId);
+    return previewEntityCsvImport(entity, csvText, readEntity(entityId), { readEntity });
+  }
+  function commitImport(entityId, csvText, expectedDigest) {
+    const entity = definition(entityId);
+    const rows = readEntity(entityId);
+    const preview = previewEntityCsvImport(entity, csvText, rows, { readEntity });
+    if (preview.parseError) return { status: 422, code: 'entity-import-error', message: preview.parseError };
+    if (!expectedDigest || preview.digest !== expectedDigest) {
+      return { status: 409, code: 'entity-import-stale',
+        message: 'The previewed CSV or existing records changed. Preview the CSV again before importing.' };
+    }
+    if (!preview.valid.length) return { status: 422, code: 'entity-import-error', message: 'No valid new records were found to import.' };
+    if (preview.limitExceeded) {
+      return { status: 409, code: 'entity-import-error',
+        message: 'Importing ' + preview.valid.length + ' records exceeds the 1,000-record local limit.' };
+    }
+    const added = preview.valid.map(item => ({ id: randomUUID(), values: item.values }));
+    saveEntity(entityId, [...rows, ...added]);
+    return { imported: added.length };
+  }
   function lookup(entityId, recordId) {
     definition(entityId);
     return readEntity(entityId).find(row => row.id === recordId);
   }
-  return { create, update, lookup };
+  return { create, update, archive, restore, previewImport, commitImport, lookup };
 }
 
 const normalize = value => String(value ?? '').toLowerCase();
-export function listEntityRecords(rows, { search, filters, sort, descending, page, pageSize }) {
+export function listEntityRecords(rows, { search, filters, sort, descending, page, pageSize, archived = 'active' }) {
   const term = normalize(search.term);
-  const found = rows.filter(({ values }) =>
+  const pool = rows.filter(row => archived === 'archived' ? Boolean(row.archivedAt) : archived === 'all' ? true : !row.archivedAt);
+  const found = pool.filter(({ values }) =>
     (!term || search.fields.some(key => normalize(values[key]).includes(term))) &&
     [...filters].every(([key, value]) => (value === missingReference ? !Object.hasOwn(values, key) : normalize(values[key]) === normalize(value)))
   );

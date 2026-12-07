@@ -282,6 +282,25 @@ a native disclosure while keeping search visible. The disclosure shows the
 number of applied choices, and clearing those choices preserves search.
 An optional `description` of up to 500 characters appears below the heading.
 
+### Record lifecycle and CSV portability
+
+On an `entity-list`, set `"lifecycle": true` (requires `"editable": true`) to
+support archiving and restoring records. Archived rows stay in storage, keep
+their label in historical references, and leave active search, uniqueness keys,
+reference pickers, and entity overviews until restored via **Restore record**
+from the **Archived** filter. Restoring a record rejects `409` if an active
+record already uses the same unique key. Both archive and restore require a
+current `_sintheto_revision`.
+
+Set `"portability": true` on any `entity-list` to expose CSV export
+(`/{appId}/{listId}/export.csv`, adding `?includeArchived=1` when lifecycle is
+enabled). When `editable` is also true, authors and administrators get a
+two-step CSV import panel (**Preview import** -> **Import N valid record(s)**)
+that parses RFC 4180 CSV up to 256 KiB / 1,000 rows, validates field types and
+references with the same form rules, flags rejected rows and uniqueness
+duplicates before writing any records, and verifies a preview digest so stale
+imports fail cleanly. See [Community Directory](../apps/directory.json).
+
 ### Assigning workflow records
 
 Configure `"assignment": { "field": "owner", "states": ["new", "assigned"] }`

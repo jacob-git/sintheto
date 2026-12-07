@@ -68,7 +68,9 @@
             "priority"
           ],
           "pageSize": 3,
-          "editable": true
+          "editable": true,
+          "lifecycle": true,
+          "portability": true
         }
       ]
     },

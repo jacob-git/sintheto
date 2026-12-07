@@ -896,6 +896,12 @@
         "compactFilters": {
           "type": "boolean"
         },
+        "lifecycle": {
+          "type": "boolean"
+        },
+        "portability": {
+          "type": "boolean"
+        },
         "availability": {
           "$ref": "#/$defs/entityAvailability"
         }

@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import { performance } from 'node:perf_hooks';
 import { workflowReturnQuery } from './capabilities/workflow.mjs';
 import { entityListReturnQuery } from './capabilities/entity-list.mjs';
+import { serializeEntityCsv } from './entity-csv.mjs';
 import { createBuiltinRegistry } from './capabilities/builtins.mjs';
 import { CollectionLimitError, createFileStorage } from './storage.mjs';
 import { appAction, appPages, getStartedPath, pagePath, previewPath, remixStarterPath, studioPath, walkBlocks } from './application.mjs';
@@ -212,6 +213,17 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
         return respond(res, status, render(app, page, appRegistry, readRecords, record, context, pageTheme, locale, presentation), languageHeaders);
       };
       if (req.method === 'GET') {
+        if (actionSegments.length === 1 && actionSegments[0] === 'export.csv') {
+          const match = appAction(app, appRegistry, blockId);
+          if (!match || match.block.type !== 'entity-list' || !match.block.portability) return problem(res, 404, 'Page not found.');
+          const csv = serializeEntityCsv(entities.get(match.block.entity), entityAccess.readEntity(match.block.entity), {
+            includeArchived: Boolean(match.block.lifecycle && url.searchParams.get('includeArchived') === '1')
+          });
+          return respond(res, 200, csv, {
+            'content-type': 'text/csv; charset=utf-8',
+            'content-disposition': 'attachment; filename="' + match.block.entity + '.csv"'
+          });
+        }
         const page = appPages(app).find(candidate => candidate.id === (blockId ?? 'home'));
         if (!page) return problem(res, 404, 'Page not found.');
         const [recordId] = actionSegments;
@@ -258,8 +270,11 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
         if (block.type === 'workflow' && [409, 422].includes(result.status)) {
           return renderPage(result.status, intakePage ?? page, undefined, { blockId, recordId: actionSegments[0], data, error: result });
         }
-        if (block.type === 'entity-list' && result.code === 'entity-revision-conflict') {
-          return renderPage(409, page, undefined, { blockId, recordId: actionSegments[0], error: result });
+        if (block.type === 'entity-list' && (
+          ['entity-revision-conflict', 'entity-import-preview', 'entity-import-error', 'entity-import-stale'].includes(result.code) ||
+          (actionSegments.length === 2 && ['archive', 'restore'].includes(actionSegments[1]) && [409, 422].includes(result.status))
+        )) {
+          return renderPage(result.status, page, undefined, { blockId, recordId: actionSegments[0] === 'import' ? undefined : actionSegments[0], error: result });
         }
         const locale = localize(app, req.headers['accept-language']);
         return sendProblem(res, result.status, locale.error(result), { ...(previewReview ? appHeaders : {}), 'content-language': locale.lang, vary: 'Accept-Language' }, locale);

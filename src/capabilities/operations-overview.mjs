@@ -84,7 +84,7 @@ export const operationsOverview = {
   render(block, context) {
     const { appId, appPrefix, readRecords, readEntity, locale } = context;
     const { lang, t, msg, number } = locale;
-    const rows = block.source ? readRecords(block.source) : readEntity(block.entitySource);
+    const rows = block.source ? readRecords(block.source) : readEntity(block.entitySource).filter(row => !row.archivedAt);
     const metrics = block.metrics.map(metric => {
       const relevant = metric.states ? rows.filter(row => metric.states.includes(row.state)) :
         metric.where ? rows.filter(row => Object.hasOwn(row.values, metric.where.field) === (metric.where.presence === 'present')) : rows;

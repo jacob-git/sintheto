@@ -109,6 +109,12 @@ export const appCss = `
 .browse-detail-pattern{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,.85fr);align-items:start;gap:1rem}
 .browse-detail-pattern>div{min-width:0}
 .entity-detail a{display:inline-block;margin-bottom:.5rem;font-size:.88rem}
+.entity-lifecycle-form{margin-top:.85rem}
+.entity-portability{margin-top:1.15rem;padding:.75rem .9rem;border:1px solid var(--sin-border);border-radius:.75rem;background:var(--sin-canvas)}
+.entity-portability summary{cursor:pointer;font-size:.9rem;font-weight:660}
+.entity-export-links{display:flex;flex-wrap:wrap;gap:.75rem;margin:.7rem 0}
+.entity-import-form,.entity-import-preview form{display:grid;gap:.65rem;margin-top:.65rem}
+.entity-import-issues ul{margin:.3rem 0 .65rem;padding-inline-start:1.2rem}
 .entity-detail dl{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1fr);gap:.4rem .85rem;margin:.45rem 0 .9rem}
 .entity-conflict ul{display:grid;gap:.45rem;list-style:none;margin:.65rem 0;padding:0}
 .entity-conflict li{padding:.6rem .7rem;border:1px solid var(--sin-border);border-radius:.55rem;overflow-wrap:anywhere}

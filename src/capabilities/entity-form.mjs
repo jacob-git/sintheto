@@ -13,7 +13,7 @@ function control(field, { entities, readEntity, locale }, value) {
   if (field.type === 'reference') {
     const target = entities.get(field.target);
     return '<select' + shared + required + '><option value="">' + esc(locale ? msg('entity.selectRecord') : 'Select a record') + '</option>' +
-      readEntity(field.target).map(row => '<option value="' + esc(row.id) + '"' +
+      readEntity(field.target).filter(row => !row.archivedAt || row.id === value).map(row => '<option value="' + esc(row.id) + '"' +
         (row.id === value ? ' selected' : '') + '>' + esc(recordLabel(row, target)) + '</option>').join('') + '</select>';
   }
   if (field.type === 'boolean') {
@@ -97,7 +97,7 @@ export const entityFormCapability = {
     const { t, msg } = locale;
     const entity = entities.get(block.entity);
     const input = renderEntityFields(entity, context);
-    const saved = readEntity(entity.id);
+    const saved = readEntity(entity.id).filter(row => !row.archivedAt);
     const copy = block.copyChildren;
     const copyControls = copy ? '<label>' + esc(t(copy.label)) + ' <select name="' + copySourceField +
       '"><option value="">' + esc(msg('entity.copyNone')) + '</option>' +

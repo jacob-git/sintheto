@@ -194,7 +194,9 @@ test('the JSON directory searches, filters, sorts, paginates, looks up, and upda
   const readonlyPath = join(apps, 'directory-readonly.json');
   const readonly = JSON.parse(await readFile(join(apps, 'directory.json'), 'utf8'));
   readonly.id = 'directory-readonly';
-  readonly.pages[0].blocks.find(block => block.type === 'entity-list').editable = false;
+  const readonlyList = readonly.pages[0].blocks.find(block => block.type === 'entity-list');
+  readonlyList.editable = false;
+  delete readonlyList.lifecycle;
   await writeFile(readonlyPath, JSON.stringify(readonly));
   running = await start(apps, data);
   const { url } = running;

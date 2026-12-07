@@ -17,7 +17,8 @@ const selected = (left, right) => left === right ? ' selected' : '';
 const queryKey = (block, key) => block.id + '.' + key;
 export function entityListReturnQuery(block, query) {
   const keys = [block.search ? 'q' : null, ...((block.filters ?? []).map(field => 'filter-' + field)),
-    ...(block.sort ? ['sort', 'order'] : []), ...(block.availability ? ['availability'] : []), 'page'].filter(Boolean);
+    ...(block.sort ? ['sort', 'order'] : []), ...(block.availability ? ['availability'] : []),
+    ...(block.lifecycle ? ['archived'] : []), 'page'].filter(Boolean);
   const result = new URLSearchParams();
   for (const key of keys) {
     const name = queryKey(block, key);
@@ -69,7 +70,7 @@ export function availabilityActiveIds(status, context) {
 
 export const entityListCapability = {
   validate(block, at) {
-    shape(block, ['type', 'id', 'heading', 'description', 'entity', 'columns', 'search', 'filters', 'sort', 'pageSize', 'editable', 'selection', 'presentation', 'availability', 'compactFilters'], at);
+    shape(block, ['type', 'id', 'heading', 'description', 'entity', 'columns', 'search', 'filters', 'sort', 'pageSize', 'editable', 'selection', 'presentation', 'availability', 'compactFilters', 'lifecycle', 'portability'], at);
     text(block.heading, at + '.heading');
     if (block.description !== undefined) text(block.description, at + '.description', 500);
     id(block.entity, at + '.entity');
@@ -85,6 +86,9 @@ export const entityListCapability = {
     if (Object.hasOwn(block, 'presentation') && block.presentation !== 'adaptive') fail(at + ': unsupported list presentation');
     if (block.compactFilters !== undefined && typeof block.compactFilters !== 'boolean') fail(at + ': compactFilters must be true or false');
     if (block.presentation === 'adaptive' && block.editable) fail(at + ': adaptive lists cannot edit');
+    if (block.lifecycle !== undefined && typeof block.lifecycle !== 'boolean') fail(at + ': lifecycle must be true or false');
+    if (block.portability !== undefined && typeof block.portability !== 'boolean') fail(at + ': portability must be true or false');
+    if (block.lifecycle && !block.editable) fail(at + ': lifecycle requires editable: true');
     validateAvailability(block, at);
     if (block.editable !== undefined && typeof block.editable !== 'boolean') fail(at + ': editable must be true or false');
   },
@@ -130,10 +134,11 @@ export const entityListCapability = {
     const active = availabilityActiveIds(status, context);
     const state = row => active.has(row.id) ? 'held' : 'ready';
     const availability = status && ['held', 'ready'].includes(current('availability')) ? current('availability') : '';
+    const archived = block.lifecycle && ['archived', 'all'].includes(current('archived')) ? current('archived') : 'active';
     const rows = context.readEntity(entity.id).filter(row => !availability || state(row) === availability);
 
     const results = listEntityRecords(rows, {
-      search: { term, fields: block.search ?? [] }, filters, sort, descending, page, pageSize: block.pageSize ?? 20
+      search: { term, fields: block.search ?? [] }, filters, sort, descending, page, pageSize: block.pageSize ?? 20, archived
     });
     const route = pagePath(appId, pageId, undefined, appPrefix);
     const hrefFor = overrides => {
@@ -170,6 +175,10 @@ export const entityListCapability = {
       status ? '<label>' + esc(msg('entity.filterBy', { field: t(status.label) })) + '<select name="' + name('availability') + '"><option value="">' + esc(msg('entity.all')) + '</option>' +
         ['ready', 'held'].map(key => '<option value="' + key + '"' + selected(availability, key) + '>' + esc(t(status[key])) + '</option>').join('') +
         '</select></label>' : '',
+      block.lifecycle ? '<label>' + esc(msg('entity.viewState')) + '<select name="' + name('archived') + '">' +
+        '<option value="active"' + selected(archived, 'active') + '>' + esc(msg('entity.activeOnly')) + '</option>' +
+        '<option value="archived"' + selected(archived, 'archived') + '>' + esc(msg('entity.archivedOnly')) + '</option>' +
+        '<option value="all"' + selected(archived, 'all') + '>' + esc(msg('entity.allRecords')) + '</option></select></label>' : '',
       block.sort ? '<label>' + esc(msg('entity.sortBy')) + ' <select name="' + name('sort') + '"><option value="">' + esc(msg('entity.asEntered')) + '</option>' +
         block.sort.map(key => '<option value="' + key + '"' + selected(sort, key) + '>' + esc(t(fields.get(key).label)) + '</option>').join('') +
         '</select></label><label>' + esc(msg('entity.order')) + ' <select name="' + name('order') + '"><option value="asc">' + esc(msg('entity.ascending')) + '</option>' +
@@ -199,19 +208,31 @@ export const entityListCapability = {
     const found = !block.selection && requestedRecord ? createEntityOperations(context).lookup(entity.id, requestedRecord) : null;
     const attempted = issue?.error.attemptedValues;
     const display = (field, value) => entityDisplayValue(field, value, context) || esc(msg('entity.notSet'));
+    const recordIssue = issue && issue.recordId && found && issue.recordId === found.id ? issue : undefined;
     const differences = found && attempted ? entity.fields.filter(field => found.values[field.id] !== attempted[field.id])
       .map(field => '<li><strong>' + esc(t(field.label)) + '</strong><dl><dt>' + esc(msg('entity.current')) + '</dt><dd>' +
         display(field, found.values[field.id]) + '</dd><dt>' + esc(msg('entity.notSaved')) + '</dt><dd>' + display(field, attempted[field.id]) + '</dd></dl></li>').join('') : '';
-    const conflict = issue ? '<div class="entity-conflict"><p class="workflow-form-error" role="alert" tabindex="-1" autofocus>' +
-      esc(formatError(issue.error)) + '</p><p>' + esc(msg('entity.conflictNotice')) + '</p>' +
-      (differences ? '<ul>' + differences + '</ul>' : '') + '</div>' : '';
-    const detail = found ? '<section class="entity-detail"><h3>' + esc(msg('entity.recordDetails')) + '</h3>' + conflict + '<a href="' + link({ record: '' }) +
+    const conflict = recordIssue ? (recordIssue.error.code === 'entity-revision-conflict'
+      ? '<div class="entity-conflict"><p class="workflow-form-error" role="alert" tabindex="-1" autofocus>' +
+        esc(formatError(recordIssue.error)) + '</p><p>' + esc(msg('entity.conflictNotice')) + '</p>' +
+        (differences ? '<ul>' + differences + '</ul>' : '') + '</div>'
+      : '<p class="workflow-form-error" role="alert" tabindex="-1" autofocus>' + esc(formatError(recordIssue.error)) + '</p>') : '';
+    const actionReturnQuery = esc(entityListReturnQuery(block, query));
+    const actionBase = appPrefix + '/' + appId + '/' + block.id;
+    const lifecycleControls = found && block.lifecycle ? '<form class="entity-lifecycle-form" method="post" action="' +
+      actionBase + '/' + esc(found.id) + '/' + (found.archivedAt ? 'restore' : 'archive') + actionReturnQuery + '">' +
+      '<input type="hidden" name="' + entityRevisionField + '" value="' + entityRevision(found) + '">' +
+      '<button type="submit">' + esc(msg(found.archivedAt ? 'entity.restoreRecord' : 'entity.archiveRecord')) + '</button></form>' : '';
+    const detail = found ? '<section class="entity-detail"><h3>' + esc(msg('entity.recordDetails')) +
+      (found.archivedAt ? ' <span class="record-state">' + esc(msg('entity.archivedBadge')) + '</span>' : '') + '</h3>' +
+      conflict + '<a href="' + link({ record: '' }) +
       '">' + esc(msg('entity.closeDetails')) + '</a><dl>' + entity.fields.map(field => '<dt>' + esc(t(field.label)) + '</dt><dd>' +
       entityDisplayValue(field, found.values[field.id], context) + '</dd>').join('') +
       (status ? '<dt>' + esc(t(status.label)) + '</dt><dd>' + esc(t(status[state(found)])) + '</dd>' : '') + '</dl>' +
-      (block.editable ? '<form method="post" action="' + appPrefix + '/' + appId + '/' + block.id + '/' + esc(found.id) + esc(entityListReturnQuery(block, query)) + '">' +
+      (block.editable && !found.archivedAt ? '<form method="post" action="' + actionBase + '/' + esc(found.id) + actionReturnQuery + '">' +
         '<input type="hidden" name="' + entityRevisionField + '" value="' + entityRevision(found) + '">' +
-        renderEntityFields(entity, context, found.values) + '<button type="submit">' + esc(msg('entity.saveRecord')) + '</button></form>' : '') + '</section>' :
+        renderEntityFields(entity, context, found.values) + '<button type="submit">' + esc(msg('entity.saveRecord')) + '</button></form>' : '') +
+      lifecycleControls + '</section>' :
       !block.selection && current('record') ? '<p>' + esc(msg('entity.notFound')) + '</p>' : '';
     const pager = '<nav class="entity-pager" aria-label="' + esc(msg('entity.pagination', { heading })) + '">' +
       (results.current > 1 ? '<a href="' + link({ page: results.current - 1 }) + '">' + esc(msg('entity.previousPage')) + '</a>' : '') +
@@ -233,17 +254,76 @@ export const entityListCapability = {
         '<div class="entity-secondary-controls"><details><summary>' + esc(summary) + '</summary>' +
         '<div class="entity-secondary-grid">' + selectors + '<button type="submit">' + esc(msg('entity.applyFilters')) + '</button></div></details>' + reset + '</div>';
     }
+    let portabilityPanel = '';
+    if (block.portability) {
+      const importIssue = issue && !issue.recordId ? issue : undefined;
+      const preview = importIssue?.error?.importPreview;
+      const importError = importIssue && !preview ? '<p class="workflow-form-error" role="alert" tabindex="-1" autofocus>' +
+        esc(formatError(importIssue.error)) + '</p>' : '';
+      const formatProblems = (headingLabel, items) => items.length ? '<div class="entity-import-issues"><strong>' + esc(headingLabel) + '</strong><ul>' +
+        items.slice(0, 25).map(item => '<li>Row ' + esc(number(item.line)) + ': ' + esc(item.message) + '</li>').join('') +
+        (items.length > 25 ? '<li>More rows omitted from display.</li>' : '') + '</ul></div>' : '';
+      const previewPanel = preview ? '<div class="entity-import-preview" role="region" aria-label="Import preview">' +
+        '<p>Checked <strong>' + esc(number(preview.totalRows)) + '</strong> row(s): <strong>' + esc(number(preview.valid.length)) +
+        '</strong> valid, <strong>' + esc(number(preview.duplicates.length)) + '</strong> duplicate(s), <strong>' +
+        esc(number(preview.rejected.length)) + '</strong> rejected.</p>' +
+        formatProblems('Duplicates skipped', preview.duplicates) +
+        formatProblems('Rejected rows', preview.rejected) +
+        (preview.limitExceeded ? '<p class="workflow-form-error" role="alert">Importing ' + esc(number(preview.valid.length)) +
+          ' rows exceeds the remaining capacity (' + esc(number(preview.remainingCapacity)) + ').</p>' : '') +
+        (preview.valid.length && !preview.limitExceeded ? '<form method="post" action="' + actionBase + '/import' + actionReturnQuery + '">' +
+          '<input type="hidden" name="stage" value="commit"><input type="hidden" name="digest" value="' + esc(preview.digest) + '">' +
+          '<input type="hidden" name="csv" value="' + esc(importIssue.error.csv) + '">' +
+          '<button type="submit">' + esc(msg('entity.confirmImport', { count: number(preview.valid.length) })) + '</button></form>' : '') +
+        '</div>' : '';
+      const exportUrl = actionBase + '/export.csv';
+      const importForm = block.editable ? importError + previewPanel + '<form class="entity-import-form" method="post" action="' +
+        actionBase + '/import' + actionReturnQuery + '"><input type="hidden" name="stage" value="preview">' +
+        '<label>' + esc(msg('entity.importCsvLabel')) + ' <textarea name="csv" rows="5" maxlength="262144" required>' +
+        esc(importIssue?.error?.csv ?? '') + '</textarea></label><button type="submit">' + esc(msg('entity.previewImport')) + '</button></form>' : '';
+      portabilityPanel = '<details class="entity-portability"' + (importIssue ? ' open' : '') + '><summary>' +
+        esc(msg('entity.importExport')) + '</summary><div class="entity-export-links"><a href="' + esc(exportUrl) + '">' +
+        esc(msg('entity.exportCsv')) + '</a>' +
+        (block.lifecycle ? ' <a href="' + esc(exportUrl + '?includeArchived=1') + '">' + esc(msg('entity.exportAllCsv')) + '</a>' : '') +
+        '</div>' + importForm + '</details>';
+    }
     return '<section><h2>' + esc(heading) + '</h2>' +
       (block.description ? '<p>' + esc(t(block.description)) + '</p>' : '') + (search || selectors ?
       '<form class="entity-controls' + (block.compactFilters && selectors ? ' entity-controls-compact' : '') +
       '" method="get" action="' + esc(route) + '">' + retained + controls + '</form>' : '') +
       '<p>' + esc(msg(results.total === 1 ? 'entity.matchingRecord' : 'entity.matchingRecords', { count: number(results.total) })) + '</p>' +
       (table ? '<div class="entity-table entity-adaptive-table">' + table + '</div>' : '<p class="empty-state">' + esc(msg('entity.noMatchingRecords')) + '</p>') +
-      mobile + pager + detail + '</section>';
+      mobile + pager + detail + portabilityPanel + '</section>';
   },
   action(block, context) {
-    if (!block.editable || context.segments.length !== 1) return { status: 404, message: 'Route not found.' };
-    const result = createEntityOperations(context).update(block.entity, context.segments[0], context.data);
-    return result.status ? result : undefined;
+    if (!block.editable) return { status: 404, message: 'Route not found.' };
+    const ops = createEntityOperations(context);
+    if (context.segments.length === 1) {
+      if (context.segments[0] === 'import') {
+        if (!block.portability) return { status: 404, message: 'Route not found.' };
+        const csv = context.data.get('csv') ?? '';
+        if (context.data.get('stage') === 'commit') {
+          const result = ops.commitImport(block.entity, csv, context.data.get('digest'));
+          return result.status ? { ...result, csv } : undefined;
+        }
+        const preview = ops.previewImport(block.entity, csv);
+        if (preview.parseError) return { status: 422, code: 'entity-import-error', message: preview.parseError, csv };
+        return { status: 200, code: 'entity-import-preview', importPreview: preview, csv };
+      }
+      const result = ops.update(block.entity, context.segments[0], context.data);
+      return result.status ? result : undefined;
+    }
+    if (context.segments.length === 2 && block.lifecycle) {
+      const [recordId, verb] = context.segments;
+      if (verb === 'archive') {
+        const result = ops.archive(block.entity, recordId, context.data);
+        return result.status ? result : undefined;
+      }
+      if (verb === 'restore') {
+        const result = ops.restore(block.entity, recordId, context.data);
+        return result.status ? result : undefined;
+      }
+    }
+    return { status: 404, message: 'Route not found.' };
   }
 };
