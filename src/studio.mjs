@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { appReview } from './app-review.mjs';
 import { entityCollection } from './entities.mjs';
+import { previewConnectorMapping, renderMappingStudioPage, validateConnectorMapping } from './connector-mapping.mjs';
+import { mockCatalogPack } from './packs/mock-catalog.mjs';
 import { canReadApp } from './access.mjs';
 import { createStudioDraftStore, StaleStudioSaveError } from './studio-drafts.mjs';
 import { editStructure, structurePage, structurePath, structureSection } from './studio-structure.mjs';
@@ -28,6 +30,7 @@ import { maxBlueprintBytes, text } from './validation.mjs';
 
 const blueprints = route + '/blueprints';
 const modelPath = route + '/model';
+const mappingPath = route + '/mapping';
 const editorScript = readFileSync(new URL('./studio-editor.mjs', import.meta.url), 'utf8');
 const css = `
   :root{color-scheme:light;${tokenCss(lightPalette)};--studio-gutter:clamp(1rem,4vw,3rem)}
@@ -216,6 +219,7 @@ function studioPage(starterCards, draft, revision, error, goal = '', actor = nul
     '<section class="card"><p class="card-title">Current draft</p>' +
     (draft ? '<h2' + (local?.active ? ' id="studio-draft-title"' : '') + '>' + esc(draft.title) + '</h2><div class="actions">' + openPreview +
       '<a class="button secondary" href="' + structurePath + '">Edit structure</a>' +
+      '<a class="button secondary" href="' + mappingPath + '">Data mapping</a>' +
       '<a class="button secondary" href="' + route + '/export">Export blueprint</a></div>' + roles +
       '<form method="post" action="' + route + '/edit"' + (local?.active ?
         ' id="studio-editor" data-draft="' + esc(local.active.id) + '"' : '') + '>' + version + '<label for="title">App title</label>' +
@@ -492,7 +496,33 @@ export function mountShowcaseStudio(server, draftDirectory, target, rehearseInte
   return studioRuntime({ draftDirectory, target, rehearseIntegrations }, server);
 }
 
-function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, target, rehearseIntegrations } = {}, server) {
+function defaultMappingState(draft, connectors) {
+  const conn = connectors[0];
+  const opEntry = conn ? Object.entries(conn.operations)[0] : null;
+  const entity = draft?.entities?.[0];
+  const sourceFields = opEntry ? Object.keys(opEntry[1].rows ?? opEntry[1].result ?? {}) : [];
+  const targetFields = entity?.fields ?? [];
+  const fields = targetFields.map((field, index) => ({
+    source: sourceFields[index] ?? sourceFields[0] ?? '',
+    target: field.id,
+    convert: field.type === 'number' ? 'number' : field.type === 'boolean' ? 'boolean' : field.type === 'date' ? 'date' : 'trim',
+    defaultValue: ''
+  }));
+  const sampleRow = Object.fromEntries(sourceFields.map((name, i) => [name, i === 0 ? 'sample-1' : 'value']));
+  return {
+    id: 'external-sync',
+    connector: conn?.name ?? '',
+    operation: opEntry?.[0] ?? '',
+    entity: entity?.id ?? '',
+    matchSource: sourceFields[0] ?? '',
+    matchTarget: targetFields[0]?.id ?? '',
+    onDuplicate: 'flag',
+    fields,
+    sampleRowsText: JSON.stringify([sampleRow], null, 2)
+  };
+}
+
+function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, target, rehearseIntegrations, connectors } = {}, server) {
   if (propose !== undefined && typeof propose !== 'function') throw new TypeError('Studio propose must be a function');
   if (!Number.isInteger(modelTimeoutMs) || modelTimeoutMs < 1 || modelTimeoutMs > 120_000) {
     throw new RangeError('Studio model timeout must be between 1 and 120000 milliseconds');
@@ -514,6 +544,18 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
   let pendingGuide = null;
   let pendingModelCall = null;
   let modelNotice = '';
+  let pendingMapping = null;
+  let mappingNotice = '';
+  const availableConnectors = () => {
+    const installed = [...workspace.registry.catalogConnectors(), ...(connectors ?? [])];
+    if (installed.length) return installed;
+    const demo = mockCatalogPack.connectors['demo-catalog'];
+    return [{
+      name: 'demo-catalog',
+      permissions: demo.permissions,
+      operations: { list: { mode: 'read', input: demo.operations.list.input, rows: demo.operations.list.rows } }
+    }];
+  };
   const checkGuideTarget = createPreviewTargetCheck(target, workspace.registry);
   let gallery;
   const editorVersion = () => (savedDrafts ? boot : '') + revision;
@@ -547,6 +589,26 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
           notice,
           draft: workspace.current(),
           goal
+        })
+      };
+    };
+    const showMapping = (status, error, notice) => {
+      if (pendingMapping && pendingMapping.version !== structureVersion()) pendingMapping = null;
+      const draft = workspace.current();
+      const catalog = availableConnectors();
+      const state = pendingMapping?.state ?? defaultMappingState(draft, catalog);
+      return {
+        status,
+        body: renderMappingStudioPage({
+          route,
+          css,
+          version: editorVersion(),
+          draft,
+          connectors: catalog,
+          state,
+          preview: pendingMapping?.preview ?? null,
+          error,
+          notice
         })
       };
     };
@@ -621,6 +683,11 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
         const notice = modelNotice;
         modelNotice = '';
         return showModel(200, undefined, notice);
+      }
+      if (url.pathname === mappingPath) {
+        const notice = mappingNotice;
+        mappingNotice = '';
+        return showMapping(200, undefined, notice);
       }
       if (url.pathname === guidePath) return guideScreen(200);
       if (url.pathname === handoffPath) {
@@ -705,6 +772,103 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
         }), allowScript: true };
       }
       return screen(404, 'Studio page not found.');
+    }
+    if (url.pathname === mappingPath + '/preview' || url.pathname === mappingPath + '/reconcile') {
+      if (req.headers.origin !== url.origin) return showMapping(403, 'Submit from the Studio page.');
+      const draft = workspace.current();
+      if (!draft) return showMapping(404, 'Create or import a draft first.');
+      try {
+        const form = await readStudioForm(req, false);
+        if (form.get('revision') !== editorVersion()) {
+          return showMapping(409, 'The draft changed. Reload the mapping view before continuing.');
+        }
+        const catalog = availableConnectors();
+        if (url.pathname === mappingPath + '/preview') {
+          const [connectorName, operationId] = String(form.get('connectorOp') ?? '').split('.');
+          const connector = catalog.find(item => item.name === connectorName);
+          const operation = connector?.operations?.[operationId];
+          const entityId = form.get('entity');
+          const entity = (draft.entities ?? []).find(item => item.id === entityId);
+          const count = Math.min(Math.max(Number.parseInt(form.get('fieldCount') ?? '0', 10) || 0, 1), 100);
+          const fields = [];
+          for (let i = 0; i < count; i++) {
+            const source = form.get('source_' + i)?.trim();
+            const targetField = form.get('target_' + i)?.trim();
+            const convert = form.get('convert_' + i)?.trim() || 'none';
+            const defaultValue = form.get('default_' + i)?.trim();
+            if (source && targetField) {
+              fields.push({
+                source,
+                target: targetField,
+                convert,
+                ...(defaultValue ? { defaultValue } : {})
+              });
+            }
+          }
+          const rawRows = JSON.parse(form.get('sampleRows') || '[]');
+          const mappingSpec = validateConnectorMapping({
+            id: form.get('mappingId')?.trim() || 'external-sync',
+            connector: connectorName,
+            operation: operationId,
+            entity: entityId,
+            matchOn: {
+              sourceField: form.get('matchSource')?.trim(),
+              targetField: form.get('matchTarget')?.trim()
+            },
+            onDuplicate: form.get('onDuplicate')?.trim() || 'flag',
+            fields
+          }, { connector, operation, entity });
+          const existingRecords = workspace.readEntity(draft.id, entity.id);
+          const preview = previewConnectorMapping(mappingSpec, rawRows, existingRecords, { entity });
+          pendingMapping = {
+            version: structureVersion(),
+            mapping: mappingSpec,
+            entity,
+            sourceRows: rawRows,
+            existingRecords,
+            decisions: {},
+            preview,
+            state: {
+              id: mappingSpec.id,
+              connector: connectorName,
+              operation: operationId,
+              entity: entityId,
+              matchSource: mappingSpec.matchOn.sourceField,
+              matchTarget: mappingSpec.matchOn.targetField,
+              onDuplicate: mappingSpec.onDuplicate,
+              fields,
+              sampleRowsText: JSON.stringify(rawRows, null, 2)
+            }
+          };
+          mappingNotice = preview.ok ? 'Mapping preview passed validation.' : 'Preview found rows that need reconciliation.';
+          return { status: 303, body: 'Mapping preview updated.', headers: { location: mappingPath } };
+        }
+        if (pendingMapping?.version !== structureVersion()) pendingMapping = null;
+        if (!pendingMapping) return showMapping(409, 'Preview the mapping before reconciling rows.');
+        const rowKey = form.get('rowKey');
+        const actionType = form.get('action');
+        const nextDecisions = { ...pendingMapping.decisions };
+        if (actionType === 'override') {
+          const overrideField = form.get('overrideField')?.trim();
+          const overrideValue = form.get('overrideValue') ?? '';
+          const existingOverrides = nextDecisions[rowKey]?.overrides ?? {};
+          nextDecisions[rowKey] = {
+            action: 'override',
+            overrides: { ...existingOverrides, [overrideField]: overrideValue }
+          };
+        } else {
+          nextDecisions[rowKey] = { action: actionType };
+        }
+        const preview = previewConnectorMapping(pendingMapping.mapping, pendingMapping.sourceRows, pendingMapping.existingRecords, {
+          entity: pendingMapping.entity,
+          decisions: nextDecisions
+        });
+        pendingMapping = { ...pendingMapping, decisions: nextDecisions, preview };
+        mappingNotice = preview.ok ? 'All rows reconciled. Mapping is ready to publish.' : 'Updated row reconciliation.';
+        return { status: 303, body: 'Reconciliation updated.', headers: { location: mappingPath } };
+      } catch (error) {
+        return showMapping(422, error.message);
+      }
     }
     if (url.pathname === modelPath || url.pathname.startsWith(modelPath + '/')) {
       if (req.headers.origin !== url.origin) return showModel(403, 'Submit from the Studio page.');

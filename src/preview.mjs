@@ -232,6 +232,7 @@ export function createPreviewWorkspace({ target, rehearseIntegrations = false, a
     },
     currentId: () => current?.id,
     current: () => current && structuredClone(current),
+    readEntity: (appId, entityId) => storage.read('entity', appId, entityId),
     runtime(studioRoutes, authenticate, server) {
       const appPrefix = server ? studioAppPrefix : '';
       const options = {

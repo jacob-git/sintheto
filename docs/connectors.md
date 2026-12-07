@@ -37,3 +37,11 @@ External credentials live in [connections.mjs](../src/connections.mjs) via `crea
 - **Secret isolation**: raw credentials live only in store memory or the dedicated `secrets.json` vault (`0o600`, optionally encrypted with `AES-256-GCM` when `secretKey` is provided). Public summaries (`getConnection`, `listConnections`, `renderConnectionBanner`) expose only masked hints such as `••••1234`.
 - **Lifecycle**: `connect` -> `testConnection` -> `connected`. HTTP `401`/`403` responses or a passed `expiresAt` timestamp transition the connection to `expired`; `revoke` immediately deletes stored credentials and transitions to `revoked`; `reconnect` replaces credentials and clears prior revocation or expiry before re-testing.
 - **Operator recovery**: `resolveForExecution` and `formatRecoveryGuidance` fail closed with `ConnectorError('permission-denied')`, naming the exact scope and accountable `ownerRole` (for example `finance-ops`) and explaining how to reconnect and re-test.
+
+## Data mapping and reconciliation
+
+Authors configure external-to-entity mappings declaratively and preview them in Studio (`/__sintheto/studio/mapping`) via [connector-mapping.mjs](../src/connector-mapping.mjs):
+
+- **Declared source & destination schemas**: `validateConnectorMapping` checks that mapped source fields and `matchOn.sourceField` exist on the connector operation (`rows` or `result`), destination fields and `matchOn.targetField` exist as editable non-computed fields on the blueprint entity, conversions belong to `mappingConversions` (`none`, `trim`, `number`, `boolean`, `date`, `lowercase`, `uppercase`), and no duplicate target fields are mapped.
+- **Representative preview & pre-publish validation**: `previewConnectorMapping` runs conversions, applies field defaults when empty, validates entity types and currency scales, computes derived fields, and classifies each row as `create`, `update`, `skip`, `duplicate`, or `rejected`. Publishing stays blocked (`ok: false`) whenever `rejected > 0` or `duplicate > 0`.
+- **Reconciliation**: rejected rows (for instance invalid numbers or missing required values) and duplicate rows (either matching an existing record on `matchOn.targetField` under `onDuplicate: 'flag'` or repeating within the batch) can be skipped, switched to `update`, or repaired inline with field overrides before publishing.
