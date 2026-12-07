@@ -86,6 +86,20 @@ test('one showcase serves four curated workspaces with independent fixtures and 
   assert.match(overview, /Awaiting a decision<\/dt><dd>14<\/dd>/);
   assert.match(overview, /Escalated review<\/dt><dd>4<\/dd>/);
   assert.match(overview, /Approved spend<\/dt><dd>\$17,005\.00<\/dd>/);
+  const lateQueue = await get('/northline/requests?spend.deadline=overdue');
+  assert.match(lateQueue, /<option value="overdue" selected>/);
+  assert.match(lateQueue, /3 matching requests/);
+  assert.match(lateQueue, /Spare barcode scanners for inbound<\/a><\/strong><span class="record-state">Standard review[\s\S]*?workflow-deadline-tag">Overdue/);
+  assert.match(lateQueue, /Rugged tablets for the night shift<\/a><\/strong><span class="record-state">Escalated review[\s\S]*?workflow-deadline-tag">Overdue/);
+  assert.doesNotMatch(lateQueue, /Replace two warehouse lift batteries/);
+  const lateEscalated = await get('/northline/requests?spend.state=escalated-review&spend.deadline=overdue');
+  assert.match(lateEscalated, /1 matching request</);
+  assert.match(lateEscalated, /Rugged tablets for the night shift/);
+  assert.doesNotMatch(lateEscalated, /Spare barcode scanners for inbound|Replace two warehouse lift batteries/);
+  const onTime = await get('/northline/requests?spend.state=escalated-review&spend.q=warehouse+lift+batteries');
+  assert.match(onTime, /Replace two warehouse lift batteries<\/a><\/strong><span class="record-state">Escalated review[\s\S]*?Due: <time datetime=/);
+  assert.doesNotMatch(onTime, /workflow-deadline-tag">Overdue/);
+
   const register = await get('/northline/register');
   assert.match(register, /workflow-register-table/);
   assert.match(register, /workflow-register-cards/);

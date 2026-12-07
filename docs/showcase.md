@@ -38,8 +38,15 @@ Before submitting anything, the review queue should show two pages. Search
 for a title that does not exist to check the empty results state. To see a
 seeded decision with a timestamp and reason, open **Duplicate dock
 maintenance visit** in the register. Restart the showcase to restore the
-starting counts and remove any purchases you submitted. This walkthrough
-does not simulate deadlines: escalation here is based on cost, not age.
+starting counts and remove any purchases you submitted.
+
+To see the difference between priority and lateness, open **Review queue**
+and choose **Overdue** in the Deadline filter. **Spare barcode scanners for
+inbound** is a late standard review. **Rugged tablets for the night shift**
+is both late and in escalated review. **Replace two warehouse lift batteries**
+is in escalated review because of its cost, but is not yet due. Clear the
+filter to see it again. New purchases are due 72 elapsed hours after
+submission; the sample due dates are set relative to the showcase start.
 
 The app is described by [one JSON blueprint](../apps/northline.json). It uses
 a shared workspace shell, overview metrics, typed workflow fields, validation

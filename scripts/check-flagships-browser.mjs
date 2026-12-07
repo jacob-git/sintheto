@@ -53,7 +53,7 @@ try {
       const activate = async locator => { await tabTo(locator); await submit(() => keys.press('Enter')); };
       const submit = async action => Promise.all([page.waitForNavigation(), action()]);
       await go('/');
-      await activate(page.getByRole('link', { name: 'Open Northline' }));
+      await activate(page.locator('a.app-card[href="/northline"]'));
       assert.match(await text(page.locator('.ops-overview')), /24[\s\S]*14[\s\S]*4[\s\S]*\$17,005.00/);
       await screenshot('northline-overview');
       const title = 'QA · Inventory scanners';
@@ -92,6 +92,17 @@ try {
       assert.equal(await page.locator('.workflow-decision-options textarea:visible').count(), 0);
       assert.equal(await page.locator('.workflow-decision-options summary:visible').count(), 24);
       await screenshot('northline-queue');
+      await page.locator('select[name="spend.deadline"]').selectOption('overdue');
+      await activate(page.getByRole('button', { name: 'Apply filters' }));
+      assert.equal(new URL(page.url()).searchParams.get('spend.deadline'), 'overdue');
+      const lateQueue = page.locator('.workflow-rows');
+      assert.match(await text(lateQueue), /Rugged tablets for the night shift[\s\S]*Escalated review[\s\S]*Overdue/);
+      assert.match(await text(lateQueue), /Spare barcode scanners for inbound[\s\S]*Standard review[\s\S]*Overdue/);
+      assert.doesNotMatch(await text(lateQueue), /Replace two warehouse lift batteries/);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      await activate(page.getByRole('link', { name: 'Clear filters' }));
+      assert.match(await text(lateQueue), /Replace two warehouse lift batteries/);
+
       const filter = page.getByRole('searchbox', { name: 'Search requests' });
       await tabTo(filter); await keys.type('QA · Inventory');
       await activate(page.getByRole('button', { name: 'Apply filters' }));

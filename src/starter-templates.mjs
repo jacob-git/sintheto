@@ -60,10 +60,21 @@ export async function loadStarter(id, now = Date.now()) {
   const [definition, sample] = await Promise.all([readJson(match.file), match.fixtures ? readJson(match.fixtures) : []]);
   const fixtures = id === 'purchase-approvals' ? [{ scope: 'workflow', collection: 'spend', rows: sample }] : sample;
   // The fictional relative deadlines start when the starter opens. Real records never use this fixture field.
+  const workflows = new Map(appPages(definition).flatMap(page => page.blocks)
+    .filter(block => block.type === 'workflow').map(block => [block.id, block]));
+  const hour = 60 * 60 * 1000;
   const dated = fixtures.map(fixture => fixture.scope !== 'workflow' ? fixture : {
     ...fixture,
-    rows: fixture.rows.map(({ dueInHours, ...row }) =>
-      Number.isInteger(dueInHours) ? { ...row, dueAt: now + dueInHours * 60 * 60 * 1000 } : row)
+    rows: fixture.rows.map(({ dueInHours, ...row }) => {
+      if (!Number.isInteger(dueInHours)) return row;
+      const dueAt = now + dueInHours * hour;
+      const hours = workflows.get(fixture.collection)?.deadline?.hours;
+      // For a relative pending example, move its solitary submission with its deadline.
+      // Never rewrite a fixture with a recorded decision or timing history.
+      const history = hours && row.history?.length === 1 && row.history[0].kind === 'submitted' ?
+        [{ ...row.history[0], at: new Date(dueAt - hours * hour).toISOString() }] : row.history;
+      return { ...row, dueAt, ...(history ? { history } : {}) };
+    })
   });
   return { definition, fixtures: dated };
 }
