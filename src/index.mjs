@@ -9,3 +9,4 @@ export { createStudioServer } from './studio.mjs';
 export { createTenantServer } from './tenant.mjs';
 export { startTenantProcess } from './tenant-process.mjs';
 export { createHostSessions } from './session.mjs';
+export { createConnectionStore, formatRecoveryGuidance, renderConnectionBanner } from './connections.mjs';

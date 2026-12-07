@@ -28,3 +28,12 @@ Callers distinguish five error kinds via `error.kind` and `error.retryable`:
 - **`temporary-failure`** (`retryable: true`): operation exceeded its deadline or hit a transient upstream condition (`timeout`, rate limit `429`, upstream `503`). Safe for bounded retry/replay with idempotency.
 - **`permanent-failure`** (`retryable: false`): upstream rejected the request permanently (`400`, `404`, unsupported target state) or handler threw a non-transient error.
 - **`invalid-output`** (`retryable: false`): handler returned malformed fields, wrong scalar types, or more than `maxRows` records; rejected before rendering or persisting.
+
+## Scoped connections
+
+External credentials live in [connections.mjs](../src/connections.mjs) via `createConnectionStore({ directory, allowedEnvironments, secretKey })`, isolated from blueprints, drafts, exports, and record data.
+
+- **Scope tuple**: every connection is bound strictly to `(workspaceId, appId, environment, connectorId)` with `environment` constrained to `allowedEnvironments` (by default `development`, `staging`, `production`). A connection verified for staging or another app cannot be resolved by production execution.
+- **Secret isolation**: raw credentials live only in store memory or the dedicated `secrets.json` vault (`0o600`, optionally encrypted with `AES-256-GCM` when `secretKey` is provided). Public summaries (`getConnection`, `listConnections`, `renderConnectionBanner`) expose only masked hints such as `••••1234`.
+- **Lifecycle**: `connect` -> `testConnection` -> `connected`. HTTP `401`/`403` responses or a passed `expiresAt` timestamp transition the connection to `expired`; `revoke` immediately deletes stored credentials and transitions to `revoked`; `reconnect` replaces credentials and clears prior revocation or expiry before re-testing.
+- **Operator recovery**: `resolveForExecution` and `formatRecoveryGuidance` fail closed with `ConnectorError('permission-denied')`, naming the exact scope and accountable `ownerRole` (for example `finance-ops`) and explaining how to reconnect and re-test.
