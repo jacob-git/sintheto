@@ -16,9 +16,8 @@ export const welcomeBlueprint = {
   blocks: [{ type: 'text', heading: 'Welcome', body: 'Your first Sintheto app is running.' }]
 };
 
-const packFile = manifest.name.replace(/^@/, '').replace('/', '-') + '-' + manifest.version + '.tgz';
-const install = 'npm install --offline --ignore-scripts --no-audit --no-fund /path/to/' + packFile;
-const serve = 'npm exec --offline -- sintheto validate ./blueprints\nnpm exec --offline -- sintheto serve ./blueprints --data-dir ./records';
+const install = 'npm install ' + manifest.name;
+const serve = 'npx sintheto validate ./blueprints\nnpx sintheto serve ./blueprints --data-dir ./records';
 const embed = `import { createAppServer } from '${manifest.name}';
 
 const server = createAppServer({
@@ -85,10 +84,9 @@ export function getStartedPage(path, studio) {
     '<nav class="paths" aria-label="Setup paths"><a href="' + getStartedPath + '"' + (!embedding ? ' aria-current="page"' : '') +
     '>Run it yourself</a><a href="' + getStartedPath + '?path=embed"' + (embedding ? ' aria-current="page"' : '') +
     '>Embed in Node.js</a></nav>' +
-    '<section><h2>Install Sintheto</h2><p>You’ll need Node.js 22 or newer and a private Sintheto package build. ' +
-    'If you have a checkout of Sintheto, run <code>npm pack --ignore-scripts</code> there to build the package.</p>' +
-    '<p>In the project that will host your apps, run <code>npm init -y</code> if it needs a <code>package.json</code>. ' +
-    'Replace the path below with the location of your package file.</p>' + snippet('install-code', 'install command', install) + '</section>' +
+    '<section><h2>Install Sintheto</h2><p>You’ll need Node.js 22 or newer. ' +
+    'In the project that will host your apps, run <code>npm init -y</code> if it needs a <code>package.json</code>, then install Sintheto from npm:</p>' +
+    snippet('install-code', 'install command', install) + '</section>' +
     '<section><h2>Add a blueprint</h2><p>In the same project, create a <code>blueprints</code> folder and save the starter as ' +
     '<code>blueprints/welcome.json</code>. You can also use a JSON blueprint you exported from Studio.</p>' +
     '<a class="download" href="' + starterDownloadPath + '">Download welcome.json</a></section>' +

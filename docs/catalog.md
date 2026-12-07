@@ -4,8 +4,8 @@ Export the vocabulary on the runtime that will run the app, not a list of
 everything Sintheto could theoretically support:
 
 ```sh
-node src/cli.mjs catalog --mock-catalog > sintheto-catalog.json
-node src/cli.mjs validate ./draft-apps --mock-catalog
+npx sintheto catalog --mock-catalog > sintheto-catalog.json
+npx sintheto validate ./draft-apps --mock-catalog
 ```
 
 A running local server also returns its own catalog at

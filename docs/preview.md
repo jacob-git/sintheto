@@ -1,8 +1,8 @@
 # Preview and review a draft
 
 ```sh
-node src/cli.mjs preview ./draft-apps/equipment.json
-node src/cli.mjs preview ./draft-apps/equipment-v2.json --base ./draft-apps/equipment.json
+npx sintheto preview ./draft-apps/equipment.json
+npx sintheto preview ./draft-apps/equipment-v2.json --base ./draft-apps/equipment.json
 ```
 
 Open the local review link printed by the command. Use **Desktop** and
@@ -51,8 +51,8 @@ flags as that runtime. Bring only the catalog and optional list of role IDs
 into the isolated preview:
 
 ```sh
-node src/cli.mjs catalog > target-catalog.json
-node src/cli.mjs preview apps/northline.json --target-catalog target-catalog.json
+npx sintheto catalog > target-catalog.json
+npx sintheto preview apps/northline.json --target-catalog target-catalog.json
 ```
 
 Use `--target-catalog` with `studio` or `showcase` to see the same check
@@ -77,7 +77,7 @@ actual target before release. A Node host can supply the same data with
 ## Rehearse integration and role behavior
 
 ```sh
-node src/cli.mjs preview examples/mock-catalog/apps/equipment.json --rehearse-integrations
+npx sintheto preview examples/mock-catalog/apps/equipment.json --rehearse-integrations
 ```
 
 Open **Integration rehearsal** under the app frame. The frame shows the

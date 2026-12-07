@@ -1,6 +1,6 @@
 # Northline Spend Desk
 
-Run **`npm run showcase`** and open the printed local address. Choose
+Run **`npx @pallattu/sintheto showcase`** and open the printed local address. Choose
 **Open Studio** to build an app, or **Explore demos** to browse the four
 featured walkthroughs (**Northline Spend Desk**,
 [Hospital Facilities Desk](hospital-facilities.md), **Service Desk**, and

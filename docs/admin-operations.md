@@ -1,6 +1,6 @@
 # Admin Operations Desk
 
-Run `node src/cli.mjs studio`, select **Admin Operations Desk**, and choose a
+Run `npx sintheto studio`, select **Admin Operations Desk**, and choose a
 **Demo identity** before opening Preview. These are fictional, locally
 selectable accounts. They cannot grant real system access.
 

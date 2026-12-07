@@ -1,6 +1,6 @@
 # Church Ministry Hub
 
-Start `node src/cli.mjs studio`, choose **Church Ministry Hub** from the
+Start `npx sintheto studio`, choose **Church Ministry Hub** from the
 starter gallery, and open **Preview**. This is a fictional two-service roster
 with synthetic names and five serving slots.
 

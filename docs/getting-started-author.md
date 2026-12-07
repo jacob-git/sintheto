@@ -4,13 +4,13 @@ This guide walks a new author through building, customizing, mapping, and fixing
 
 ## 1. Start Studio from the gallery
 
-Run Studio from a repository checkout or private tarball install:
+Install Sintheto (`npm install @pallattu/sintheto`) or run Studio directly with Node.js 22+:
 
 ```sh
-npm run showcase
+npx @pallattu/sintheto showcase
 ```
 
-Open the printed local URL (or `http://127.0.0.1:3000/__sintheto/studio` directly via `node src/cli.mjs studio`).
+Open the printed local URL (or `http://127.0.0.1:3000/__sintheto/studio` directly via `npx sintheto studio`).
 
 1. Browse **Featured flagship walkthroughs** or **More operational and reference starters** in the gallery.
 2. Select **Preview starter** to inspect its read-only desktop and phone preview and delivery contract without creating a draft.
@@ -27,8 +27,8 @@ Open the printed local URL (or `http://127.0.0.1:3000/__sintheto/studio` directl
 Validate the exported JSON locally before committing it or handing it to an operator:
 
 ```sh
-node src/cli.mjs validate ./draft-apps
-node src/cli.mjs preview ./draft-apps/my-app.json
+npx sintheto validate ./draft-apps
+npx sintheto preview ./draft-apps/my-app.json
 ```
 
 ## 4. Diagnose and fix a common validation failure

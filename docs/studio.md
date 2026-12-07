@@ -1,12 +1,12 @@
 # Sintheto Studio
 
-Run `npm run showcase` and select **Open Studio** on the homepage. Studio and
+Run `npx @pallattu/sintheto showcase` and select **Open Studio** on the homepage. Studio and
 the demos share a local address. Each has its own sample data.
 
 To run Studio on its own:
 
 ```sh
-node src/cli.mjs studio
+npx sintheto studio
 ```
 
 Open the printed address (`http://127.0.0.1:3002/__sintheto/studio` by default).
@@ -77,13 +77,13 @@ correction there.
 Start the showcase with a draft directory to opt in to persistent storage:
 
 ```sh
-npm run showcase -- --draft-dir ./drafts
+npx @pallattu/sintheto showcase --draft-dir ./drafts
 ```
 
 The same option works when starting Studio on its own:
 
 ```sh
-node src/cli.mjs studio --draft-dir ./drafts
+npx sintheto studio --draft-dir ./drafts
 ```
 
 1. Create or import a blueprint. **Apply edits to preview** updates an

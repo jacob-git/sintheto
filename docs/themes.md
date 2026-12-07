@@ -3,8 +3,8 @@
 Themes are host configuration, not part of the app blueprint. The same JSON, records, routes, and actions run in either theme:
 
 ```sh
-node src/cli.mjs serve ./apps --theme midnight
-node src/cli.mjs serve ./apps --theme-file examples/midnight-theme.json
+npx sintheto serve ./apps --theme midnight
+npx sintheto serve ./apps --theme-file examples/midnight-theme.json
 ```
 
 Open the Equipment Requests app to see the example's workflow-specific styling. The showcase and Studio use the distinct palettes in [flagship-themes.json](../examples/flagship-themes.json) across all four showcase demos and all eight Studio starters. The `preview` command applies the matching palette when given a shipped starter file, while custom files and drafted apps keep the host's default theme. With no flags, `serve` applies those palettes to recognized bundled demos and uses the light theme for other apps. Either CLI flag applies its theme to every app in that run.

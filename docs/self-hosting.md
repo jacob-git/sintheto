@@ -7,27 +7,19 @@ need a repository, package, server, or generated source tree per app.
 
 On the workspace homepage, choose **Run it yourself** or **Embed in Node.js**
 for copyable commands and a downloadable `welcome.json`. Both paths begin
-with the same private local package.
+with the `@pallattu/sintheto` npm package.
 
-## Install a private local build
+## Install from npm
 
-Build a tarball from a checkout of the private repository:
-
-```sh
-npm pack --ignore-scripts
-```
-
-In an existing Node project or a new deployment directory with its own
-`package.json`, install the resulting local file:
+In an existing Node.js project or a new deployment directory (`npm init -y` if
+it needs a `package.json`), install `@pallattu/sintheto`:
 
 ```sh
-npm install --offline --ignore-scripts --no-audit --no-fund /absolute/path/to/pallattu-sintheto-0.0.1.tgz
+npm install @pallattu/sintheto
 ```
 
-This step does not publish the package. In a new deployment directory,
-create a package manifest with `npm init -y` first. Keep your blueprints
-and live records outside `node_modules`; the included demos are examples,
-not a data location.
+Keep your blueprints and live records outside `node_modules`; the included
+demos are examples, not a data location.
 
 ## Serve many blueprints with one command
 
@@ -36,8 +28,8 @@ homepage guide or use a blueprint exported from Studio, written by hand,
 or copied from the package’s example apps. Then run:
 
 ```sh
-npm exec --offline -- sintheto validate ./blueprints
-npm exec --offline -- sintheto serve ./blueprints --data-dir ./records
+npx sintheto validate ./blueprints
+npx sintheto serve ./blueprints --data-dir ./records
 ```
 
 Open the printed local address and append the blueprint’s `id`. For

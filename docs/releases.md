@@ -4,8 +4,8 @@ Studio and `sintheto preview` remain unpublished. Export JSON into a
 drafts directory; a managed server only loads explicitly published versions.
 
 ```sh
-node src/cli.mjs publish ./drafts --release-dir ./releases
-node src/cli.mjs serve --release-dir ./releases --data-dir ./records
+npx sintheto publish ./drafts --release-dir ./releases
+npx sintheto serve --release-dir ./releases --data-dir ./records
 ```
 
 To release an update, validate or preview the changed drafts, then run
@@ -15,8 +15,8 @@ Changing, adding, or deleting files in the drafts directory alone has
 no effect on the managed server.
 
 ```sh
-node src/cli.mjs releases --release-dir ./releases
-node src/cli.mjs rollback <full-release-id> --release-dir ./releases
+npx sintheto releases --release-dir ./releases
+npx sintheto rollback <full-release-id> --release-dir ./releases
 ```
 
 Each version contains the validated definitions and the runtime's
@@ -49,8 +49,8 @@ activation. Run against the actual local record directory or use a separate
 restored copy for rehearsal:
 
 ```sh
-node src/cli.mjs check-release ./drafts --release-dir ./releases --data-dir ./records
-node src/cli.mjs publish ./drafts --release-dir ./releases --data-dir ./records
+npx sintheto check-release ./drafts --release-dir ./releases --data-dir ./records
+npx sintheto publish ./drafts --release-dir ./releases --data-dir ./records
 ```
 
 `check-release` is read-only. It reports record and pending-work counts,
@@ -109,10 +109,10 @@ mode. This is an opt-in policy for that directory, including subsequent
 rollbacks. It does not make a staged blueprint active.
 
 ```sh
-node src/cli.mjs stage ./drafts --release-dir ./releases
-node src/cli.mjs releases --release-dir ./releases
-node src/cli.mjs approve <full-review-id> --release-dir ./releases
-node src/cli.mjs stage-rollback <full-release-id> --release-dir ./releases
+npx sintheto stage ./drafts --release-dir ./releases
+npx sintheto releases --release-dir ./releases
+npx sintheto approve <full-review-id> --release-dir ./releases
+npx sintheto stage-rollback <full-release-id> --release-dir ./releases
 ```
 
 The staging response shows a review ID, exact release fingerprint, previous

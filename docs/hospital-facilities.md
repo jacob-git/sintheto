@@ -1,6 +1,6 @@
 # Hospital Facilities Desk
 
-Run `npm run showcase`, open the printed local address, and select
+Run `npx @pallattu/sintheto showcase`, open the printed local address, and select
 **Hospital Facilities Desk**. The showcase seeds five pieces of fictional
 equipment and three work orders, then resets when restarted. To edit the
 same [JSON blueprint](../apps/hospital-facilities.json), choose the starter

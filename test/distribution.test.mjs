@@ -74,8 +74,8 @@ test('one offline tarball installation runs the CLI and the Node.js quickstart',
   assert.equal(run.status, 200);
   assert.match(run.headers.get('content-security-policy'), /script-src 'self'/);
   const setup = await run.text();
-  assert.ok(setup.includes('/path/to/' + packed.filename));
-  assert.match(setup, /sintheto serve \.\/blueprints --data-dir \.\/records/);
+  assert.ok(setup.includes('npm install ' + manifest.name));
+  assert.match(setup, /npx sintheto serve \.\/blueprints --data-dir \.\/records/);
   const download = await fetch(cliBase + guide + '/welcome.json');
   assert.equal(download.status, 200);
   assert.equal(download.headers.get('content-disposition'), 'attachment; filename="welcome.json"');

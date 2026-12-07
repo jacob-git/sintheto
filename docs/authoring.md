@@ -12,8 +12,8 @@ renaming an existing app.
 
 ```sh
 mkdir -p ./draft-apps
-node src/cli.mjs draft 'Create an approval tracker called "Equipment Requests" for "Equipment needed"' > ./draft-apps/equipment.json
-node src/cli.mjs preview ./draft-apps/equipment.json
+npx sintheto draft 'Create an approval tracker called "Equipment Requests" for "Equipment needed"' > ./draft-apps/equipment.json
+npx sintheto preview ./draft-apps/equipment.json
 ```
 
 Open the local [review link](preview.md) printed by the command. The preview simulates the workflow in memory and does not publish it. Do not enter real sensitive records. You can also try

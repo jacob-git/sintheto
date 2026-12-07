@@ -40,8 +40,8 @@ the fresh hidden `_sintheto_revision` field as well as the current state.
 Stop Sintheto before taking a backup. The local format does not make a cross-file live snapshot. Use an output path outside the data directory:
 
 ```sh
-node src/cli.mjs backup ./snapshot.json --data-dir ./.sintheto
-node src/cli.mjs restore ./snapshot.json --data-dir ./.sintheto-restored
+npx sintheto backup ./snapshot.json --data-dir ./.sintheto
+npx sintheto restore ./snapshot.json --data-dir ./.sintheto-restored
 ```
 
 The checksum detects accidental corruption, not authenticity. Treat snapshots as sensitive if their source records are sensitive. Backup and migration refuse to overwrite existing snapshots; restore refuses to write into an existing directory.
@@ -75,11 +75,11 @@ changes one request reference to an existing replacement record:
 Rehearse against the proposed definitions before writing a snapshot:
 
 ```sh
-node src/cli.mjs migrate ./snapshot.json --plan ./plan.json --target-apps ./candidate-apps --dry-run
-node src/cli.mjs migrate ./snapshot.json --plan ./plan.json --target-apps ./candidate-apps \
+npx sintheto migrate ./snapshot.json --plan ./plan.json --target-apps ./candidate-apps --dry-run
+npx sintheto migrate ./snapshot.json --plan ./plan.json --target-apps ./candidate-apps \
   --output ./migrated.json --expect-digest <resultDigest-from-dry-run>
-node src/cli.mjs restore ./migrated.json --data-dir ./.sintheto-migrated
-node src/cli.mjs serve ./candidate-apps --data-dir ./.sintheto-migrated
+npx sintheto restore ./migrated.json --data-dir ./.sintheto-migrated
+npx sintheto serve ./candidate-apps --data-dir ./.sintheto-migrated
 ```
 
 The report counts records, waiting timers, pending receipts, and receipt
