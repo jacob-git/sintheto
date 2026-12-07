@@ -74,4 +74,4 @@ completion. In the smallest case traffic stopped before any timer was
 due. The benchmark does not exercise browsers, authenticated tenants,
 network-backed storage, or multiple workers; it is not evidence of a
 production target. Use the pilot's expected row counts, concurrent
-users, background rates, and tolerated p95 before setting a gate.
+users, background rates, and tolerated p95 before setting a gate. See [operational limits](operational-limits.md) and `node scripts/benchmark-limits.mjs` for CSV import, backup/restore, worker lag, and byte-per-row growth measurements.
