@@ -126,7 +126,7 @@ gives you a portable blueprint that you can import later.
 | Purchase approvals | Northline's live spend overview, standard and escalated review, and a purchase register. |
 | Service desk | Assign, hand off, resolve, and reopen fictional support tickets. Filter late work and see due dates, owners, and recent activity in the register. |
 | Asset register | Locate equipment by site or owner, flag maintenance issues, and track repairs through return to service with derived readiness. |
-| Team resource hub | An editorial onboarding and reference site with multiple pages and no workflow requirement. |
+| Team resource hub | An editorial reference site with a searchable policy index, an onboarding checklist, and guidance for organizing pages. |
 | Church Ministry Hub | Plan or copy services from an earlier week, fill open roster slots, catch duplicate assignments, and check a phone-friendly volunteer assignment view. |
 | Hospital Facilities Desk | An equipment availability board, repair queue, and work-order history using fictional operational data only. |
 | Admin Operations Desk | A protected request queue that demonstrates requester and reviewer views and blocks self-approval. |

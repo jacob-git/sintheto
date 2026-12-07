@@ -1,0 +1,120 @@
+[
+  {
+    "scope": "entity",
+    "collection": "guides",
+    "rows": [
+      {
+        "id": "70000000-0000-4000-8000-000000000001",
+        "values": {
+          "title": "Expense and travel policy",
+          "category": "Policies",
+          "owner": "Finance Operations",
+          "updated": "2026-11-18",
+          "summary": "Pre-approval rules, itemized receipt thresholds, and reimbursement turnaround.",
+          "guidance": "Submit purchases of $5,000 or more for escalated review before committing to a supplier. Attach itemized receipts within five business days after travel."
+        }
+      },
+      {
+        "id": "70000000-0000-4000-8000-000000000002",
+        "values": {
+          "title": "Access and security basics",
+          "category": "Policies",
+          "owner": "Workplace IT",
+          "updated": "2026-11-25",
+          "summary": "Least-privilege workspace access, device lock rules, and credential hygiene.",
+          "guidance": "Request only the workspaces needed for your role, store credentials in the team vault rather than shared docs, and lock screens whenever stepping away."
+        }
+      },
+      {
+        "id": "70000000-0000-4000-8000-000000000003",
+        "values": {
+          "title": "Decision log conventions",
+          "category": "Working agreements",
+          "owner": "Operations Lead",
+          "updated": "2026-11-12",
+          "summary": "How the team writes down decisions, owners, and revisit triggers.",
+          "guidance": "Record the decision owner, the chosen option, the reason behind it, and what condition would cause the team to revisit the choice."
+        }
+      },
+      {
+        "id": "70000000-0000-4000-8000-000000000004",
+        "values": {
+          "title": "Escalation and incident handoff",
+          "category": "Working agreements",
+          "owner": "Service Desk",
+          "updated": "2026-12-01",
+          "summary": "What context to include when handing off a blocked item or urgent request.",
+          "guidance": "State what is blocked, what you already verified, who can unblock it, and the deadline by which a response is needed."
+        }
+      },
+      {
+        "id": "70000000-0000-4000-8000-000000000005",
+        "values": {
+          "title": "First-week setup guide",
+          "category": "Onboarding",
+          "owner": "People Operations",
+          "updated": "2026-11-29",
+          "summary": "Orientation steps from Day 1 workstation checks through your first small task.",
+          "guidance": "Verify equipment and access on Day 1, shadow an operations handoff on Days 2-3, and complete one bounded task by Day 5."
+        }
+      },
+      {
+        "id": "70000000-0000-4000-8000-000000000006",
+        "values": {
+          "title": "How to edit and organize this hub",
+          "category": "Onboarding",
+          "owner": "Operations Lead",
+          "updated": "2026-12-04",
+          "summary": "Conventions for adding guides, updating review dates, and structuring Studio pages.",
+          "guidance": "Keep each page focused on one job, review policy entries quarterly, and use Edit structure in Studio to reorder navigation or add new narrative pages."
+        }
+      }
+    ]
+  },
+  {
+    "scope": "entity",
+    "collection": "checklist",
+    "rows": [
+      {
+        "id": "71000000-0000-4000-8000-000000000001",
+        "values": {
+          "task": "Request workspace and tool access",
+          "phase": "Day 1",
+          "guide": "70000000-0000-4000-8000-000000000002",
+          "done": false,
+          "notes": "Confirm single sign-on and device encryption."
+        }
+      },
+      {
+        "id": "71000000-0000-4000-8000-000000000002",
+        "values": {
+          "task": "Read the expense and travel policy",
+          "phase": "Day 1",
+          "guide": "70000000-0000-4000-8000-000000000001",
+          "done": false,
+          "notes": "Check approval thresholds before your first trip."
+        }
+      },
+      {
+        "id": "71000000-0000-4000-8000-000000000003",
+        "values": {
+          "task": "Shadow a team handoff",
+          "phase": "Days 2-3",
+          "guide": "70000000-0000-4000-8000-000000000004",
+          "done": false,
+          "notes": "Pair with an experienced coordinator during triage."
+        }
+      },
+      {
+        "id": "71000000-0000-4000-8000-000000000004",
+        "values": {
+          "task": "Share notes from your first bounded task",
+          "phase": "Days 4-5",
+          "guide": "70000000-0000-4000-8000-000000000003",
+          "done": false,
+          "notes": "Summarize what worked and any missing documentation."
+        }
+      }
+    ]
+  }
+]
