@@ -18,3 +18,4 @@ export { createLocalAudit, createProductionAudit, traceReleaseAndActions } from 
 export { createCoordinatedStorage, StorageConflictError, WorkerLeaseError } from './storage-coordinated.mjs';
 export { createWorkspaceAdmin } from './workspace-admin.mjs';
 export { createIncidentMonitor } from './observability.mjs';
+export { dataGovernancePolicy, deleteSubjectData, exportSubjectData, rotateConnectionSecret } from './data-governance.mjs';
