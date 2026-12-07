@@ -1,3 +1,5 @@
+import { moneyInputLimit } from './money.mjs';
+
 // maxlength and server field validation count UTF-16 code units. Under
 // application/x-www-form-urlencoded each can occupy up to nine wire bytes:
 // up to three UTF-8 bytes, each escaped as %XX. A surrogate pair costs 12
@@ -16,6 +18,7 @@ const entityWireBytes = Object.freeze({
   text: encodedText(entityTextLimit),
   reference: encodedText(referenceInputLimit),
   number: numberInputLimit + 4, // A mantissa sign and an exponent sign may both be %2B.
+  money: moneyInputLimit + 2,
   boolean: 5,
   date: 10,
   time: 5

@@ -24,6 +24,7 @@ export function assessReleaseData({ before = new Map(), after, registry, storage
   for (const appId of new Set([...before.keys(), ...after.keys()])) {
     const prior = before.get(appId), next = after.get(appId);
     const entities = mapById(next?.entities ?? []);
+    const oldEntities = mapById(prior?.entities ?? []);
     const entityKeys = new Set([...(prior?.entities ?? []).map(entity => entity.id), ...entities.keys()]);
     const ids = new Map();
     const collections = new Map();
@@ -84,12 +85,13 @@ export function assessReleaseData({ before = new Map(), after, registry, storage
         }
         if (field.type === 'reference') {
           if (!entities.has(field.target) || typeof value !== 'string' || !value || (!archived && !ids.get(field.target)?.has(value))) add('broken-reference', field.id);
-        } else if (!validEntityValue(field.type, value) ||
+        } else if (!validEntityValue(field.type, value, field) ||
           (field.choices && !field.choices.includes(value)) || (field.maxLength && value.length > field.maxLength)) add('invalid-field-value', field.id);
       }
     }
     for (const [key, rows] of collections) {
       const entity = entities.get(key);
+      const priorFields = mapById(oldEntities.get(key)?.fields ?? []);
       const unique = entity?.unique?.map(fields => ({ fields, seen: new Map() })) ?? [];
       inspect('entity', key, rows, entity, (row, add, index) => {
         if (!entity) return;
@@ -98,6 +100,13 @@ export function assessReleaseData({ before = new Map(), after, registry, storage
         if (archived && (typeof row.archivedAt !== 'string' || !Number.isFinite(Date.parse(row.archivedAt)) ||
           new Date(row.archivedAt).toISOString() !== row.archivedAt)) add('invalid-archive-date');
         checkFields(values, entity.fields, add, archived);
+        for (const field of entity.fields) {
+          const old = priorFields.get(field.id);
+          if (old && Object.hasOwn(values, field.id) && (old.type === 'money' || field.type === 'money') &&
+            (old.type !== field.type || old.currency !== field.currency || old.scale !== field.scale)) {
+            add('money-definition-changed', field.id);
+          }
+        }
         for (const { fields, seen } of unique) {
           if (!fields.every(field => Object.hasOwn(values, field))) continue;
           const key = JSON.stringify(fields.map(field => values[field]));

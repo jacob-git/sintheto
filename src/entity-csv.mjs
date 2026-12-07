@@ -79,7 +79,7 @@ export function planEntityCsv({ app, entityId, csv, storage, scope }) {
   const entity = app.entities?.find(candidate => candidate.id === entityId);
   if (!entity) throw new Error('Choose a declared entity.');
   const [head, ...rows] = readCsv(csv);
-  const fields = new Set(entity.fields.map(field => field.id));
+  const fields = new Map(entity.fields.map(field => [field.id, field]));
   const columns = head?.cells ?? [];
   if (!columns.length || columns.some(column => !fields.has(column)) || new Set(columns).size !== columns.length) {
     throw new Error('CSV headers must be distinct declared entity field IDs.');
@@ -106,7 +106,18 @@ export function planEntityCsv({ app, entityId, csv, storage, scope }) {
   };
   for (const row of rows) {
     if (row.cells.length !== columns.length) { reject(row.line, 'column-count'); continue; }
-    const form = new URLSearchParams(columns.map((key, index) => [key, row.cells[index]]));
+    const cells = row.cells.map(value => value.trim());
+    const wrongCurrency = columns.findIndex((key, index) => fields.get(key).type === 'money' &&
+      cells[index] && !cells[index].startsWith(fields.get(key).currency + ' '));
+    if (wrongCurrency !== -1) {
+      reject(row.line, 'money-currency', { field: columns[wrongCurrency] });
+      continue;
+    }
+    const form = new URLSearchParams(columns.map((key, index) => [
+      key, fields.get(key).type === 'money' && cells[index] ? cells[index].slice(4) : row.cells[index]
+    ]));
+    if (columns.some((key, index) => fields.get(key).type === 'money' &&
+      cells[index] && !form.get(key)?.trim())) { reject(row.line, 'invalid-value'); continue; }
     const parsed = readEntityForm(entity, form, readEntity);
     if (parsed.error) { reject(row.line, 'invalid-value', { message: parsed.error }); continue; }
     const unique = keys.map(({ fields, seen }) => ({ fields, seen, key: signature(parsed.values, fields) }));
@@ -173,9 +184,9 @@ export function exportEntityCsv({ app, entityId, storage, rawForImport = false }
       const value = row.values[field.id];
       const valid = field.type === 'reference'
         ? typeof value === 'string' && value.trim().length > 0 && value.length <= referenceInputLimit
-        : validEntityValue(field.type, value);
+        : validEntityValue(field.type, value, field);
       if (!valid || (typeof value === 'string' && value.includes('\0'))) throw new Error('Invalid stored value' + at);
-      const cell = String(value);
+      const cell = field.type === 'money' ? field.currency + ' ' + value : String(value);
       if (!rawForImport && typeof value === 'string' && startsLikeFormula(cell)) {
         throw new Error('Spreadsheet formula-like text' + at + ' Use --raw-for-import only for machine import.');
       }

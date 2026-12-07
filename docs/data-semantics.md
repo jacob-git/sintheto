@@ -31,6 +31,37 @@ the safe integer range. The generic number field does not enforce either
 constraint. Localized display is for people; a display-rounded number is
 not the value to use in a rule or re-import.
 
+## Exact money
+
+Declare an entity field such as:
+
+```json
+{ "id": "price", "label": "Price", "type": "money", "currency": "USD", "scale": 2, "default": "0.00" }
+```
+
+The currency is a three-letter uppercase code chosen by the app author.
+Scale is explicit, from 0 to 4. Forms accept plain decimal amounts with
+up to 18 whole digits and no more than the declared number of decimal
+places. They pad a shorter fraction, normalize negative zero, and reject
+extra precision rather than rounding. Defaults and JSON records use
+strings with exactly the declared scale, so `19.99` is stored as
+`"19.99"` rather than a binary floating-point number.
+
+Declare `"moneyTotals": ["price"]` on an entity list that displays that
+column. It adds all matching active rows, not just the displayed page,
+using integer minor units. Each column has its own currency and scale.
+Totals skip missing amounts without treating them as zero, and show an
+unavailable total if a stored amount is invalid. Money columns can be
+sorted numerically. Currency conversion, tax calculation, and a general
+formula editor are not provided by this field type.
+
+Money CSV cells carry the currency, for example `USD 19.99`. Import
+rejects a missing or different code rather than silently exchanging or
+relabeling an amount. CSV does not replace a full snapshot. Managed
+release preflight rejects retyping or changing the currency or scale of
+a populated money field. Use a new field and an explicit migration plan
+rather than reinterpreting existing amounts.
+
 ## Dates, times and deadlines
 
 An entity date is a Gregorian calendar label written `YYYY-MM-DD` (years
@@ -46,8 +77,7 @@ schedule is implied by a date or time field.
 
 ## Still open
 
-An exact money field needs declared scale, currency, overflow behavior and
-a rounding rule. A recurring local schedule needs a time zone and explicit
+A recurring local schedule needs a time zone and explicit
 handling of skipped and repeated local times. Calculated fields and report
 totals need a shared evaluator and an explicit policy for missing values.
 These are not implied by existing v1 field types.

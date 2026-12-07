@@ -1,3 +1,4 @@
+import { moneyMinorUnits, totalMoneyRows } from './money.mjs';
 import { randomUUID } from 'node:crypto';
 import { isArchived, readEntityForm } from './entities.mjs';
 import { fingerprint } from './fingerprint.mjs';
@@ -66,7 +67,7 @@ export function createEntityOperations({ entities, readEntity, readAllEntityRows
 }
 
 const normalize = value => String(value ?? '').toLowerCase();
-export function listEntityRecords(rows, { search, filters, sort, descending, page, pageSize }) {
+export function listEntityRecords(rows, { search, filters, sort, sortField, descending, page, pageSize, moneyFields = [] }) {
   const term = normalize(search.term);
   const found = rows.filter(({ values }) =>
     (!term || search.fields.some(key => normalize(values[key]).includes(term))) &&
@@ -78,12 +79,19 @@ export function listEntityRecords(rows, { search, filters, sort, descending, pag
       if (x !== y) return x === undefined ? 1 : -1;
       return a.id.localeCompare(b.id);
     }
-    const compared = typeof x === 'number' && typeof y === 'number'
+    let compared;
+    if (sortField?.type === 'money') {
+      const aUnits = moneyMinorUnits(x, sortField), bUnits = moneyMinorUnits(y, sortField);
+      if (aUnits === null || bUnits === null) {
+        if (aUnits !== bUnits) return aUnits === null ? 1 : -1;
+        compared = 0;
+      } else compared = aUnits < bUnits ? -1 : aUnits > bUnits ? 1 : 0;
+    } else compared = typeof x === 'number' && typeof y === 'number'
       ? Math.sign(x - y)
       : normalize(x).localeCompare(normalize(y), 'en');
     return compared === 0 ? a.id.localeCompare(b.id) : descending ? -compared : compared;
   });
   const pages = Math.max(1, Math.ceil(found.length / pageSize));
   const current = Math.min(pages, Math.max(1, page));
-  return { total: found.length, pages, current, rows: found.slice((current - 1) * pageSize, current * pageSize) };
+  return { total: found.length, pages, current, moneyTotals: moneyFields.map(field => ({ field, ...totalMoneyRows(found, field) })), rows: found.slice((current - 1) * pageSize, current * pageSize) };
 }

@@ -1,16 +1,18 @@
+import { isCanonicalMoney, parseMoneyInput, validMoneyField } from './money.mjs';
 import { parseDecimalInput } from './scalar-input.mjs';
 import { entityTextLimit, referenceInputLimit } from './form-limits.mjs';
 import { fail, id, list, shape, text } from './validation.mjs';
 
-const types = ['text', 'number', 'boolean', 'date', 'time', 'reference'];
+const types = ['text', 'number', 'boolean', 'date', 'time', 'reference', 'money'];
 function calendarDate(value) {
   if (typeof value !== 'string' || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)) return false;
   const parsed = new Date(value + 'T00:00:00Z');
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
-export const validEntityValue = (type, value) => ({
+export const validEntityValue = (type, value, field) => ({
   text: () => typeof value === 'string' && value.trim().length > 0 && value.length <= entityTextLimit,
   number: () => typeof value === 'number' && Number.isFinite(value),
+  money: () => !!field && isCanonicalMoney(value, field),
   boolean: () => typeof value === 'boolean',
   date: () => calendarDate(value),
   time: () => typeof value === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)
@@ -40,18 +42,23 @@ export function validateEntities(app) {
     const fields = new Set();
     for (const [index, field] of entity.fields.entries()) {
       const fieldAt = at + '.fields[' + index + ']';
-      shape(field, ['id', 'label', 'type', 'required', 'default', 'target'], fieldAt);
+      shape(field, ['id', 'label', 'type', 'required', 'default', 'target', 'currency', 'scale'], fieldAt);
       id(field.id, fieldAt + '.id'); text(field.label, fieldAt + '.label');
       if (fields.has(field.id)) fail(fieldAt + ': duplicate field id');
       fields.add(field.id);
       if (!types.includes(field.type)) fail(fieldAt + ': unsupported field type');
       if (Object.hasOwn(field, 'required') && typeof field.required !== 'boolean') fail(fieldAt + ': required must be true or false');
+      if (field.type === 'money') {
+        if (!validMoneyField(field)) fail(fieldAt + ': money requires a three-letter currency and an integer scale from 0 to 4');
+      } else if (Object.hasOwn(field, 'currency') || Object.hasOwn(field, 'scale')) {
+        fail(fieldAt + ': currency and scale are only for money fields');
+      }
       if (field.type === 'reference') {
         id(field.target, fieldAt + '.target');
         if (Object.hasOwn(field, 'default')) fail(fieldAt + ': reference fields cannot have defaults');
       } else {
         if (Object.hasOwn(field, 'target')) fail(fieldAt + ': target is only for reference fields');
-        if (Object.hasOwn(field, 'default') && !validEntityValue(field.type, field.default)) {
+        if (Object.hasOwn(field, 'default') && !validEntityValue(field.type, field.default, field)) {
           fail(fieldAt + ': invalid default for ' + field.type);
         }
       }
@@ -99,11 +106,15 @@ export function readEntityForm(entity, form, readEntity) {
     if (field.type === 'number') {
       value = parseDecimalInput(raw);
       if (value === null) return { error: field.label + ' must be a finite number.' };
+    } else if (field.type === 'money') {
+      value = parseMoneyInput(raw, field);
+      if (value === null) return { error: field.label + ' must be a ' + field.currency +
+        ' amount with at most ' + field.scale + ' decimal places.' };
     } else if (field.type === 'boolean') {
       if (!['true', 'false'].includes(raw)) return { error: field.label + ' must be true or false.' };
       value = raw === 'true';
     } else value = raw;
-    if (!validEntityValue(field.type, value)) return { error: 'Invalid value for ' + field.label + '.' };
+    if (!validEntityValue(field.type, value, field)) return { error: 'Invalid value for ' + field.label + '.' };
     pairs.push([field.id, value]);
   }
   return { values: Object.fromEntries(pairs) };

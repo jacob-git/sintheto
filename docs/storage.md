@@ -182,7 +182,9 @@ restore, use a storage snapshot instead.
 
 The command writes a new owner-only file, never overwrites an existing
 file, and does not modify the store. It uses the same 1,000-row, 100-column
-and 2 MiB limits as import. Check who can access the destination before
+and 2 MiB limits as import. Money fields include the declared currency
+code, such as `USD 19.99`, to prevent accidental currency changes during
+import. Check who can access the destination before
 exporting data.
 
 By default, export refuses formula-like text rather than silently rewriting

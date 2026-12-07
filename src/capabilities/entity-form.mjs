@@ -1,3 +1,4 @@
+import { moneyInputLimit } from '../money.mjs';
 import { createEntityOperations } from '../entity-operations.mjs';
 import { entityTextLimit } from '../form-limits.mjs';
 import { esc } from '../render.mjs';
@@ -22,19 +23,20 @@ function control(field, { entities, readEntity }, value) {
       '>Yes</option><option value="false"' + (value === false ? ' selected' : '') + '>No</option></select>';
   }
   const inputType = ['number', 'date', 'time'].includes(field.type) ? field.type : 'text';
-  const inputRules = inputType === 'number' ? ' step="any"' : inputType === 'text' ? ' maxlength="' + entityTextLimit + '"' : '';
+  const inputRules = field.type === 'money' ? ' inputmode="decimal" maxlength="' + moneyInputLimit + '"' : inputType === 'number' ? ' step="any"' : inputType === 'text' ? ' maxlength="' + entityTextLimit + '"' : '';
   const placeholder = Object.hasOwn(field, 'default') ? ' placeholder="' + esc(field.default) + '"' : '';
   const saved = value === undefined ? '' : ' value="' + esc(value) + '"';
   return '<input type="' + inputType + '"' + shared + required + inputRules + placeholder + saved + '>';
 }
 
 export function renderEntityFields(entity, context, values = {}) {
-  return entity.fields.map(field => '<label>' + esc(field.label) + ' ' + control(field, context,
+  return entity.fields.map(field => '<label>' + esc(field.label + (field.type === 'money' ? ' (' + field.currency + ')' : '')) + ' ' + control(field, context,
     Object.hasOwn(values, field.id) ? values[field.id] : undefined) + '</label>').join('');
 }
 
 export function entityDisplayText(field, value, { entities, readEntity }) {
   if (value === undefined) return field.type === 'reference' && !field.required ? 'Unassigned' : '';
+  if (field.type === 'money') return field.currency + ' ' + value;
   if (field.type !== 'reference') return String(value);
   const related = readEntity(field.target).find(parent => parent.id === value);
   return related ? String(recordLabel(related, entities.get(field.target))) : 'Unavailable record';

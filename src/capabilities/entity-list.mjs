@@ -44,7 +44,7 @@ const tableHelpers = Object.freeze({ escape: esc, renderRecordLink: recordLink }
 
 export const entityListCapability = {
   validate(block, at) {
-    shape(block, ['type', 'id', 'heading', 'description', 'entity', 'columns', 'search', 'filters', 'sort', 'pageSize', 'editable', 'selection', 'presentation', 'availability', 'compactFilters'], at);
+    shape(block, ['type', 'id', 'heading', 'description', 'entity', 'columns', 'search', 'filters', 'sort', 'pageSize', 'editable', 'selection', 'presentation', 'availability', 'compactFilters', 'moneyTotals'], at);
     text(block.heading, at + '.heading');
     if (block.description !== undefined) text(block.description, at + '.description', 500);
     id(block.entity, at + '.entity');
@@ -52,6 +52,10 @@ export const entityListCapability = {
     for (const key of optionalLists) if (Object.hasOwn(block, key)) keyList(block[key], at + '.' + key);
     if (block.pageSize !== undefined && (!Number.isInteger(block.pageSize) || block.pageSize < 1 || block.pageSize > 100)) {
       fail(at + ': pageSize must be an integer from 1 to 100');
+    }
+    if (Object.hasOwn(block, 'moneyTotals')) {
+      keyList(block.moneyTotals, at + '.moneyTotals');
+      if (block.moneyTotals.length > 12) fail(at + ': at most 12 money totals');
     }
     if (Object.hasOwn(block, 'selection')) {
       id(block.selection, at + '.selection');
@@ -83,9 +87,15 @@ export const entityListCapability = {
     for (const key of ['columns', ...optionalLists]) {
       for (const column of block[key] ?? []) {
         const field = fields.get(column);
-        if (!field || (key !== 'columns' && !searchTypes.has(field.type) && !(key === 'filters' && field.type === 'reference'))) {
+        if (!field || (key !== 'columns' && !searchTypes.has(field.type) && !(key === 'filters' && field.type === 'reference') &&
+          !(key === 'sort' && field.type === 'money'))) {
           fail(at + '.' + key + ': unknown or unsupported field ' + column);
         }
+      }
+    }
+    for (const key of block.moneyTotals ?? []) {
+      if (!block.columns.includes(key) || fields.get(key)?.type !== 'money') {
+        fail(at + '.moneyTotals: use a displayed money column');
       }
     }
   },
@@ -121,8 +131,13 @@ export const entityListCapability = {
     const rows = context.readEntity(entity.id).filter(row => !availability || state(row) === availability);
 
     const results = listEntityRecords(rows, {
-      search: { term, fields: block.search ?? [] }, filters, sort, descending, page, pageSize: block.pageSize ?? 20
+      search: { term, fields: block.search ?? [] }, filters, sort, sortField: fields.get(sort), descending, page,
+      pageSize: block.pageSize ?? 20, moneyFields: (block.moneyTotals ?? []).map(key => fields.get(key))
     });
+    const totals = results.moneyTotals.length ? '<dl class="entity-money-totals" aria-label="Totals across all matching records">' +
+      results.moneyTotals.map(({ field, status, value }) => '<dt>' + esc(field.label) + ' total</dt><dd>' +
+        (status === 'ok' ? esc(field.currency + ' ' + value) : status === 'empty' ? 'No amounts' : 'Total unavailable') +
+        '</dd>').join('') + '</dl>' : '';
     const route = pagePath(appId, pageId, undefined, appPrefix);
     const hrefFor = overrides => {
       const params = new URLSearchParams(query);
@@ -223,7 +238,7 @@ export const entityListCapability = {
       '<form class="entity-controls' + (block.compactFilters && selectors ? ' entity-controls-compact' : '') +
       '" method="get" action="' + esc(route) + '">' + retained + controls + '</form>' : '') +
       '<p>' + results.total + ' matching ' + (results.total === 1 ? 'record' : 'records') + '</p>' +
-      (table ? '<div class="entity-table entity-adaptive-table">' + table + '</div>' : '<p class="empty-state">No records match.</p>') +
+      totals + (table ? '<div class="entity-table entity-adaptive-table">' + table + '</div>' : '<p class="empty-state">No records match.</p>') +
       mobile + pager + detail + '</section>';
   },
   action(block, context) {

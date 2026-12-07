@@ -94,6 +94,8 @@ export const appCss = `
 .app-body tbody tr:last-child td{border-bottom:0}
 .entity-table tr[data-selected]{background:var(--sin-accent-surface)}
 .entity-table td a{font-weight:620}
+.entity-money-totals{display:grid;grid-template-columns:max-content 1fr;gap:.25rem .8rem;margin:.65rem 0 1rem;font-variant-numeric:tabular-nums}
+.entity-money-totals dd{margin:0;font-weight:650}
 .entity-pager,.workflow-pagination{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;color:var(--sin-muted);font-size:.83rem}
 .workflow-pagination{margin-top:.8rem}
 .workflow-filter-panel{margin:0 0 .75rem;padding:.85rem;border:1px solid var(--sin-border);border-radius:.75rem;background:var(--sin-canvas)}
