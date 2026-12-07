@@ -1,5 +1,6 @@
 import northlineFixtures from '../examples/northline-fixtures.json' with { type: 'json' };
 import { appPages, getStartedPath } from './application.mjs';
+import { featuredStarterCard } from './starter-templates.mjs';
 import { lightPalette, sinthetoMark, uiFont } from './ui-design.mjs';
 
 const arrow = '<span class="arrow" aria-hidden="true">→</span>';
@@ -72,15 +73,26 @@ export function homeContent({ apps, errors, blueprints = new Map(), studioHref }
   const demoLabel = bothFlagships ? 'Explore demos' : demo ? 'Explore the demo' : 'Browse apps';
   const cards = [...apps.values()].map(app => {
     const overview = studioHref && appPages(app).find(page => page.id === 'home')?.blocks.find(block => block.type === 'operations-overview');
+    const starter = studioHref && blueprints.has(app.id) && featuredStarterCard(app);
     const type = overview?.eyebrow ?? (app === featured ? 'Procurement workflow' : app === facilities ? 'Equipment operations' : appType(app));
+    const starterInfo = starter ? '<span class="card-description">' + escape(starter.detail) +
+      '</span><span class="card-audience"><strong>For:</strong> ' + escape(starter.audience) + '</span>' +
+      '<span class="card-screens"><strong>Screens</strong><span>' +
+      starter.pages.map(title => '<span>' + escape(title) + '</span>').join('') + '</span></span>' :
+      overview ? '<span class="card-description">' + escape(overview.body) + '</span>' : '';
+    const viewer = blueprints.has(app.id) ? '<a class="app-blueprint" href="' + escape(blueprints.get(app.id)) +
+      '" aria-label="View blueprint for ' + escape(app.title) + '">View blueprint</a>' : '';
+    const actions = starter ? '<div class="demo-actions">' + viewer + '<a class="demo-setup" href="' +
+      escape(studioHref) + '/starters/' + starter.id + '#starter-setup" aria-label="Start from ' +
+      escape(app.title) + ' in Studio">Start from this template ' + arrow + '</a></div>' : viewer;
     return `
-    <li${blueprints.has(app.id) ? ' class="with-blueprint"' : ''}><a class="app-card" href="/${escape(app.id)}">
+    <li${blueprints.has(app.id) ? ' class="with-blueprint"' : ''}><a class="app-card" href="/${escape(app.id)}"${starter ?
+      ' aria-label="Open ' + escape(app.title) + ' demo"' : ''}>
       <span class="card-title">${escape(app.title)}</span>
       <span class="card-type">${escape(type)}</span>
-      ${overview ? `<span class="card-description">${escape(overview.body)}</span>` : ''}
+      ${starterInfo}
       ${arrow}
-    </a>${blueprints.has(app.id) ?
-      '<a class="app-blueprint" href="' + escape(blueprints.get(app.id)) + '" aria-label="View blueprint for ' + escape(app.title) + '">View blueprint</a>' : ''}</li>`;
+    </a>${actions}</li>`;
   }).join('');
   const warnings = errors.length ?
     '<details class="home-warning"><summary>Skipped definitions <span class="warning-count">' + errors.length +
@@ -127,7 +139,8 @@ export function homeContent({ apps, errors, blueprints = new Map(), studioHref }
       </section>
       <section class="home-section${studioHref ? ' showcase-demos' : ''}" aria-labelledby="apps">
         <div class="section-heading"><h2 id="apps" tabindex="-1">${studioHref ? 'Explore the demos' : 'Your apps'}</h2>${studioHref ? '' : `<span class="app-count">${count} ${count === 1 ? 'app' : 'apps'}</span>`}</div>
-        ${studioHref ? '<p class="demo-intro">Work through a scenario with sample data, then open the blueprint to see the rules behind it.</p>' : ''}
+        ${studioHref ? '<p class="demo-intro">Try a working app with fictional records. Inspect its blueprint or start your own copy in Studio.</p>' : ''}
+        ${studioHref ? '<a class="demo-catalog-link" href="' + escape(studioHref) + '#starter-title">Browse all Studio templates ' + arrow + '</a>' : ''}
         ${warnings}
         ${bothFlagships && !studioHref ? `<nav class="flagship-links" aria-label="Flagship demos"><a href="/northline">Open Northline ${arrow}</a>
           <a href="/hospital-facilities">Open Facilities Desk ${arrow}</a></nav>` : ''}
@@ -136,8 +149,11 @@ export function homeContent({ apps, errors, blueprints = new Map(), studioHref }
       </section>
       <section id="how-it-works" class="home-section how-section" aria-labelledby="how-title">
         <div>
+          ${studioHref ? '<p class="reference-label">Developer reference</p>' : ''}
           <h2 id="how-title">From definition<br>to working app.</h2>
           <p>This blueprint defines a complete one-page app. Save it in your apps directory and refresh to open it.</p>
+          ${studioHref ? '<p><a class="reference-link" href="' + getStartedPath + '">Setup and example blueprint ' + arrow +
+            '</a> <a class="reference-link" href="/__sintheto/catalog">Browse capability definitions ' + arrow + '</a></p>' : ''}
         </div>
         <figure class="blueprint">
           <figcaption>welcome.json</figcaption>
@@ -249,6 +265,18 @@ export const homeCss = `
   .showcase-demos .card-title{grid-row:2;font-size:clamp(1.3rem,2.5vw,1.8rem);line-height:1.15}
   .showcase-demos .card-description{grid-column:1/-1;color:var(--muted);max-width:47ch;font-size:.94rem;text-wrap:pretty}
   .showcase-demos .app-card .arrow{grid-row:2}
+  .card-audience,.card-screens{grid-column:1/-1;color:var(--muted);font-size:.8rem}
+  .card-audience strong,.card-screens strong{color:var(--ink)}
+  .card-screens{display:flex;align-items:baseline;flex-wrap:wrap;gap:.35rem;margin-top:.3rem}
+  .card-screens>span{display:flex;flex-wrap:wrap;gap:.25rem .35rem}
+  .card-screens>span>span{padding:.12rem .36rem;border-radius:.3rem;background:#f3edf9;color:#51376d}
+  .demo-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.15rem .8rem;border-top:1px solid var(--line);padding:.35rem clamp(1rem,2.6vw,1.65rem)}
+  .showcase-demos .demo-actions .app-blueprint,.home .demo-setup{display:inline-flex;align-items:center;gap:.35rem;min-height:2.5rem;border:none;border-radius:.35rem;padding:.2rem 0;font-size:.86rem;font-weight:660;color:var(--accent-dark)}
+  .home .demo-setup:hover,.home .demo-catalog-link:hover,.home .reference-link:hover{text-decoration:underline;text-underline-offset:.2em}
+  .home .demo-catalog-link{display:inline-flex;align-items:center;gap:.45rem;margin:0 0 1rem;color:var(--accent-dark);font-size:.9rem;font-weight:660}
+  .how-section .reference-label{margin:0 0 .6rem;font-size:.79rem;font-weight:680}
+  .home .reference-link{display:block;color:#eadcff;font-size:.88rem;font-weight:650;margin-top:.4rem}
+
   .showcase-demos .app-blueprint{padding:.55rem clamp(1rem,2.6vw,1.65rem);border-radius:0 0 1rem 1rem}
   @media(max-width:600px){.showcase-demos .app-grid{grid-template-columns:minmax(0,1fr)}}
   .home-warning,.home-empty{padding:1rem 1.2rem;border:1px solid var(--line);border-radius:.8rem;background:white}

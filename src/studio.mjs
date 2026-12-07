@@ -68,8 +68,11 @@ const css = `
   .starter-art ul{display:flex;flex-wrap:wrap;gap:.27rem;margin:0;padding:0;list-style:none}
   .starter-art li{min-width:0;padding:.22rem .42rem;border:1px solid #ffffffbf;border-radius:.35rem;background:#ffffffa3;font-size:.7rem;font-weight:650;overflow-wrap:anywhere}
   .starter-body{display:flex;flex:1;flex-direction:column;align-items:start;padding:1rem}
-  .starter h3{margin:0;font-size:1.13rem;letter-spacing:-.026em}
+  .starter h4{margin:0;font-size:1.13rem;letter-spacing:-.026em}
   .starter p{margin:.42rem 0 .8rem;color:var(--sin-muted);font-size:.87rem}
+  .starter p.starter-audience{margin:0 0 .85rem;font-size:.8rem}
+  .starter-group + .starter-group{margin-top:1.55rem}
+  .starter-group>h3{margin:0 0 .65rem;font-size:1.1rem;letter-spacing:-.02em}
   .starter-actions{display:flex;align-items:center;flex-wrap:wrap;gap:.45rem .85rem;margin-top:auto}
   .starter-link{font-size:.88rem;font-weight:650;text-underline-offset:.2em}
   details{margin-top:1rem}summary{cursor:pointer}
@@ -128,13 +131,14 @@ function studioPage(starterCards, draft, revision, error, goal = '', actor = nul
       esc(workflow.fieldLabel) + '">' : '');
   const options = designs.map(([key, label]) => '<option value="' + key + '"' +
     ((draft?.presentation ?? '') === key ? ' selected' : '') + '>' + label + '</option>').join('');
-  const gallery = starterCards.map(card => `
+  const gallery = cards => cards.map(card => `
     <form class="starter" data-kind="${card.kind}" method="post" action="${route}/template">
       ${version}<input type="hidden" name="template" value="${card.id}">
       <div class="starter-art" aria-label="Template preview">
         <strong>${esc(card.title)}</strong><ul>${card.pages.map(title => '<li>' + esc(title) + '</li>').join('')}</ul>
       </div>
-      <div class="starter-body"><h3>${esc(card.name)}</h3><p>${esc(card.detail)}</p>
+      <div class="starter-body"><h4>${esc(card.name)}</h4><p>${esc(card.detail)}</p>
+        <p class="starter-audience"><strong>For:</strong> ${esc(card.audience)}</p>
         <div class="starter-actions"><button class="secondary" type="submit" aria-label="Use ${esc(card.name)} template">Use template</button>
           <a class="starter-link" href="${route}/starters/${card.id}" aria-label="Preview ${esc(card.name)}">Preview</a>
           <a class="starter-link" href="${blueprints}/${card.id}" aria-label="View blueprint for ${esc(card.name)}">View blueprint</a><a class="starter-link" href="${remixStarterPath(card.id)}" aria-label="Remix ${esc(card.name)} with AI">Remix with AI</a></div>
@@ -188,7 +192,10 @@ function studioPage(starterCards, draft, revision, error, goal = '', actor = nul
     '</section>' : '';
   const gallerySection = '<section class="starters" aria-labelledby="starter-title"><div class="starter-heading"><h2 id="starter-title">Start with a template</h2>' +
     (draft ? '<p class="hint">Choosing a template replaces the open draft. ' + storageNotice + '</p>' : '') +
-    '</div><div class="starter-grid">' + gallery + '</div></section>';
+    '</div><div class="starter-group"><h3>Featured walkthroughs</h3><div class="starter-grid">' +
+    gallery(starterCards.filter(card => card.featured)) + '</div></div>' +
+    '<div class="starter-group"><h3>More templates</h3><div class="starter-grid">' +
+    gallery(starterCards.filter(card => !card.featured)) + '</div></div></section>';
   const drafts = '<div class="grid"><section class="card"><h2>Start a draft</h2><form method="post" action="' + route + '/draft">' +
     version + '<label for="goal">What do you want to build?</label><textarea id="goal" name="goal" required maxlength="2000" aria-describedby="examples">' +
     esc(goal) + '</textarea><p class="hint" id="examples">Try: Create an approval tracker called “Equipment Requests” for “Equipment needed”.</p>' +
@@ -258,7 +265,7 @@ function starterPage(id, starter, revision, replacing, actor, local, error, subm
     '<a class="brand" href="' + route + '#starter-title">' + sinthetoMark + 'Studio templates</a></div></header>' +
     '<main class="revision-review"><header class="intro"><p class="card-title">STARTER · VERSION ' + esc(version) + '</p>' +
     '<h1>' + esc(name) + '</h1><p>' + esc(detail) + '</p></header>' +
-    '<form method="post" class="card starter-setup" action="' + route + '/template">' +
+    '<form id="starter-setup" method="post" class="card starter-setup" action="' + route + '/template">' +
       '<h2>Set up your copy</h2>' + (error ? '<p role="alert" class="error">' + esc(error) + '</p>' : '') +
       '<input type="hidden" name="revision" value="' + esc(revision) + '"><input type="hidden" name="template" value="' + id + '">' +
       '<input type="hidden" name="starterVersion" value="' + esc(version) + '">' +

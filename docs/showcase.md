@@ -7,6 +7,13 @@ Run **`npm run showcase`** and open the printed local address. Choose
 Onboarding, each with its own sample data and blueprint viewer. The smaller
 examples in `apps/` and `examples/` can be run separately as capability references.
 
+The demo cards show who each app is for, what it does, and the names of
+its first screens. The title opens the seeded demo. **View blueprint** opens
+its JSON walkthrough. **Start from this template** opens setup for a separate
+Studio copy without changing the current draft. **Browse all Studio
+templates** opens the full catalog; the one-page JSON and capability
+definitions are in the separate **Developer reference** section.
+
 Northline is a fictional procurement workspace with 24 fictional purchases,
 four live indicators, a request queue, a purchase register, and individual
 records. The sample data and all changes are in memory. Restart to reset.

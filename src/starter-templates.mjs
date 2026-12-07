@@ -55,14 +55,24 @@ export async function loadStarterBlueprint(id) {
   return entry ? readJson(entry.file) : null;
 }
 
+function starterScreenTitles(definition, limit = 3) {
+  return appPages(definition).filter(page => !page.recordSource).slice(0, limit).map(page => page.title);
+}
+
+export function featuredStarterCard(app) {
+  const id = showcaseStarters.get(app.id);
+  const match = entries.find(entry => entry.id === id);
+  if (!match) return null;
+  return { id, audience: releases[id][1], detail: match.detail, pages: starterScreenTitles(app) };
+}
+
 export function loadStarterCards() {
   return Promise.all(entries.map(async ({ id, name, kind, detail, file }) => {
     const definition = await readJson(file);
-    const pages = appPages(definition).filter(page => !page.recordSource);
-    const home = pages.find(page => page.id === 'home');
+    const home = appPages(definition).find(page => page.id === 'home');
     const lead = home?.blocks.find(block => ['operations-overview', 'content-page', 'workflow'].includes(block.type));
-    return { id, name, kind, detail, title: lead?.heading ?? definition.title,
-      pages: pages.slice(0, 3).map(page => page.title) };
+    return { id, name, kind, detail, title: lead?.heading ?? definition.title, audience: releases[id][1],
+      featured: showcaseStarters.get(definition.id) === id, pages: starterScreenTitles(definition) };
   }));
 }
 

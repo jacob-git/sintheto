@@ -10,7 +10,10 @@ node src/cli.mjs studio
 ```
 
 Open the printed address (`http://127.0.0.1:3002/__sintheto/studio` by default).
-In **Start with a template**, choose **Preview** to browse a starter's screens
+In **Start with a template**, **Featured walkthroughs** match the four working
+showcase demos. **More templates** includes Asset Register, Church Ministry
+Hub, Admin Operations Desk, and Team Resource Hub. Every card lists the
+intended audience, task, and real screen names. Choose **Preview** to browse a starter's screens
 before opening it in the editor. These screens use only the bundled fictional
 records and do not change the current draft. Open **Use this template** when
 you want to try the workflow with working controls. It replaces the current

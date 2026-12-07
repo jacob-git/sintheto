@@ -25,6 +25,13 @@ test('Studio starter previews render all bundled starters without changing the a
   assert.equal((await post(studio + '/template', { revision: revision(initial), template: 'resource-hub' })).status, 303);
   const before = (await get(studio + '/export')).html;
   const gallery = (await get(studio)).html;
+  const featured = gallery.split('<h3>Featured walkthroughs</h3>')[1]?.split('<h3>More templates</h3>')[0];
+  const more = gallery.split('<h3>More templates</h3>')[1];
+  assert.equal([...featured.matchAll(/class="starter"/g)].length, 4);
+  assert.equal([...more.matchAll(/class="starter"/g)].length, 4);
+  assert.match(featured, /For:<\/strong> Internal support teams/);
+  assert.match(more, /For:<\/strong> Service coordinators and volunteers/);
+  assert.match(more, /For:<\/strong> Team leads and onboarding owners/);
   const links = [...gallery.matchAll(/href="([^"]+\/starters\/[^"]+)" aria-label="Preview /g)].map(match => match[1]);
   assert.equal(links.length, 8);
   for (const link of links) {

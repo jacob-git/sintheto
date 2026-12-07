@@ -58,6 +58,19 @@ test('one showcase serves four curated workspaces with independent fixtures and 
   const demos = [...directory.matchAll(/class="app-card" href="\/([^"]+)"/g)].map(([, id]) => id);
   assert.deepEqual(demos, ['northline', 'hospital-facilities', 'service-desk', 'customer-onboarding']);
   assert.equal((await fetch(origin + '/directory')).status, 404);
+  assert.match(home, /Developer reference/);
+  assert.match(home, /Browse all Studio templates/);
+  assert.match(directory, /Purchasing teams[\s\S]*Spend overview/);
+  assert.match(directory, /Facilities and maintenance teams[\s\S]*Equipment availability/);
+  const setupLinks = [...directory.matchAll(/class="demo-setup" href="([^"]+)"/g)].map(([, path]) => path);
+  assert.deepEqual(setupLinks, ['purchase-approvals', 'hospital-facilities', 'service-desk', 'customer-onboarding']
+    .map(id => studio + '/starters/' + id + '#starter-setup'));
+  for (const path of setupLinks) {
+    const setup = await get(path.split('#')[0]);
+    assert.match(setup, /id="starter-setup"/);
+    assert.match(setup, /Browse the screens/);
+  }
+  assert.equal((await fetch(origin + studio + '/export')).status, 404);
   const blueprints = [...directory.matchAll(/class="app-blueprint" href="([^"]+)"/g)].map(([, path]) => path);
   assert.equal(blueprints.length, [...directory.matchAll(/class="app-card"/g)].length);
   for (const path of blueprints) assert.match(await get(path), /Read-only blueprint/);
