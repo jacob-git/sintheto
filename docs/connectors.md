@@ -55,3 +55,12 @@ Durable outbound side effects use `createDeliveryQueue` in [delivery-jobs.mjs](.
 - **Provider guarantees & uncertain deliveries**:
   - *Idempotent providers* (`idempotentProvider: true`): safely support operator `replay(jobId)` with the identical `jobId` and `idempotencyKey` after an `uncertain` lost response or socket drop, reconciling to the provider's canonical `externalId`.
   - *Non-idempotent providers* (`idempotentProvider: false`): `uncertain` deliveries pause with recovery guidance so an operator inspects the external system and closes the loop via `reconcile(jobId, { externalId, actor, note })` without risking double creation.
+
+## Inbound events and scheduled cursor sync
+
+Inbound webhooks and paginated pull syncs live in [connector-sync.mjs](../src/connector-sync.mjs):
+
+- **Event authentication**: `signWebhookPayload` and `verifyWebhookSignature` sign and verify `${timestamp}.${payload}` with HMAC-SHA256 (`timingSafeEqual`) plus bounded timestamp skew (`maxSkewSeconds`, default `300`), rejecting tampered bodies, invalid headers, and stale replays.
+- **Deduplication & out-of-order protection**: `createSyncEngine` tracks `seenEventIds` and per-`externalId` `(sequence, occurredAt)` versions, ignoring repeated or regressive events while recording every decision in `history`.
+- **Field ownership**: per-field rules (`external`, `local`, or `latest`) prevent external updates from clobbering locally owned edits or newer local changes.
+- **Resumable cursor & backfill**: `runScheduledSync` commits each fetched page's records and `nextCursor` atomically so an interrupted multi-page sync resumes cleanly from the last completed page, while `mode: 'backfill'` processes historical pages without regressing newer records or overwriting the live incremental cursor.
