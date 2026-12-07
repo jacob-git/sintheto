@@ -23,10 +23,11 @@ const entityWireBytes = Object.freeze({
 
 export function actionFormLimit(block, segments, entities) {
   let bytes = overhead;
-  if (block.type === 'entity-form' || block.type === 'entity-list' && block.editable) {
+  if (block.type === 'entity-form' || block.type === 'form' || block.type === 'entity-list' && block.editable) {
     for (const field of entities.get(block.entity)?.fields ?? []) {
       bytes += fieldBytes(field.id, entityWireBytes[field.type]);
     }
+    if (block.copyChildren) bytes += fieldBytes('_sintheto_copy_from', entityWireBytes.reference) + fieldBytes('_sintheto_copy_keep', 3);
   } else if (block.type === 'workflow') {
     if (segments.length) {
       bytes += block.assignment && segments.length === 1 ?

@@ -4,6 +4,8 @@ import { fingerprint } from './fingerprint.mjs';
 
 export const entityRevisionField = '_sintheto_revision';
 export const entityRevision = row => fingerprint(row);
+export const copySourceField = '_sintheto_copy_from';
+export const copyKeepField = '_sintheto_copy_keep';
 
 const limit = 1000;
 export const missingReference = Symbol('unassigned reference');
@@ -25,7 +27,7 @@ export function createEntityOperations({ entities, readEntity, saveEntity }) {
     if (!entity) throw new Error('Unknown entity collection: ' + entityId);
     return entity;
   };
-  function create(entityId, form) {
+  function create(entityId, form, copyChildren) {
     const entity = definition(entityId);
     const parsed = readEntityForm(entity, form, readEntity);
     if (parsed.error) return { status: 422, message: parsed.error };
@@ -34,6 +36,44 @@ export function createEntityOperations({ entities, readEntity, saveEntity }) {
     const conflict = uniqueConflict(entity, rows, parsed.values);
     if (conflict) return conflict;
     const record = { id: randomUUID(), values: parsed.values };
+    const sourceId = copyChildren ? form.get(copySourceField)?.trim() : '';
+    if (sourceId) {
+      if (!rows.some(row => row.id === sourceId)) return { status: 422, message: 'Choose an existing record to copy from.' };
+      const childEntity = definition(copyChildren.entity);
+      const childRows = readEntity(copyChildren.entity);
+      const sourceChildren = childRows.filter(row => row.values[copyChildren.referenceField] === sourceId);
+      if (childRows.length + sourceChildren.length > limit) {
+        return { status: 409, message: 'This local demo supports 1,000 records per entity.' };
+      }
+      const keepOmitted = Boolean(copyChildren.optionalKeepLabel) && form.get(copyKeepField) === 'yes';
+      const omitted = new Set(keepOmitted ? [] : copyChildren.omitFields ?? []);
+      const copied = [];
+      for (const source of sourceChildren) {
+        const values = {};
+        for (const field of childEntity.fields) {
+          if (field.id === copyChildren.referenceField) values[field.id] = record.id;
+          else if (omitted.has(field.id)) {
+            if (Object.hasOwn(field, 'default')) values[field.id] = field.default;
+          } else if (Object.hasOwn(source.values, field.id)) {
+            if (field.type === 'reference') {
+              if (readEntity(field.target).some(parent => parent.id === source.values[field.id])) {
+                values[field.id] = source.values[field.id];
+              } else if (field.required) {
+                return { status: 422, message: field.label + ' must reference an existing record.' };
+              }
+            } else {
+              values[field.id] = source.values[field.id];
+            }
+          }
+        }
+        const childConflict = uniqueConflict(childEntity, [...childRows, ...copied], values);
+        if (childConflict) return childConflict;
+        copied.push({ id: randomUUID(), values });
+      }
+      saveEntity(entityId, [...rows, record]);
+      if (copied.length) saveEntity(copyChildren.entity, [...childRows, ...copied]);
+      return { record, copied };
+    }
     saveEntity(entityId, [...rows, record]);
     return { record };
   }

@@ -26,7 +26,7 @@ export const contentPageCapability = {
 
 export const formPatternCapability = {
   validate(block, at) {
-    shape(block, ['type', 'id', 'heading', 'entity', 'intro'], at);
+    shape(block, ['type', 'id', 'heading', 'entity', 'intro', 'copyChildren'], at);
     const { intro, ...form } = block;
     if (intro !== undefined) text(intro, at + '.intro', 1000);
     entityFormCapability.validate(form, at);

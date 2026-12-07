@@ -44,6 +44,7 @@
           "body": "Plan services, fill open serving slots, and give volunteers one place to check when and where to arrive.",
           "entitySource": "slots",
           "links": [
+            { "page": "plan", "label": "Plan next service" },
             { "page": "roster", "label": "Fill open slots" },
             { "page": "assignments", "label": "Find an assignment" }
           ],
@@ -57,7 +58,7 @@
           "type": "content-page", "heading": "One roster, two views.",
           "body": "Coordinators work from the roster. Volunteers can filter the assignment view by their display name and service.",
           "sections": [
-            { "heading": "01 / Plan the service", "body": "Set the date and local start time, then add a slot for each role. Keep role and station names specific: for example, Greeter · east doors." },
+            { "heading": "01 / Plan the service", "body": "Set the date and local start time, then copy serving slots from an earlier service or add each role manually. Keep role and station names specific: for example, Greeter · east doors." },
             { "heading": "02 / Fill what’s open", "body": "Filter the roster to Unassigned. Open a slot, choose a volunteer, and save. Each volunteer can hold one slot per service in this starter." },
             { "heading": "03 / Check arrival details", "body": "Use the assignment view on a phone. Select a service or volunteer to find the role, arrival time, and meeting location. This demo does not send notifications." }
           ]
@@ -90,7 +91,17 @@
     {
       "id": "plan", "title": "Plan a service",
       "blocks": [
-        { "type": "form", "id": "add-service", "heading": "Schedule a service", "entity": "services", "intro": "Use a clear service label with the date, for example Dec 20 · Sunday morning. Times are local to this campus." },
+        {
+          "type": "form", "id": "add-service", "heading": "Schedule a service", "entity": "services",
+          "intro": "Use a clear service label with the date, for example Dec 20 · Sunday morning. Copy slots from an earlier service to start with open coverage, or keep assigned volunteers.",
+          "copyChildren": {
+            "label": "Copy serving slots from",
+            "entity": "slots",
+            "referenceField": "service",
+            "omitFields": ["volunteer"],
+            "optionalKeepLabel": "Keep assigned volunteers from the earlier service"
+          }
+        },
         { "type": "form", "id": "add-slot", "heading": "Add a serving slot", "entity": "slots", "intro": "Leave Volunteer blank if a slot still needs coverage. For roles with multiple people, give each station its own label." },
         { "type": "form", "id": "add-volunteer", "heading": "Add a volunteer", "entity": "volunteers", "intro": "Use a display name and ministry team. Keep contact details and private information out of this starter." }
       ]

@@ -15,14 +15,18 @@ with synthetic names and five serving slots.
 3. Open **Volunteer assignments** in the phone preview. Filter for Taylor
    and the morning service, then open the assignment. The same record supplies
    the role, arrival time, meeting point, and notes. This view has no write action.
-4. Use **Plan a service** to add a service and then its serving slots. Date
-   and time are validated by the server; the times represent local wall-clock
-   times at the campus, with no timezone conversions or recurring schedule rules.
+4. Use **Plan a service** (or **Plan next service** from the overview) to schedule
+   a new service from scratch or copy serving slots from an earlier service.
+   By default, copied slots start unassigned so the coordinator can fill them
+   for the new week; check **Keep assigned volunteers from the earlier service**
+   to carry existing volunteers over as well. Date and time are validated by
+   the server; the times represent local wall-clock times at the campus, with
+   no timezone conversions or automatic recurring rules.
 
 The server prevents duplicate role labels within a service and stops the same
-volunteer from taking two slots in that service. Separate services are allowed.
-The dashboard counts all services in the draft, not just the selected roster
-filter.
+volunteer from taking two slots in that service, both on manual edits and when
+copying slots. Separate services are allowed. The dashboard counts all services
+in the draft, not just the selected roster filter.
 
 The coordinator and volunteer pages are different views, **not authenticated
 roles or private accounts**. The local template does not send messages, collect

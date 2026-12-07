@@ -226,6 +226,15 @@ option. An `operations-overview` may use `entitySource` instead of workflow
 `source` to count records. Entity metrics can include
 `where: { "field": "volunteer", "presence": "missing" }` or `"present"`.
 
+An `entity-form` or `form` block can declare `copyChildren` to copy related
+child records when creating a new parent record (such as copying serving slots
+from an earlier service). Specify `label`, `entity` (the child entity), and
+`referenceField` (the child's reference pointing back to the form's entity).
+Optional `omitFields` lists optional or defaulted child fields to leave blank
+on copied records unless the author enables `optionalKeepLabel` to render an
+opt-in checkbox. The runtime validates source existence, capacity, references,
+and uniqueness before writing either the parent or copied child records.
+
 ### Workflow references and derived availability
 
 Workflow `referenceFields` are named, labeled links to declared entities.

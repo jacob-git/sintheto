@@ -17,7 +17,7 @@ const entries = [
     detail: 'Locate equipment by site or owner, flag maintenance issues, and track repairs back to service.',
     file: '../examples/templates/asset-register.json', fixtures: '../examples/templates/asset-register-fixtures.json' },
   { id: 'church-ministry', name: 'Church Ministry Hub', kind: 'data',
-    detail: 'Plan services, fill serving slots, and give volunteers a quick assignment view.',
+    detail: 'Plan or copy services, fill open serving slots, and give volunteers a quick assignment view.',
     file: '../examples/templates/church-ministry.json', fixtures: '../examples/templates/church-ministry-fixtures.json' },
   { id: 'hospital-facilities', name: 'Hospital Facilities Desk', kind: 'workflow',
     detail: 'Keep the equipment board in sync with fault reports, repairs, and releases.',
