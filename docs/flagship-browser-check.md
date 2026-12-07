@@ -54,3 +54,18 @@ npm --prefix "$driver" install --no-audit --no-fund playwright@1.49.1 @sparticuz
 node scripts/check-keyboard-locales-browser.mjs "$driver/evidence" "$driver" desktop
 node scripts/check-keyboard-locales-browser.mjs "$driver/evidence" "$driver" phone
 ```
+
+## Error and permission recovery
+
+On December 7, 2026, Chromium 131.0.6778.0 passed at 1280 × 850 and 390 × 844.
+An old record link in either flagship returned a 404 with a link to its queue.
+A denied Admin Operations visit returned a 403 and linked to the app directory,
+without exposing links into Admin Operations. A Northline fixture saved an intake
+record, then raised a simulated storage failure. The 500 page told the user to
+check before submitting again; its queue link revealed exactly one saved record.
+Each recovery page fit without horizontal scrolling. The skip link and visible
+keyboard focus led to the recovery link in both viewports.
+
+Run `node --test test/problem-recovery.test.mjs` to reproduce the unconfirmed
+save and to check that missing and inaccessible records return the same response.
+The cases use only in-memory fictional records.

@@ -28,8 +28,17 @@ const headers = {
 function respond(res, status, body, extra = {}) {
   res.writeHead(status, { ...headers, ...extra }); res.end(body);
 }
-function sendProblem(res, status, message, extra) {
-  respond(res, status, page(String(status), '<h1>' + status + '</h1><p>' + esc(message) + '</p><a href="/">All apps</a>'), extra);
+const problemTitles = new Map([
+  [401, 'Sign-in required'], [403, 'Permission required'], [404, 'Not found'], [409, 'Something changed'],
+  [413, 'Form too large'], [429, 'Workspace busy'], [500, 'Request could not be completed'], [507, 'Workspace limit reached']
+]);
+function sendProblem(res, status, message, extra, recovery) {
+  const title = problemTitles.get(status) ?? 'Request not accepted';
+  const { href = '/', label = 'All apps', note, theme } = recovery ?? {};
+  respond(res, status, page(title, '<section class="app-problem" aria-labelledby="problem-heading">' +
+    '<p class="problem-code">HTTP ' + status + '</p><h1 id="problem-heading">' + esc(title) + '</h1><p>' + esc(message) + '</p>' +
+    (note ? '<p>' + esc(note) + '</p>' : '') + '<a href="' + esc(href) + '">' + esc(label) +
+    '</a></section>', [], theme), extra);
 }
 function redirect(res, location, extra) {
   res.writeHead(303, { ...headers, ...extra, location }); res.end();
@@ -82,7 +91,7 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
   } : assets.size ? {
     'content-security-policy': headers['content-security-policy'].replace("style-src 'unsafe-inline'", "style-src 'self' 'unsafe-inline'") + "; script-src 'self'"
   } : {};
-  const problem = (res, status, message) => sendProblem(res, status, message, previewReview ? appHeaders : {});
+  const problem = (res, status, message, recovery) => sendProblem(res, status, message, previewReview ? appHeaders : {}, recovery);
   const sharedDefinitions = new Map(sharedBlueprints.map(app => [app.id, fingerprint(app)]));
   const shared = app => sharedDefinitions.has(app.id) && sharedDefinitions.get(app.id) === fingerprint(app);
   const scriptHeaders = { 'content-security-policy': headers['content-security-policy'] + "; script-src 'self'" };
@@ -90,7 +99,7 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
   const showcaseStudio = mountStudio?.(server);
   let pending = 0;
   const handleRequest = async (req, res) => {
-    let observedApp, observedAction;
+    let observedApp, observedAction, safeGet, actionReturn, checkChange;
     if (onDiagnostic) {
       const started = performance.now();
       res.once('close', () => report({
@@ -180,7 +189,11 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
       const appRegistry = registryForApp(appId);
       if (app.access && !actor) return problem(res, 401, 'Sign in with an authorized account. In Studio, choose a simulated identity before opening this preview.');
       if (!canReadApp(app, actor)) return problem(res, 403, 'This account cannot open the app.');
-      if (req.method === 'POST' && !canWriteApp(app, actor)) return problem(res, 403, 'This account cannot change the app.');
+      const pageTheme = themesByApp.get(appId) ?? activeTheme;
+      const returnTo = (id = 'home', search = '', label = 'Back to the app') =>
+        ({ href: pagePath(appId, id, undefined, appPrefix) + search, label, theme: pageTheme });
+      safeGet = returnTo();
+      if (req.method === 'POST' && !canWriteApp(app, actor)) return problem(res, 403, 'This account cannot change the app.', safeGet);
       const entities = entityCollection(app);
       const assertEntity = entityId => {
         if (!entities.has(entityId)) throw new Error('Unknown entity collection: ' + entityId);
@@ -212,20 +225,23 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
         const locale = localize(app, req.headers['accept-language']);
         const languageHeaders = { ...appHeaders, 'content-language': locale.lang, vary: 'Accept-Language' };
         const context = { ...entityAccess, query: url.searchParams, formIssue, renderedAt: now() };
-        const pageTheme = themesByApp.get(appId) ?? activeTheme;
         return respond(res, status, render(app, page, appRegistry, readRecords, record, context, pageTheme, locale, presentation), languageHeaders);
       };
       if (req.method === 'GET') {
         const page = appPages(app).find(candidate => candidate.id === (blockId ?? 'home'));
-        if (!page) return problem(res, 404, 'Page not found.');
+        if (!page) return problem(res, 404, 'Page not found.', safeGet);
         const [recordId] = actionSegments;
         if (page.recordSource) {
-          if (actionSegments.length !== 1) return problem(res, 404, 'Record not found.');
+          const source = appAction(app, appRegistry, page.recordSource)?.page;
+          // Give unavailable and unauthorized records the same safe return.
+          if (source && !source.recordSource) safeGet = returnTo(source.id, '', 'Open the queue');
+          if (actionSegments.length !== 1) return problem(res, 404, 'Record not found.', safeGet);
           const record = readRecords(page.recordSource).find(item => item.id === recordId);
-          if (!record) return problem(res, 404, 'Record not found.');
+          if (!record) return problem(res, 404, 'Record not found.', safeGet);
           return renderPage(200, page, record);
         }
-        if (actionSegments.length !== 0) return problem(res, 404, 'Page not found.');
+        if (actionSegments.length !== 0) return problem(res, 404, 'Page not found.', safeGet);
+        safeGet = returnTo(page.id, '', 'Reopen the page');
         return renderPage(200, page);
       }
       const match = appAction(app, appRegistry, blockId);
@@ -235,6 +251,10 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
         appPages(app).find(candidate => candidate.id === block.intakePage) : undefined;
       observedAction = block.id;
       if (req.headers.origin !== 'http://' + host) return problem(res, 403, 'Submit from the app page.');
+      const search = block.type === 'entity-list' ? entityListReturnQuery(block, url.searchParams)
+        : block.type === 'workflow' ? workflowReturnQuery(block, url.searchParams, actionSegments.length > 0) : '';
+      const returnPage = intakePage ?? page;
+      actionReturn = returnPage.recordSource ? safeGet : returnTo(returnPage.id, intakePage ? '' : search, 'Return to the page');
       if (req.headers['content-type']?.split(';')[0].trim() !== 'application/x-www-form-urlencoded') {
         return problem(res, 415, 'Only form submissions are supported.');
       }
@@ -242,9 +262,14 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
       const data = await form(req, limit);
       if (!data) {
         res.setHeader('connection', 'close');
-        return problem(res, 413, 'This form exceeds the ' + limit + ' byte submission limit. Return to the form and shorten long text or remove repeated fields, then try again.');
+        return problem(res, 413, 'This form exceeds the ' + limit + ' byte submission limit. Return to the form and shorten long text or remove repeated fields, then try again.', actionReturn);
       }
-      if (previewReview && definitions !== await definitionsFor('request')) return problem(res, 409, 'The active draft changed. Open the preview again.');
+      if (previewReview && definitions !== await definitionsFor('request')) {
+        return problem(res, 409, 'The active draft changed. Open the preview again.', { ...actionReturn, href: reviewPath, label: 'Reopen the preview' });
+      }
+      // Split intake cannot confirm a save; if persistence throws, go to the
+      // source queue instead. Do not send another POST or assert it failed.
+      checkChange = intakePage ? returnTo(page.id, '', 'Open the queue') : actionReturn;
       const result = await action(block, {
         now,
         segments: actionSegments,
@@ -269,7 +294,7 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
         if (block.type === 'entity-list' && result.code === 'entity-revision-conflict') {
           return renderPage(409, page, undefined, { blockId, recordId: actionSegments[0], error: result });
         }
-        return problem(res, result.status, result.message);
+        return problem(res, result.status, result.message, actionReturn);
       }
       if (writeAudit) {
         try {
@@ -279,17 +304,20 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
           });
         } catch { console.error('Sintheto: could not write action audit event.'); }
       }
-      const search = block.type === 'entity-list' ? entityListReturnQuery(block, url.searchParams)
-        : block.type === 'workflow' ? workflowReturnQuery(block, url.searchParams, actionSegments.length > 0) : '';
       const anchor = result?.focus ? '#' + encodeURIComponent(result.focus) : '';
       const location = intakePage && result?.createdRecord ?
         pagePath(appId, block.detailPage, result.createdRecord, appPrefix) + '#main-content' :
         pagePath(appId, page.id, undefined, appPrefix) + search + anchor;
       return redirect(res, location, previewReview ? appHeaders : {});
     } catch (error) {
-      if ((error instanceof CollectionLimitError || error instanceof DefinitionLimitError) && !res.headersSent) return problem(res, 507, error.message);
+      if ((error instanceof CollectionLimitError || error instanceof DefinitionLimitError) && !res.headersSent) {
+        return problem(res, 507, error.message, actionReturn ?? safeGet);
+      }
       console.error('Sintheto:', onDiagnostic ? 'Request failed.' : error.message);
-      if (!res.headersSent) problem(res, 500, 'Sintheto could not complete this request.');
+      if (!res.headersSent) problem(res, 500, checkChange ? 'Sintheto could not confirm this change.' :
+        'Sintheto could not load the requested information.', checkChange ? {
+        ...checkChange, note: 'Check whether your change was saved before submitting again.'
+      } : actionReturn ?? safeGet);
       else res.end();
     } finally { pending--; }
   };

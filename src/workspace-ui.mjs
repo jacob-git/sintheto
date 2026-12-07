@@ -17,6 +17,10 @@ export const appCss = `
 .app-body :focus-visible{outline:2px solid var(--sin-focus);outline-offset:4px;border-radius:3px}
 .app-body .skip-link{position:absolute;top:.65rem;left:var(--gutter);z-index:2;padding:.6rem .9rem;border:1px solid var(--sin-border);border-radius:.5rem;background:var(--sin-surface)}
 .app-body .skip-link:not(:focus){clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}
+.app-problem{max-width:40rem;padding:var(--panel-padding);border:1px solid var(--sin-border);border-radius:var(--sin-radius);background:var(--sin-surface)}
+.app-problem h1{font-size:clamp(1.8rem,4vw,2.65rem);text-wrap:wrap}
+.app-problem .problem-code{margin:0 0 .5rem;font-size:.875rem;font-weight:650;font-variant-numeric:tabular-nums}
+.app-problem a{display:inline-flex;align-items:center;min-height:44px;margin-top:.55rem;font-weight:650}
 .app-page-heading{margin-bottom:clamp(1.25rem,3vw,2rem)}
 .app-panels{display:grid;gap:var(--app-panel-gap,1.15rem);min-width:0}
 .app-panels section{min-width:0;margin:0;padding:var(--panel-padding);border:1px solid var(--sin-border);border-radius:var(--sin-radius);background:var(--sin-surface);color:var(--sin-text)}
