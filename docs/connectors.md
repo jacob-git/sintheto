@@ -64,3 +64,5 @@ Inbound webhooks and paginated pull syncs live in [connector-sync.mjs](../src/co
 - **Deduplication & out-of-order protection**: `createSyncEngine` tracks `seenEventIds` and per-`externalId` `(sequence, occurredAt)` versions, ignoring repeated or regressive events while recording every decision in `history`.
 - **Field ownership**: per-field rules (`external`, `local`, or `latest`) prevent external updates from clobbering locally owned edits or newer local changes.
 - **Resumable cursor & backfill**: `runScheduledSync` commits each fetched page's records and `nextCursor` atomically so an interrupted multi-page sync resumes cleanly from the last completed page, while `mode: 'backfill'` processes historical pages without regressing newer records or overwriting the live incremental cursor.
+
+See [compatibility matrix & pack support](compatibility.md) for exact supported pack versions, permissions, fallbacks, and preflight diagnostics.

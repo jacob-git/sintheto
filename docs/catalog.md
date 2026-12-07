@@ -29,3 +29,5 @@ change the validator or grant permissions. A registered capability without
 a schema is marked `runtime-only`; an authoring tool should not invent fields
 for it. An embedded host can call `validate(app, registry)` with the same registry
 it gives `createAppServer` for the authoritative validation result.
+
+See [supported connector and pack compatibility](compatibility.md) for supported pack versions, permissions, upgrade rules, fallbacks, and diagnostic checks (`diagnoseCompatibility`).

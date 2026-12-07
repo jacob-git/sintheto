@@ -1,11 +1,10 @@
 import { esc } from '../render.mjs';
 import { fail, id, shape, text } from '../validation.mjs';
-import { pallattuVersion, readPallattuPackage } from '../packs/pallattu-assets.mjs';
+import { pallattuVersion, readPallattuPackage, supportedPallattuVersions } from '../packs/pallattu-assets.mjs';
 import { chartKinds, countsTable, workflowCounts } from '../packs/workflow-metrics.mjs';
 
-const vendorPath = '/__sintheto/pallattu-charts-0.4.0.mjs';
 const mountPath = '/__sintheto/pallattu-chart-client.mjs';
-const mountScript = `import { PallattuChart } from "${vendorPath}";
+const buildMountScript = vendorPath => `import { PallattuChart } from "${vendorPath}";
 for (const panel of document.querySelectorAll("[data-sintheto-chart]")) {
   const mount = panel.querySelector("[data-chart-mount]");
   try {
@@ -19,12 +18,18 @@ for (const panel of document.querySelectorAll("[data-sintheto-chart]")) {
 }
 `;
 
-export function registerPallattuChart(registry, options) {
-  return registerChartWithModule(registry, readPallattuPackage('charts', options).esm());
+export function registerPallattuChart(registry, options = {}) {
+  const pkg = readPallattuPackage('charts', options);
+  return registerChartWithModule(registry, pkg.esm(), { version: pkg.version });
 }
-export function registerChartWithModule(registry, moduleSource) {
+export function registerChartWithModule(registry, moduleSource, { version = pallattuVersion } = {}) {
+  if (!supportedPallattuVersions.includes(version)) {
+    throw new Error('Unsupported @pallattu/charts version: ' + version + '.');
+  }
+  const vendorPath = '/__sintheto/pallattu-charts-' + version + '.mjs';
+  const mountScript = buildMountScript(vendorPath);
   registry.register('chart', {
-    catalog: { provider: '@pallattu/charts', version: pallattuVersion },
+    catalog: { provider: '@pallattu/charts', version },
     scripts: [mountPath],
     validate(block, at) {
       shape(block, ['type', 'heading', 'data', 'kind'], at);

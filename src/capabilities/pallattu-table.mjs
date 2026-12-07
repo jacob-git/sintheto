@@ -1,15 +1,11 @@
-import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { pallattuVersion, readPallattuPackage, supportedPallattuVersions } from '../packs/pallattu-assets.mjs';
 import { esc } from '../render.mjs';
 import { fail, id, list, shape, text } from '../validation.mjs';
 
 const packageName = '@pallattu/table';
-const packageVersion = '0.4.0';
-const vendorPath = '/__sintheto/pallattu-table-0.4.0.mjs';
 const mountPath = '/__sintheto/pallattu-table-client.mjs';
 const allowedKeys = new Set(['id', 'text', 'state']);
-const mountScript = `import { PallattuTable } from "${vendorPath}";
+const buildMountScript = vendorPath => `import { PallattuTable } from "${vendorPath}";
 for (const panel of document.querySelectorAll("[data-sintheto-table]")) {
   const mount = panel.querySelector("[data-table-mount]");
   const fallback = panel.querySelector("[data-table-fallback]");
@@ -24,26 +20,19 @@ for (const panel of document.querySelectorAll("[data-sintheto-table]")) {
 `;
 
 // The host chooses this pack. Definitions can select the capability but cannot import npm modules.
-export function registerPallattuTable(registry, { fromDirectory = process.cwd() } = {}) {
-  const require = createRequire(join(fromDirectory, 'package.json'));
-  let root;
-  try {
-    root = dirname(dirname(require.resolve(packageName)));
-  } catch {
-    throw new Error('Install ' + packageName + '@' + packageVersion + ' in the current directory before enabling the table pack.');
-  }
-  const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-  if (manifest.name !== packageName || manifest.version !== packageVersion ||
-      ['dependencies', 'optionalDependencies', 'peerDependencies'].some(key => Object.keys(manifest[key] ?? {}).length) ||
-      manifest.bundledDependencies?.length || manifest.bundleDependencies?.length) {
-    throw new Error('The table pack requires the verified ' + packageName + '@' + packageVersion + ' with no runtime dependencies.');
-  }
-  return registerTableWithModule(registry, readFileSync(join(root, 'dist', 'index.es.js')));
+export function registerPallattuTable(registry, options = {}) {
+  const pkg = readPallattuPackage('table', options);
+  return registerTableWithModule(registry, pkg.esm(), { version: pkg.version });
 }
 
-export function registerTableWithModule(registry, moduleSource) {
+export function registerTableWithModule(registry, moduleSource, { version = pallattuVersion } = {}) {
+  if (!supportedPallattuVersions.includes(version)) {
+    throw new Error('Unsupported ' + packageName + ' version: ' + version + '.');
+  }
+  const vendorPath = '/__sintheto/pallattu-table-' + version + '.mjs';
+  const mountScript = buildMountScript(vendorPath);
   registry.register('table', {
-    catalog: { provider: '@pallattu/table', version: packageVersion },
+    catalog: { provider: packageName, version },
     scripts: [mountPath],
     validate(block, at) {
       shape(block, ['type', 'heading', 'data', 'columns'], at);

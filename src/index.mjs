@@ -13,3 +13,4 @@ export { createConnectionStore, formatRecoveryGuidance, renderConnectionBanner }
 export { mappingConversions, previewConnectorMapping, validateConnectorMapping } from './connector-mapping.mjs';
 export { createDeliveryQueue } from './delivery-jobs.mjs';
 export { createSyncEngine, signWebhookPayload, verifyWebhookSignature } from './connector-sync.mjs';
+export { compatibilityMatrix, diagnoseCompatibility } from './compatibility.mjs';

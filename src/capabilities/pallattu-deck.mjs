@@ -1,16 +1,16 @@
 import { esc } from '../render.mjs';
 import { fail, id, list, shape, text } from '../validation.mjs';
-import { pallattuVersion, readPallattuPackage } from '../packs/pallattu-assets.mjs';
+import { pallattuVersion, readPallattuPackage, supportedPallattuVersions } from '../packs/pallattu-assets.mjs';
 import { chartKinds, countsTable, workflowCounts } from '../packs/workflow-metrics.mjs';
 
 const siblings = ['data', 'layout', 'charts', 'table'];
 const mountPath = '/__sintheto/pallattu-deck-client.mjs';
-const stylePath = '/__sintheto/pallattu-deck-0.4.0.css';
-const sourcePath = name => '/__sintheto/pallattu-deck-' + name + '-0.4.0.mjs';
-const mountScript = `${[...siblings, 'deck'].map(name => 'import "' + sourcePath(name) + '";').join('\n')}
+const stylePathFor = version => '/__sintheto/pallattu-deck-' + version + '.css';
+const sourcePathFor = (name, version) => '/__sintheto/pallattu-deck-' + name + '-' + version + '.mjs';
+const buildMountScript = version => `${[...siblings, 'deck'].map(name => 'import "' + sourcePathFor(name, version) + '";').join('\n')}
 const link = document.createElement("link");
 link.rel = "stylesheet";
-link.href = "${stylePath}";
+link.href = "${stylePathFor(version)}";
 document.head.append(link);
 const { PallattuDeck, createDefaultConfig } = globalThis.PallattuDeck;
 for (const panel of document.querySelectorAll("[data-sintheto-deck]")) {
@@ -30,19 +30,27 @@ for (const panel of document.querySelectorAll("[data-sintheto-deck]")) {
 }
 `;
 
-export function registerPallattuDeck(registry, options) {
+export function registerPallattuDeck(registry, options = {}) {
   const deck = readPallattuPackage('deck', { ...options, dependencies: siblings });
-  const modules = new Map(siblings.map(name => [name, readPallattuPackage(name, { fromDirectory: deck.root }).umd()]));
+  const modules = new Map(siblings.map(name => [
+    name,
+    readPallattuPackage(name, { fromDirectory: deck.root, version: deck.version }).umd()
+  ]));
   modules.set('deck', deck.umd());
-  return registerDeckWithAssets(registry, modules, deck.deckCss());
+  return registerDeckWithAssets(registry, modules, deck.deckCss(), { version: deck.version });
 }
 
-export function registerDeckWithAssets(registry, modules, stylesheet) {
+export function registerDeckWithAssets(registry, modules, stylesheet, { version = pallattuVersion } = {}) {
+  if (!supportedPallattuVersions.includes(version)) {
+    throw new Error('Unsupported @pallattu/deck version: ' + version + '.');
+  }
+  const stylePath = stylePathFor(version);
+  const mountScript = buildMountScript(version);
   for (const name of [...siblings, 'deck']) {
     if (!modules.has(name)) throw new Error('Dashboard assets are missing ' + name);
   }
   registry.register('dashboard', {
-    catalog: { provider: '@pallattu/deck', version: pallattuVersion },
+    catalog: { provider: '@pallattu/deck', version },
     scripts: [mountPath],
     validate(block, at) {
       shape(block, ['type', 'id', 'heading', 'datasets', 'widgets'], at);
@@ -91,5 +99,5 @@ export function registerDeckWithAssets(registry, modules, stylesheet) {
     }
   });
   return new Map([[mountPath, mountScript], [stylePath, stylesheet],
-    ...[...siblings, 'deck'].map(name => [sourcePath(name), modules.get(name)])]);
+    ...[...siblings, 'deck'].map(name => [sourcePathFor(name, version), modules.get(name)])]);
 }
