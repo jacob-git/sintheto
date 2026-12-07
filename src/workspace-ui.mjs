@@ -40,7 +40,9 @@ export const appCss = `
 .app-identity svg{width:2rem;height:2rem;flex:none}
 .app-monogram{display:grid;place-items:center;width:2rem;height:2rem;flex:none;border-radius:calc(min(var(--sin-radius),12px) * .72);background:var(--sin-accent);color:var(--sin-canvas);font-size:.82rem;font-weight:780;letter-spacing:-.02em;line-height:1;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 1px 2px rgba(15,23,42,.12)}
 .app-nav{display:flex;align-items:center;gap:.4rem .45rem;flex-wrap:wrap;min-width:0}
-.app-body .app-nav a{display:block;padding:.45rem .65rem;border-radius:.55rem;color:var(--sin-muted);text-decoration:none;font-size:.87rem;font-weight:620;overflow-wrap:anywhere}
+.app-body .app-nav a{display:inline-flex;align-items:center;gap:.48rem;padding:.45rem .65rem;border-radius:.55rem;color:var(--sin-muted);text-decoration:none;font-size:.87rem;font-weight:620;overflow-wrap:anywhere;transition:background-color .14s ease,color .14s ease}
+.app-nav-icon{width:1rem;height:1rem;flex:none;opacity:.72;transition:opacity .14s ease}
+.app-body .app-nav a:hover .app-nav-icon,.app-body .app-nav a[aria-current="page"] .app-nav-icon{opacity:1}
 .app-body .app-nav a:hover,.app-body .app-nav a[aria-current="page"]{background:var(--sin-accent-surface);color:var(--sin-accent-text)}
 .app-body .app-nav a[aria-current="page"]{font-weight:720}
 .app-body .app-nav a:focus-visible{outline-offset:2px}
@@ -63,7 +65,7 @@ export const appCss = `
 .app-body .workflow-entry [aria-invalid="true"]{border-color:#bd5669}
 .workflow-field-error{display:block;margin-top:.3rem;color:var(--sin-text);font-size:.82rem;font-weight:650}
 .app-body .workflow-form-error{padding:.7rem .85rem;border:1px solid #bd5669;border-radius:.65rem;color:var(--sin-text);background:var(--sin-canvas)}
-.app-body :is(.workflow-entry,.entity-entry,.entity-controls,.entity-detail form) button{justify-self:start;background:var(--sin-accent);color:var(--sin-canvas)}
+.app-body :is(.workflow-entry,.entity-entry,.entity-controls,.entity-detail form) button{justify-self:start;background:var(--sin-accent);color:var(--sin-canvas);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 1px 2px rgba(15,23,42,.12);transition:background-color .14s ease,box-shadow .14s ease}
 .app-body .workflow-entry{margin:0 0 1.25rem}
 .workflow-entry+.empty-state,.entity-entry+.empty-state{margin-top:1rem}
 .workflow-rows,.entity-saved,.records-list{display:grid;gap:var(--app-row-gap,.65rem);margin:0;padding:0;list-style:none}
@@ -167,8 +169,8 @@ export const appCss = `
 .ops-hero h2{max-width:24ch;margin:0;font-size:clamp(1.6rem,4vw,3rem);letter-spacing:-.044em}
 .ops-hero p{max-width:65ch}
 .ops-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.55rem;margin-top:1.05rem}
-.app-body .ops-actions a{display:inline-block;padding:.5rem .82rem;border:1px solid var(--sin-input-border);border-radius:.65rem;background:var(--sin-surface);color:var(--sin-accent-text);font-size:.88rem;font-weight:670;text-decoration:none}
-.app-body .ops-actions a:first-child{background:var(--sin-accent);color:var(--sin-canvas);border-color:var(--sin-accent)}
+.app-body .ops-actions a{display:inline-block;padding:.5rem .82rem;border:1px solid var(--sin-input-border);border-radius:.65rem;background:var(--sin-surface);color:var(--sin-accent-text);font-size:.88rem;font-weight:670;text-decoration:none;transition:background-color .14s ease,border-color .14s ease,box-shadow .14s ease}
+.app-body .ops-actions a:first-child{background:var(--sin-accent);color:var(--sin-canvas);border-color:var(--sin-accent);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 1px 2px rgba(15,23,42,.12)}
 .app-body .ops-actions a:hover{text-decoration:underline}
 .ops-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.7rem;margin:.85rem 0 0}
 .ops-metrics>div{min-width:0;padding:.85rem 1rem;border:1px solid var(--sin-border);border-radius:var(--sin-radius);background:var(--sin-surface);box-shadow:0 1px 2px rgba(15,23,42,.04)}
@@ -181,7 +183,7 @@ export const appCss = `
 .ops-metrics>div[data-tone="warning"].ops-metric-linked:hover,.ops-metrics>div[data-tone="warning"].ops-metric-linked:has(:focus-visible){box-shadow:inset 0 3px 0 var(--sin-warning-text),0 6px 16px -4px rgba(15,23,42,.08)}
 .ops-metrics>div[data-tone="danger"].ops-metric-linked:hover,.ops-metrics>div[data-tone="danger"].ops-metric-linked:has(:focus-visible){box-shadow:inset 0 3px 0 var(--sin-danger-text),0 6px 16px -4px rgba(15,23,42,.08)}
 .ops-metrics dt{color:var(--sin-muted);font-size:.82rem;font-weight:635}
-.ops-metrics dd{margin:.18rem 0 0;font-size:clamp(1.45rem,3.4vw,2.2rem);letter-spacing:-.04em;font-weight:740;line-height:1.1;overflow-wrap:break-word;font-variant-numeric:tabular-nums}
+.ops-metrics dd{margin:.18rem 0 0;font-size:clamp(1.28rem,2.4vw,1.82rem);letter-spacing:-.035em;font-weight:740;line-height:1.1;overflow-wrap:break-word;font-variant-numeric:tabular-nums}
 .ops-metrics>div[data-tone="success"] dd:not(.ops-metric-action){color:var(--sin-success-text)}
 .ops-metrics>div[data-tone="warning"] dd:not(.ops-metric-action){color:var(--sin-warning-text)}
 .ops-metrics>div[data-tone="danger"] dd:not(.ops-metric-action){color:var(--sin-danger-text)}
@@ -189,6 +191,24 @@ export const appCss = `
 .app-body .ops-metric-link{text-decoration:none}
 .ops-metric-link::after{content:"";position:absolute;inset:0;border-radius:var(--sin-radius)}
 .ops-metric-link:hover{text-decoration:underline}
+.ops-breakdown{margin-top:.75rem;padding:.8rem 1rem;border:1px solid var(--sin-border);border-radius:var(--sin-radius);background:var(--sin-surface);box-shadow:0 1px 2px rgba(15,23,42,.04)}
+.ops-breakdown-head{display:flex;justify-content:space-between;align-items:baseline;gap:.5rem;margin-bottom:.5rem;font-size:.8rem}
+.ops-breakdown-title{font-weight:670;color:var(--sin-text)}
+.ops-breakdown-total{color:var(--sin-muted);font-variant-numeric:tabular-nums}
+.ops-breakdown-bar{display:flex;gap:2px;height:.55rem;border-radius:999px;overflow:hidden;background:var(--sin-canvas)}
+.ops-bar-segment{min-width:6px;background:var(--sin-accent)}
+.ops-bar-segment[data-tone="warning"]{background:var(--sin-warning-text)}
+.ops-bar-segment[data-tone="danger"]{background:var(--sin-danger-text)}
+.ops-bar-segment[data-tone="success"]{background:var(--sin-success-text)}
+.ops-breakdown-legend{display:flex;flex-wrap:wrap;gap:.4rem 1.1rem;margin:.6rem 0 0;padding:0;list-style:none;font-size:.8rem;font-variant-numeric:tabular-nums}
+.ops-breakdown-legend li{display:inline-flex;align-items:center;gap:.38rem;color:var(--sin-muted)}
+.ops-legend-dot{width:.5rem;height:.5rem;border-radius:50%;flex:none;background:var(--sin-accent)}
+.ops-breakdown-legend li[data-tone="warning"] .ops-legend-dot{background:var(--sin-warning-text)}
+.ops-breakdown-legend li[data-tone="danger"] .ops-legend-dot{background:var(--sin-danger-text)}
+.ops-breakdown-legend li[data-tone="success"] .ops-legend-dot{background:var(--sin-success-text)}
+.ops-legend-label{color:var(--sin-text);font-weight:560}
+.ops-legend-count{color:var(--sin-text);font-weight:700}
+.ops-legend-pct{color:var(--sin-muted);font-size:.76rem}
 [data-table-mount]{min-width:0;--pd-surface:var(--sin-surface);--pd-border:var(--sin-border);--pd-text:var(--sin-text);--pd-accent:var(--sin-accent)}
 /* The pinned table pack puts its toolbar first under the root. */
 [data-table-mount] .pt-table-root>div:first-child{flex-wrap:wrap}
@@ -230,6 +250,7 @@ export const workspaceCss = `
 .workspace-rail{position:sticky;top:0;align-self:start;height:100svh;overflow:auto;min-width:0;display:flex;flex-direction:column;padding:1.25rem 1rem;border-inline-end:1px solid var(--sin-border);background:var(--sin-navigation-surface,var(--sin-surface))}
 .workspace-rail .app-identity{padding:.2rem .38rem;margin-bottom:1.15rem}
 .workspace-rail .app-nav{flex:1;display:flex;flex-direction:column;align-items:stretch;gap:.25rem;padding-top:.85rem;border-top:1px solid var(--sin-border)}
+.workspace-rail .app-nav a{display:flex;width:100%}
 .workspace-rail .app-nav .back-to-apps{margin:auto 0 0;padding:.7rem .65rem .45rem;border-inline-start:0;border-top:1px solid var(--sin-border);border-radius:.55rem;color:var(--sin-muted)}
 .workspace-rail .app-nav .back-to-apps::before{content:"← ";font-weight:600}
 .workspace-app main{padding-top:clamp(1.35rem,2.8vw,2.1rem)}
@@ -244,7 +265,7 @@ export const workspaceCss = `
  .workspace-rail{position:static;height:auto;padding:.85rem var(--gutter) .75rem;border-inline-end:0;border-bottom:1px solid var(--sin-border)}
  .workspace-rail .app-identity{padding:0;margin-bottom:.65rem}
  .workspace-rail .app-nav{flex-direction:row;flex-wrap:wrap;align-items:center;gap:.4rem .35rem;padding-top:.5rem}
- .workspace-rail .app-nav a{padding:.4rem .55rem}
+ .workspace-rail .app-nav a{display:inline-flex;width:auto;padding:.4rem .55rem}
  .workspace-rail .app-nav .back-to-apps{margin:0;margin-inline-start:.2rem;padding:.4rem .55rem .4rem .75rem;border-top:0;border-inline-start:1px solid var(--sin-border);border-start-start-radius:0;border-end-start-radius:0}
 }
 `;

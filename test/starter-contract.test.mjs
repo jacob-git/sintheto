@@ -76,6 +76,12 @@ test('starter can be previewed before choosing, started blank, reset, and copied
   assert.match(viewRes.headers.get('content-security-policy'), /form-action 'none'/);
   assert.match(await viewRes.text(), /--sin-accent:#4338ca[\s\S]*Requests in register<\/dt><dd>24<\/dd>/);
 
+  const darkPreviewHtml = await (await get(studio + '/starter-preview/purchase-approvals?theme=dark')).text();
+  assert.match(darkPreviewHtml, /aria-label="Preview theme"/);
+  assert.match(darkPreviewHtml, /src="\/__sintheto\/studio\/starter-view\/purchase-approvals\/northline\?theme=dark"/);
+  const darkViewHtml = await (await get(studio + '/starter-view/purchase-approvals/northline?theme=dark')).text();
+  assert.match(darkViewHtml, /color-scheme:dark;[^"]*--sin-canvas:#101525/);
+
   const adminView = await (await get(studio + '/starter-view/admin-operations/admin-operations')).text();
   assert.match(adminView, /--sin-accent:#33475b[\s\S]*Visible requests<\/dt><dd>3<\/dd>/);
 
@@ -87,6 +93,7 @@ test('starter can be previewed before choosing, started blank, reset, and copied
     revision: await revision(), template: 'service-desk', preset: 'blank'
   })).status, 303);
   assert.match(await (await get('/service-desk')).text(), /New requests<\/dt><dd>0<\/dd>/);
+  assert.doesNotMatch(await (await get('/service-desk')).text(), /class="ops-breakdown"/);
   assert.equal((await post('/service-desk/tickets', {
     text: 'Own workspace request', category: 'Access', team: 'Finance', priority: 'Routine'
   })).status, 303);
@@ -99,6 +106,7 @@ test('starter can be previewed before choosing, started blank, reset, and copied
 
   assert.equal((await post(studio + '/reset-preview', { revision: await revision(), preset: 'blank' })).status, 303);
   assert.match(await (await get('/service-desk')).text(), /New requests<\/dt><dd>0<\/dd>/);
+  assert.doesNotMatch(await (await get('/service-desk')).text(), /class="ops-breakdown"/);
 
   // Create two independent saved copies from the same starter and edit them independently.
   assert.equal((await post(studio + '/save-copy', { revision: await revision(), name: 'IT Service Desk' })).status, 303);

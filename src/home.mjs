@@ -183,7 +183,7 @@ export function homeContent({ apps, errors, blueprints = new Map(), appThemes = 
 }
 
 export const homeCss = `
-  :root{color-scheme:light;--ink:${lightPalette.text};--muted:${lightPalette.muted};--paper:#fcfbfe;--line:${lightPalette.border};--accent:${lightPalette.accent};--accent-dark:${lightPalette.accentText};--gutter:clamp(1rem,4.5vw,4rem)}
+  :root{color-scheme:light dark;--ink:${lightPalette.text};--muted:${lightPalette.muted};--paper:#fcfbfe;--line:${lightPalette.border};--accent:${lightPalette.accent};--accent-dark:${lightPalette.accentText};--gutter:clamp(1rem,4.5vw,4rem)}
   *{box-sizing:border-box}
   body.home{margin:0;background:var(--paper);color:var(--ink);font:1rem/1.55 ${uiFont}}
   .home a{color:inherit;text-decoration:none}
@@ -334,5 +334,35 @@ export const homeCss = `
   }
   @media(max-width:380px){
     .header-inner,.home-header nav{gap:.6rem}
+  }
+  @media(prefers-color-scheme:dark){
+    :root{--paper:#101525;--ink:#f2f4ff;--muted:#c0cbe2;--line:#344363;--accent:#b6a8ff;--accent-dark:#f2eeff}
+    .home-header{background:#101525;border-bottom-color:#27334d}
+    .home-header nav,.runtime-label{color:#c0cbe2}
+    .home .skip-link{background:#192237;color:#f2f4ff}
+    .home .home-hero{background:radial-gradient(ellipse 70% 78% at 50% 87%,#261c4b 0%,#181430 48%,var(--paper) 100%)}
+    .home .primary-action{color:#101525;box-shadow:0 6px 18px rgba(0,0,0,.35)}
+    .home .primary-action:hover{background:#d4caff;color:#101525}
+    .home .outline-action{background:#192237;border-color:#465675;color:#f2eeff}
+    .preview-window{border-color:#2e3d5c;background:#2e3d5c;box-shadow:0 2rem 4rem -1.5rem rgba(0,0,0,.65)}
+    .preview-rail,.preview-detail{background:#141c2f;color:#c0cbe2}
+    .preview-rail .preview-identity{color:#f2f4ff}
+    .preview-monogram{background:#b6a8ff;color:#101525}
+    .preview-rail .preview-current{background:#322858;color:#f2eeff}
+    .preview-main{background:#192237}
+    .preview-heading p,.preview-detail-top p,.preview-metrics dt,.preview-detail dt,.preview-request small,.app-preview figcaption{color:#c0cbe2}
+    .preview-metrics>div{background:#141c2f;border-color:#2e3d5c}
+    .preview-activity li,.preview-detail dl>div+div{border-top-color:#2e3d5c}
+    .preview-approved{background:#133829;color:#86efac}
+    .preview-escalated{background:#322858;color:#d4caff}
+    .home .flagship-links a{background:#322858;border-color:#465675;color:#f2eeff}
+    .app-grid li{box-shadow:0 2px 10px rgba(0,0,0,.3)}
+    .app-card,.with-blueprint{background:#192237;border-color:#344363}
+    .app-card:hover{background:#222c44;border-color:var(--card-accent,var(--accent))}
+    .card-type{color:#c0cbe2}
+    .card-footer{background:#141c2f;border-top-color:#344363}
+    .showcase-demos .card-type,.home .app-blueprint,.home .app-customize{color:#f2eeff}
+    .home-empty{background:#192237;border-color:#344363}
+    .home-warning{background:#332612;border-color:#6d5126;color:#fde68a}
   }
 `;

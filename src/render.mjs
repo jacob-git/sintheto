@@ -1,5 +1,5 @@
 import { appCss, editorialCss, workspaceCss } from './workspace-ui.mjs';
-import { appMonogram } from './ui-design.mjs';
+import { appMonogram, navIcon } from './ui-design.mjs';
 import { appPages, pagePath, walkBlocks } from './application.mjs';
 
 import { createPageState } from './page-state.mjs';
@@ -56,7 +56,7 @@ export function render(app, current, registry, readRecords, record, entityAccess
   };
   const localLinks = appPages(app).filter(p => !p.recordSource).map(p =>
     '<a href="' + esc(pagePath(app.id, p.id, undefined, appPrefix)) + '"' +
-    (p.id === current.id ? ' aria-current="page"' : '') + '>' + esc(t(p.title)) + '</a>'
+    (p.id === current.id ? ' aria-current="page"' : '') + '>' + navIcon(p) + '<span>' + esc(t(p.title)) + '</span></a>'
   );
   const appTitle = t(app.title);
   const identity = '<a class="app-identity" href="' + esc(pagePath(app.id, 'home', undefined, appPrefix)) + '">' +

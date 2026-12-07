@@ -47,6 +47,7 @@ test('homepage previews the sample workspace only when the flagship is installed
   assert.match(home, /<figcaption><span>Northline Spend Desk<\/span><span>Sample data<\/span><\/figcaption>/);
   assert.match(home, /Replace two warehouse lift batteries/);
   assert.match(home, /\$6,800/);
+  assert.match(home, /@media\(prefers-color-scheme:dark\)/);
   assert.doesNotMatch(home, /<script\b|https?:\/\//);
 });
 

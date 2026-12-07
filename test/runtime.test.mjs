@@ -392,12 +392,14 @@ test('host themes restyle the same JSON app and capability without changing save
 
 test('theme configuration accepts typed tokens and fails closed on unknown data', async () => {
   const { createTheme, tokenCss } = await import('../src/theme.mjs');
-  const { appMonogram } = await import('../src/ui-design.mjs');
+  const { appMonogram, navIcon } = await import('../src/ui-design.mjs');
   const { createBuiltinRegistry } = await import('../src/capabilities/builtins.mjs');
   const registry = createBuiltinRegistry();
   assert.equal(appMonogram('Northline Spend Desk'), 'NS');
   assert.equal(appMonogram('Expenses'), 'E');
   assert.equal(appMonogram(''), 'A');
+  assert.match(navIcon({ id: 'home' }), /^<svg class="app-nav-icon"[^>]+aria-hidden="true">/);
+  assert.match(navIcon({ id: 'requests', blocks: [{ type: 'workflow' }] }), /<svg class="app-nav-icon"/);
   assert.equal(createTheme('midnight').scheme, 'dark');
   assert.equal(createTheme({ typography: 'humanist', density: 'compact' }).typography, 'humanist');
   assert.equal(createTheme({ typography: 'editorial' }).typography, 'editorial');

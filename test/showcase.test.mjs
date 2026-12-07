@@ -92,8 +92,11 @@ test('one showcase serves four curated workspaces with independent fixtures and 
   assert.match(overview, /Escalated review<\/dt><dd>4<\/dd>/);
   assert.match(overview, /Approved spend<\/dt><dd>\$17,005\.00<\/dd>/);
   assert.match(overview, /class="app-monogram" aria-hidden="true">NS<\/span>/);
+  assert.match(overview, /<svg class="app-nav-icon"[^>]+>[\s\S]*?<span>Spend overview<\/span>/);
+  assert.match(overview, /class="ops-metric-linked"><dt>Awaiting a decision<\/dt>/);
   assert.match(overview, /data-tone="warning"><dt>Escalated review<\/dt>/);
   assert.match(overview, /data-tone="success"><dt>Approved spend<\/dt>/);
+  assert.match(overview, /class="ops-breakdown" role="region" aria-label="Status breakdown"[\s\S]*class="ops-bar-segment"/);
   assert.match(overview, /href="\/northline\/register"[^>]*aria-label="Requests in register: 24 · Open Purchase register"/);
   assert.match(overview, /href="\/northline\/requests\?spend\.state=escalated-review"[^>]*aria-label="Escalated review: 4 · Filter in Review queue"/);
   assert.match(await get('/northline/requests?spend.state=escalated-review'), /4 matching requests/);
@@ -300,6 +303,7 @@ test('one showcase serves four curated workspaces with independent fixtures and 
   assert.match(esOverview, /Ir al contenido principal/);
   assert.match(esOverview, /Abrir Registro de compras/);
   assert.match(esOverview, /Filtrar en Cola de revisión/);
+  assert.match(esOverview, /Distribución por estado/);
   assert.ok(esOverview.includes(expectedSpend), 'expected localized spend ' + expectedSpend);
 
   const esInvalid = await esPost('/northline/spend', { text: 'Escáner térmico', team: 'Technology', supplier: 'Ejemplo', amount: '-5' });

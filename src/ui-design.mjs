@@ -39,4 +39,47 @@ export function semanticTone(value) {
   return '';
 }
 
+const iconSvg = body =>
+  '<svg class="app-nav-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + body + '</svg>';
+
+function blockTypes(blocks = []) {
+  const types = new Set();
+  for (const block of blocks) {
+    if (!block?.type) continue;
+    types.add(block.type);
+    if (Array.isArray(block.blocks)) {
+      for (const type of blockTypes(block.blocks)) types.add(type);
+    }
+  }
+  return types;
+}
+
+export function navIcon(page = {}) {
+  const id = String(page.id ?? '').toLowerCase();
+  const types = blockTypes(page.blocks);
+  if (id === 'home' || types.has('operations-overview')) {
+    return iconSvg('<rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/>');
+  }
+  if (/(^|-)(intake|add|plan|new)(-|$)/.test(id) || (id === 'register' && (types.has('form') || types.has('workflow-intake'))) ||
+      ((types.has('workflow-intake') || types.has('form')) && !types.has('records'))) {
+    return iconSvg('<rect x="2" y="2" width="12" height="12" rx="2"/><path d="M8 5.2v5.6M5.2 8h5.6"/>');
+  }
+  if (/(requests|queue|maintenance)/.test(id) || types.has('workflow')) {
+    return iconSvg('<path d="M2.5 9.5h3.3l1.1 1.8h2.2l1.1-1.8h3.3"/><rect x="2.5" y="2.5" width="11" height="11" rx="2"/>');
+  }
+  if (/(register|history|log)/.test(id) || types.has('records')) {
+    return iconSvg('<path d="M5.5 4.2h8M5.5 8h8M5.5 11.8h8M2.5 4.2h.5M2.5 8h.5M2.5 11.8h.5"/>');
+  }
+  if (/(equipment|roster|assets|locations|directory)/.test(id) || types.has('browse-detail') || types.has('entity-list')) {
+    return iconSvg('<rect x="2" y="3" width="12" height="10" rx="1.8"/><path d="M2 6.8h12M6.2 6.8v6.2"/>');
+  }
+  if (/(assignments|checklist)/.test(id)) {
+    return iconSvg('<rect x="2" y="2" width="12" height="12" rx="2"/><path d="m5.2 8.2 2 2 3.8-4"/>');
+  }
+  if (/(edit|organize|settings)/.test(id)) {
+    return iconSvg('<path d="M2.5 4.8h11M2.5 11.2h11"/><circle cx="6" cy="4.8" r="1.4"/><circle cx="10.5" cy="11.2" r="1.4"/>');
+  }
+  return iconSvg('<path d="M3.2 2.5h6.5l3.1 3.1v7.9a1 1 0 0 1-1 1H3.2a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1Z"/><path d="M9.5 2.5v3.2h3.3M5 8.5h6M5 11h4"/>');
+}
+
 export const sinthetoMark = '<svg width="36" height="36" viewBox="0 0 40 40" fill="none" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#241d43"/><path d="m9 16 11-6 11 6-11 6-11-6Z" stroke="#e5ddff" stroke-width="1.55" stroke-linejoin="round"/><path d="m10 22 10 5.5L30 22m-20 5 10 5.5L30 27" stroke="#e5ddff" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"/></svg>';

@@ -13,6 +13,8 @@ export const runtimeMessages = Object.freeze({
   'overview.viewRecords': 'View records',
   'overview.openPage': 'Open {page}',
   'overview.filterPage': 'Filter in {page}',
+  'overview.statusMix': 'Status breakdown',
+  'overview.totalCount': '{count} total',
 
   'workflow.submit': 'Submit',
   'workflow.submitAndView': 'Submit and view request',

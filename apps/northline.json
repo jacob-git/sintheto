@@ -13,6 +13,8 @@
       "overview.viewRecords": "Ver registros",
       "overview.openPage": "Abrir {page}",
       "overview.filterPage": "Filtrar en {page}",
+      "overview.statusMix": "Distribución por estado",
+      "overview.totalCount": "{count} en total",
       "workflow.submit": "Enviar",
       "workflow.submitAndView": "Enviar y ver solicitud",
       "workflow.searchRequests": "Buscar solicitudes",

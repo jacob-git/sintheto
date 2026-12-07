@@ -9,8 +9,52 @@ function metricTone(metric) {
   if (metric.where?.presence === 'missing') return 'warning';
   if (metric.where?.presence === 'present') return 'success';
   if (!metric.states?.length) return '';
-  const tones = [...new Set(metric.states.map(semanticTone).filter(Boolean))];
-  return tones.length === 1 ? tones[0] : '';
+  const tones = metric.states.map(semanticTone);
+  if (tones.some(tone => !tone)) return '';
+  return new Set(tones).size === 1 ? tones[0] : '';
+}
+
+function breakdownMarkup(block, rows, context) {
+  if (!rows.length) return '';
+  const { workflowDefinition, locale: { t, msg, number } } = context;
+  let segments = [];
+  if (block.source) {
+    const states = workflowDefinition?.(block.source)?.states ?? [];
+    segments = states.map(state => ({
+      label: t(state.label),
+      count: rows.filter(row => row.state === state.id).length,
+      tone: semanticTone(state.id)
+    })).filter(item => item.count > 0);
+  } else if (block.entitySource) {
+    const whereField = block.metrics.find(m => m.where)?.where?.field;
+    if (whereField) {
+      segments = block.metrics.filter(m => m.where?.field === whereField).map(m => ({
+        label: t(m.label),
+        count: rows.filter(row => Object.hasOwn(row.values, whereField) === (m.where.presence === 'present')).length,
+        tone: m.where.presence === 'missing' ? 'warning' : 'success'
+      })).filter(item => item.count > 0);
+    }
+  }
+  const total = segments.reduce((sum, item) => sum + item.count, 0);
+  if (!segments.length || !total) return '';
+  const title = msg('overview.statusMix');
+  const bars = segments.map(item =>
+    '<span class="ops-bar-segment"' + (item.tone ? ' data-tone="' + item.tone + '"' : '') +
+    ' style="flex:' + item.count + ' 1 0%" title="' + esc(item.label + ': ' + number(item.count)) + '"></span>'
+  ).join('');
+  const legend = segments.map(item => {
+    const pct = Math.round((item.count / total) * 100);
+    return '<li' + (item.tone ? ' data-tone="' + item.tone + '"' : '') + '>' +
+      '<span class="ops-legend-dot" aria-hidden="true"></span>' +
+      '<span class="ops-legend-label">' + esc(item.label) + '</span>' +
+      '<strong class="ops-legend-count">' + esc(number(item.count)) + '</strong>' +
+      '<span class="ops-legend-pct">' + esc(number(pct)) + '%</span></li>';
+  }).join('');
+  return '<div class="ops-breakdown" role="region" aria-label="' + esc(title) + '">' +
+    '<div class="ops-breakdown-head"><span class="ops-breakdown-title">' + esc(title) + '</span>' +
+    '<span class="ops-breakdown-total">' + esc(msg('overview.totalCount', { count: number(total) })) + '</span></div>' +
+    '<div class="ops-breakdown-bar" aria-hidden="true">' + bars + '</div>' +
+    '<ul class="ops-breakdown-legend">' + legend + '</ul></div>';
 }
 
 function metricHref(block, metric, context) {
@@ -128,6 +172,6 @@ export const operationsOverview = {
     const links = block.links.map(link => '<a href="' + esc(pagePath(appId, link.page, undefined, appPrefix)) + '">' + esc(t(link.label)) + '</a>').join('');
     return '<div class="ops-overview"><header class="ops-hero"><p class="ops-eyebrow">' + esc(t(block.eyebrow)) + '</p><h2>' +
       esc(t(block.heading)) + '</h2><p>' + esc(t(block.body)) + '</p><div class="ops-actions">' + links +
-      '</div></header><dl class="ops-metrics">' + metrics + '</dl></div>';
+      '</div></header><dl class="ops-metrics">' + metrics + '</dl>' + breakdownMarkup(block, rows, context) + '</div>';
   }
 };
