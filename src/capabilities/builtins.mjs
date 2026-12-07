@@ -1,3 +1,4 @@
+import { contentIndexCapability } from './content-index.mjs';
 import { entityCopyCapability } from './entity-copy.mjs';
 import { createCapabilityRegistry } from '../registry.mjs';
 import { browseDetailCapability, contentPageCapability, formPatternCapability } from './screen-patterns.mjs';
@@ -16,6 +17,7 @@ export function createBuiltinRegistry() {
   return createCapabilityRegistry()
     .register('text', builtin(textCapability))
     .register('content-page', builtin(contentPageCapability))
+    .register('content-index', builtin(contentIndexCapability))
     .register('form', builtin(formPatternCapability))
     .register('browse-detail', builtin(browseDetailCapability))
     .register('operations-overview', builtin(operationsOverview))

@@ -6,14 +6,12 @@
   "pages": [
     {
       "id": "home", "title": "Start here",
-      "blocks": [{
-        "type": "content-page", "heading": "A field guide for getting work done.",
-        "body": "Keep the essentials in one place: how to get access, how the team works, and where to look when you’re blocked.",
-        "sections": [
-          { "heading": "01 / Find what you need", "body": "Open First week for setup and orientation. Open Working agreements for how the team makes decisions and communicates." },
-          { "heading": "02 / Make the guide yours", "body": "Replace these example policies and navigation labels with your own. Keep each page useful on its own so people can link to it directly." }
-        ]
-      }]
+      "blocks": [
+        { "type": "content-page", "heading": "A field guide for getting work done.",
+          "body": "Start your first week, look up the access policy, or see how the team makes decisions. This starter uses fictional policies. Replace them with your own before sharing." },
+        { "type": "content-index", "id": "resources", "heading": "Find a guide", "searchLabel": "Search by topic",
+          "pages": ["first-week", "access-policy", "agreements", "maintain"] }
+      ]
     },
     {
       "id": "first-week", "title": "First week",
@@ -21,9 +19,27 @@
         "type": "content-page", "heading": "From orientation to your first contribution.",
         "body": "Use this sequence as a starting point and adapt it to your role and team.",
         "sections": [
-          { "heading": "Day 1 · Set up", "body": "Verify your equipment, request only the access you need, and schedule an introduction with your lead or onboarding partner." },
-          { "heading": "Days 2–3 · Learn the work", "body": "Shadow a handoff, read a recent decision, and ask how the team knows when work is complete." },
-          { "heading": "Days 4–5 · Start small", "body": "Pick one bounded task, agree on the expected outcome, and share what you learned in the next check-in." }
+          { "heading": "Day 1 · Set up",
+            "body": "Start with a read-only project repository and the team’s planning board. In the ticket system, include your team, the repository or board name, and why you need access. Ask your onboarding partner to confirm the ticket reached the right owner." },
+          { "heading": "Days 2–3 · Learn the work",
+            "body": "Shadow one real handoff. Read a recent decision and ask the team how it knows the work is complete. Write down one question and bring it to your next check-in." },
+          { "heading": "Days 4–5 · Start small",
+            "body": "Pick one small task with your onboarding partner. Agree on the expected result and reviewer, share the outcome, then record one setup improvement for the next person." }
+        ]
+      }]
+    },
+    {
+      "id": "access-policy", "title": "Access policy",
+      "blocks": [{
+        "type": "content-page", "heading": "Request only the access you need.",
+        "body": "Example access policy for project repositories and workspaces. Use your team’s official approval process before acting on this example.",
+        "sections": [
+          { "heading": "Request project access",
+            "body": "Start with read access. In the ticket, name the workspace or repository, your role, the work that requires it, and how long you need it. Route the request to the resource owner." },
+          { "heading": "Time-box elevated permissions",
+            "body": "Ask for write or administrative access only if read access cannot support the task. Include an end date and keep the approval in the ticket. Ask the resource owner to remove temporary access once the work is complete." },
+          { "heading": "When access is blocked",
+            "body": "Share the ticket number and a brief description with your onboarding partner. Do not paste passwords, tokens, credentials, or screenshots that contain them into the ticket." }
         ]
       }]
     },
@@ -31,10 +47,23 @@
       "id": "agreements", "title": "Working agreements",
       "blocks": [{
         "type": "content-page", "heading": "Make work easy to follow.",
-        "body": "These examples model how to record decisions and keep a distributed team aligned without more meetings.",
+        "body": "Record decisions and keep a distributed team aligned without more meetings.",
         "sections": [
           { "heading": "Write down decisions", "body": "Record the owner, the choice, the reason, and what would make the team revisit it." },
-          { "heading": "Escalate with context", "body": "Say what is blocked, what you tried, who can unblock it, and when a decision is needed." }
+          { "heading": "Escalate with context", "body": "Say what is blocked, what you tried, who can unblock it, and when a decision is needed." },
+          { "heading": "Hand off the next action", "body": "Name the person who owns the next step and the date by which they need to act. Link the existing issue instead of retelling the whole conversation." }
+        ]
+      }]
+    },
+    {
+      "id": "maintain", "title": "Maintain this guide",
+      "blocks": [{
+        "type": "content-page", "heading": "Keep one home for each answer.",
+        "body": "A short, maintained guide beats five copies of the same policy. Add only the pages a new teammate will actually need.",
+        "sections": [
+          { "heading": "Edit the source in Studio", "body": "Open the Resource Hub draft in Studio. Choose Edit structure, then Pages and navigation. Open a page to rename it or edit its heading and introduction. To change page sections or which pages appear in search, export the blueprint JSON, make the edits, and import the updated draft." },
+          { "heading": "Organize around a task", "body": "Use plain page names people would search for. Keep the page ID stable when you revise a title, and add the ID to the home page’s content-index pages list when a guide is ready. Give each policy one owner and a review date." },
+          { "heading": "Check before sharing", "body": "Search for the policy using a coworker’s wording. Open the result, follow the instructions, and repeat the check in phone preview. Remove fictional examples and private information before using the blueprint with a real team." }
         ]
       }]
     }

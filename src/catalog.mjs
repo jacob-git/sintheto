@@ -11,6 +11,8 @@ const list = (items, maxItems = 100) => ({ type: 'array', minItems: 1, maxItems,
 const kind = { enum: ['bar', 'horizontalBar', 'donut'] };
 const stock = {
   text: ['Static heading and text.', { heading: 'About', body: 'Welcome to this workspace.' }],
+  'content-index': ['Find and browse approved content pages using a same-app search form.',
+    { id: 'guide', heading: 'Find a guide', searchLabel: 'Find by topic', pages: ['first-week', 'policies'] }],
   'content-page': ['Content with an introduction and optional sections.', { heading: 'Help', body: 'Start here.' }],
   form: ['An introduction and an entity creation form.', { id: 'add-item', heading: 'Add an item', entity: 'items' }],
   'browse-detail': ['Desktop table and mobile cards sharing one detail selection.',

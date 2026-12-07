@@ -450,6 +450,9 @@
           "$ref": "#/$defs/contentPageBlock"
         },
         {
+          "$ref": "#/$defs/contentIndexBlock"
+        },
+        {
           "$ref": "#/$defs/formPatternBlock"
         },
         {
@@ -1324,6 +1327,21 @@
         }
       },
       "required": []
+    },
+    "contentIndexBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "content-index" },
+        "id": { "$ref": "#/$defs/id" },
+        "heading": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "\\S" },
+        "searchLabel": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "\\S" },
+        "pages": {
+          "type": "array", "minItems": 1, "maxItems": 24, "uniqueItems": true,
+          "items": { "$ref": "#/$defs/id" }
+        }
+      },
+      "required": ["type", "id", "heading", "searchLabel", "pages"]
     },
     "contentPageBlock": {
       "type": "object",

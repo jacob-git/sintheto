@@ -214,6 +214,31 @@ workspace, server errors, and other capabilities are not fully localized.
 For a working Spanish example, see [Volunteer Signups](../apps/volunteers.json).
 Labels change; record IDs, state IDs, URLs, and rules do not.
 
+### Searching app reference pages
+
+Add a `content-index` block on a regular page to browse and search up to
+24 other regular pages in the same app. List their IDs in browse order.
+Each listed page must have a top-level `content-page` block; the index
+never reads record data, nested blocks, remote sites, or files.
+
+```json
+{
+  "type": "content-index",
+  "id": "resources",
+  "heading": "Find a guide",
+  "searchLabel": "Search by topic",
+  "pages": ["first-week", "access-policy", "agreements"]
+}
+```
+
+The built-in GET form uses a shareable query such as `resources.q=project`.
+Search checks words in the page title, content headings and body text.
+Results link to the page and display an excerpt from its closest matching
+section. Titles and headings rank above body matches. Changes in Studio
+are reflected without building a separate search index. Keep stable page
+IDs to preserve links; the visible titles can change independently. See
+the [Resource Hub starter](../examples/templates/resource-hub.json).
+
 ### Schedules and related records
 
 Entity fields may use `date` (a real calendar date in `YYYY-MM-DD`, years

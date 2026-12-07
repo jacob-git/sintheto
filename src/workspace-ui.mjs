@@ -125,6 +125,18 @@ export const appCss = `
 .entity-mobile-cards li[data-selected]{background:var(--sin-accent-surface)}
 .workflow-register-cards .record-state{margin-left:.45rem}
 
+.content-index-form{display:grid;gap:.35rem;max-width:38rem}
+.content-index-form label{font-weight:650}
+.content-index-controls{display:flex;align-items:center;flex-wrap:wrap;gap:.55rem}
+.content-index-controls input{flex:1 1 12rem;min-width:0}
+.app-body .content-index-controls button{background:var(--sin-accent);color:var(--sin-canvas)}
+.content-index-count{font-size:.85rem}
+.content-index-cards{list-style:none;margin:.7rem 0 0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}
+@media(max-width:38rem){.content-index-cards{grid-template-columns:1fr}}
+.content-index-cards li{padding:1rem;border:1px solid var(--sin-border);border-radius:calc(var(--sin-radius) * .75);background:var(--sin-canvas);min-width:0}
+.content-index-cards h3{margin:0}
+.app-body .content-index-cards .content-index-topic{margin:.4rem 0 0;color:var(--sin-text);font-weight:650;font-size:.84rem}
+.app-body .content-index-cards li p:last-child{margin:.4rem 0 0;font-size:.9rem}
 .content-pattern{display:grid;gap:1rem;min-width:0}
 .content-sections{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:1rem;min-width:0}
 .content-pattern>header{padding:clamp(1.2rem,3.8vw,2.7rem);border:1px solid var(--sin-border);border-radius:var(--sin-radius);background:var(--sin-accent-surface)}
@@ -202,4 +214,6 @@ export const editorialCss = `
 .editorial-app .content-pattern>header{padding:clamp(1.4rem,6vw,4.1rem);background:radial-gradient(ellipse at top right,var(--sin-accent-surface),var(--sin-surface) 88%)}
 .editorial-app .content-pattern>header h2{max-width:20ch;font-size:clamp(2rem,5.5vw,4.15rem);letter-spacing:-.052em}
 .editorial-app .content-pattern>header p{font-size:clamp(1rem,1.8vw,1.15rem)}
+.editorial-app .app-panels:has(.content-index) .content-pattern>header{padding:clamp(1.15rem,3.5vw,2.5rem)}
+.editorial-app .app-panels:has(.content-index) .content-pattern>header h2{max-width:29ch;font-size:clamp(1.8rem,4vw,3.2rem)}
 `;

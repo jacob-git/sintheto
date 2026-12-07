@@ -95,5 +95,21 @@
       "focus": "#7d355a",
       "radius": 18
     }
+  },
+  "resource-hub": {
+    "typography": "humanist",
+    "tokens": {
+      "canvas": "#edf4f8",
+      "navigationSurface": "#e0edf5",
+      "text": "#183344",
+      "muted": "#425d70",
+      "border": "#d0e0ea",
+      "inputBorder": "#617c91",
+      "accent": "#1c607f",
+      "accentSurface": "#dceef7",
+      "accentText": "#174a64",
+      "focus": "#1c607f",
+      "radius": 16
+    }
   }
 }

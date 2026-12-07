@@ -1,6 +1,6 @@
 import { appCss, editorialCss, workspaceCss } from './workspace-ui.mjs';
 import { sinthetoMark } from './ui-design.mjs';
-import { appPages, pagePath, walkBlocks } from './application.mjs';
+import { appPages, indexedContent, pagePath, walkBlocks } from './application.mjs';
 
 import { createPageState } from './page-state.mjs';
 import { defaultPresentation } from './presentation.mjs';
@@ -31,13 +31,19 @@ export function render(app, current, registry, readRecords, record, entityAccess
   const { t } = locale;
   const { formIssue, appPrefix = '', ...dataAccess } = entityAccess ?? {};
   const workflows = new Map();
-  for (const appPage of appPages(app)) {
+  const pages = new Map(appPages(app).map(page => [page.id, page]));
+  for (const appPage of pages.values()) {
     for (const { block } of walkBlocks(appPage.blocks, registry)) {
       if (block.type === 'workflow') workflows.set(block.id, block);
     }
   }
   const context = {
     locale, presentation,
+    contentDocument: id => {
+      const page = pages.get(id);
+      const content = indexedContent(page);
+      return content.length ? { title: page.title, content } : null;
+    },
     workflowStates: id => workflows.get(id)?.states ?? [],
     workflowDefinition: id => workflows.get(id),
     recordSource: current.recordSource,

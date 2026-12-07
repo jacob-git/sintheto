@@ -3,6 +3,13 @@ import { fail } from './validation.mjs';
 // Treat an existing single-page app as a home page without changing its URL.
 export const appPages = app => app.pages ?? [{ id: 'home', title: app.title, blocks: app.blocks }];
 
+export function indexedContent(page) {
+  if (!page || page.recordSource) return [];
+  return page.blocks.filter(block => block.type === 'content-page')
+    .flatMap(block => [block, ...(block.sections ?? [])])
+    .map(({ heading, body }) => ({ heading, body }));
+}
+
 export function* walkBlocks(blocks, registry, parent = 'blocks', depth = 0) {
   if (depth > 8) throw new Error(parent + ': layout nesting exceeds 8 levels');
   for (const [i, block] of blocks.entries()) {
