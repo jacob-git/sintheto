@@ -95,7 +95,10 @@ function workflowGuide(block, path) {
   const restrictions = [];
   if (block.deadline) {
     const policy = block.deadline;
-    restrictions.push(jump([...path, 'deadline'], 'Set a deadline ' + policy.hours + ' hours after submission') +
+    const timing = policy.local
+      ? 'Set a deadline ' + policy.local.days + ' calendar day(s) after submission at ' + policy.local.time + ' in ' + policy.local.timeZone
+      : 'Set a deadline ' + policy.hours + ' hours after submission';
+    restrictions.push(jump([...path, 'deadline'], timing) +
       '<small>' + esc('Tracked in ' + policy.activeStates.map(id => states.get(id)).join(', ') +
         (policy.escalationHours ? '; flag for escalation after ' + policy.escalationHours + ' hours overdue' : '')) + '</small>');
   }

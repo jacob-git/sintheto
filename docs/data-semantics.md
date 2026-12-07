@@ -71,13 +71,18 @@ zone. Forms, stored values and CSV keep those literal representations. A
 local date and time are not enough to resolve a real instant through a
 daylight-saving transition.
 
-Workflow deadlines are different: the runtime persists the UTC instant
-computed from its configured elapsed duration. No local recurring
-schedule is implied by a date or time field.
+Workflow deadlines resolve to a UTC instant at submission. They can use
+elapsed hours or the next specified calendar day and clock time in a
+named zone, such as 5 p.m. tomorrow in America/Chicago. The calendar date
+is taken in that zone, not from the server or browser. A skipped time is
+rejected; a repeated time is rejected unless the definition chooses its
+earlier or later occurrence. Once recorded, the deadline does not change
+when the definition or host zone rules change. Escalation still measures
+elapsed hours after the stored instant. See the
+[deadline definition](app-definition-v1.md#workflow-deadlines).
 
 ## Still open
 
-A recurring local schedule needs a time zone and explicit
-handling of skipped and repeated local times. Calculated fields and report
+One-time workflow deadlines do not provide recurrence, business-day
+calendars, or time zones on entity fields. Calculated fields and report
 totals need a shared evaluator and an explicit policy for missing values.
-These are not implied by existing v1 field types.

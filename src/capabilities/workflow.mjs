@@ -358,7 +358,11 @@ export const workflowCapability = {
       const conflict = checkExclusiveActive(block, result.record, rows);
       if (conflict) return { ...conflict, field: block.exclusiveActive.field };
       const at = now();
-      if (block.deadline) result.record.dueAt = initialDeadline(block, at);
+      if (block.deadline) {
+        const deadline = initialDeadline(block, at);
+        if (deadline.error) return { status: 422, message: deadline.error };
+        result.record.dueAt = deadline.dueAt;
+      }
       const entered = enterDurableState(block, result.record, undefined, at);
       if (entered.error) return entered.error;
       rememberWorkflowStep(block, entered.record, { kind: 'submitted', at, actor });

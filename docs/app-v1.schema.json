@@ -274,6 +274,17 @@
               "minimum": 1,
               "maximum": 8760
             },
+            "local": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "days": { "type": "integer", "minimum": 1, "maximum": 365 },
+                "time": { "type": "string", "minLength": 5, "maxLength": 5, "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$" },
+                "timeZone": { "type": "string", "maxLength": 100, "pattern": "^(?:UTC|[A-Za-z][A-Za-z0-9_+-]*(?:/[A-Za-z][A-Za-z0-9_+-]*)+)$" },
+                "repeatedTime": { "enum": ["reject", "earlier", "later"] }
+              },
+              "required": ["days", "time", "timeZone"]
+            },
             "activeStates": {
               "type": "array",
               "minItems": 1,
@@ -289,9 +300,10 @@
               "maximum": 8760
             }
           },
-          "required": [
-            "hours",
-            "activeStates"
+          "required": ["activeStates"],
+          "oneOf": [
+            { "required": ["hours"] },
+            { "required": ["local"] }
           ]
         },
         "assignment": {

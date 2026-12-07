@@ -1,3 +1,4 @@
+import { localDeadline, validScheduleTime, validScheduleZone } from './local-schedule.mjs';
 import { esc } from './render.mjs';
 import { fail, list, shape } from './validation.mjs';
 
@@ -9,9 +10,24 @@ export function validateDeadline(block, at, states) {
   if (!Object.hasOwn(block, 'deadline')) return;
   const value = block.deadline;
   const where = at + '.deadline';
-  shape(value, ['hours', 'activeStates', 'escalationHours'], where);
+  shape(value, ['hours', 'local', 'activeStates', 'escalationHours'], where);
+  const local = Object.hasOwn(value, 'local');
+  if (local === Object.hasOwn(value, 'hours')) fail(where + ': declare exactly one of hours or local');
+  if (local) {
+    const schedule = value.local;
+    const path = where + '.local';
+    shape(schedule, ['days', 'time', 'timeZone', 'repeatedTime'], path);
+    if (!Number.isInteger(schedule.days) || schedule.days < 1 || schedule.days > 365) {
+      fail(path + '.days: use whole calendar days from 1 to 365');
+    }
+    if (!validScheduleTime(schedule.time)) fail(path + '.time: use 24-hour HH:mm');
+    if (!validScheduleZone(schedule.timeZone)) fail(path + '.timeZone: use a named time zone such as America/Chicago or UTC');
+    if (Object.hasOwn(schedule, 'repeatedTime') && !['reject', 'earlier', 'later'].includes(schedule.repeatedTime)) {
+      fail(path + '.repeatedTime: use reject, earlier or later');
+    }
+  }
   for (const key of ['hours', 'escalationHours']) {
-    if (key === 'escalationHours' && !Object.hasOwn(value, key)) continue;
+    if (!Object.hasOwn(value, key)) continue;
     if (!Number.isInteger(value[key]) || value[key] < 1 || value[key] > maxDeadlineHours) {
       fail(where + '.' + key + ': use whole hours from 1 to ' + maxDeadlineHours);
     }
@@ -22,7 +38,9 @@ export function validateDeadline(block, at, states) {
   }
 }
 
-export const initialDeadline = (block, at) => at + block.deadline.hours * hour;
+export const initialDeadline = (block, at) => block.deadline.local
+  ? localDeadline(at, block.deadline.local)
+  : { dueAt: at + block.deadline.hours * hour };
 
 export function deadlineStatus(block, record, at) {
   if (!block.deadline || !validDeadline(record.dueAt) || !block.deadline.activeStates.includes(record.state)) return '';

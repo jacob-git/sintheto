@@ -289,12 +289,33 @@ Set a submission deadline in elapsed UTC hours:
 
 The server stores each new ticket's due time at submission. Handoffs,
 resolution, and reopening keep that original time; changing the blueprint
-duration only affects new tickets. Existing records without a deadline show
+policy only affects new tickets. Existing records without a deadline show
 **No deadline recorded** rather than getting an invented value. The deadline
 becomes overdue at the stored instant and **Needs escalation** at the
 optional number of hours past that instant. Neither status is shown in
 states outside `activeStates`. Both hour settings accept whole numbers
 from 1 to 8,760 and do not count business hours or holidays.
+
+For a business-clock cutoff, use `local` instead of `hours`:
+
+```json
+"deadline": {
+  "local": { "days": 1, "time": "17:00", "timeZone": "America/Chicago" },
+  "activeStates": ["new", "assigned", "in-progress"],
+  "escalationHours": 12
+}
+```
+
+This example means 5 p.m. on the next calendar day in Chicago, even when
+the elapsed time differs across a daylight-saving change. Specify 1 to 365
+calendar days, a 24-hour `HH:mm` time, and a named IANA time zone (or
+`UTC`) supported by the host. If the target clock time is skipped,
+submission fails without recording a ticket. If the clock time repeats,
+the default is also to reject submission; set `"repeatedTime": "earlier"`
+or `"repeatedTime": "later"` to select one occurrence explicitly. The
+resulting instant is stored and displayed in UTC; escalation continues to
+count elapsed hours. This is a one-time deadline, not a holiday calendar,
+recurring schedule, timer or notification.
 
 Turn on `queueFilters` to expose the Deadline filter. **Overdue** includes
 work needing escalation. **Needs escalation** shows only work beyond the

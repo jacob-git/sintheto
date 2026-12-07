@@ -106,3 +106,77 @@ test('deadline policy requires bounded UTC hours and distinct existing active st
     assert.throws(() => validate(draft, registry), message);
   }
 });
+
+test('local deadline policies require exactly one schedule and validate its calendar inputs', async () => {
+  const { definition } = await loadStarter(id);
+  const registry = createBuiltinRegistry();
+  const activeStates = ['new'];
+  const local = { days: 1, time: '17:00', timeZone: 'America/Chicago' };
+  const setDeadline = deadline => {
+    definition.pages.find(page => page.id === 'queue').blocks[0].deadline = deadline;
+    return validate(definition, registry);
+  };
+  assert.doesNotThrow(() => setDeadline({ local, activeStates }));
+  for (const [deadline, message] of [
+    [{ local, hours: 24, activeStates }, /exactly one/],
+    [{ activeStates }, /exactly one/],
+    [{ local: { ...local, timeZone: '+05:30' }, activeStates }, /named time zone/],
+    [{ local: { ...local, timeZone: 'America/Nowhere' }, activeStates }, /named time zone/],
+    [{ local: { ...local, days: 0 }, activeStates }, /calendar days/],
+    [{ local: { ...local, time: '24:00' }, activeStates }, /HH:mm/],
+    [{ local: { ...local, repeatedTime: 'guess' }, activeStates }, /reject, earlier or later/]
+  ]) assert.throws(() => setDeadline(deadline), message);
+});
+
+test('local deadlines use the business date, reject skipped times and resolve repeated times explicitly', async t => {
+  const { definition } = await loadStarter(id);
+  const root = await mkdtemp(join(tmpdir(), 'sintheto-local-deadline-'));
+  const storage = createFileStorage(root);
+  let now;
+  const block = definition.pages.find(page => page.id === 'queue').blocks[0];
+  const server = createAppServer({ storage, getDefinitions: () => ({ apps: new Map([[id, definition]]) }), workflow: { now: () => now } });
+  const listening = once(server, 'listening');
+  server.listen(0, '127.0.0.1');
+  await listening;
+  t.after(async () => {
+    await new Promise(resolve => server.close(resolve));
+    await rm(root, { recursive: true, force: true });
+  });
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const rows = () => storage.read('workflow', id, 'tickets');
+  async function submit(text, at, schedule, expected) {
+    now = Date.parse(at);
+    block.deadline = { local: { days: 1, timeZone: 'America/Chicago', ...schedule }, activeStates: ['new'] };
+    const before = rows().length;
+    const response = await fetch(origin + postTo, { method: 'POST', headers: { origin },
+      body: new URLSearchParams({ text, category: 'Hardware', team: 'Facilities', priority: 'Routine', dueAt: '1' }),
+      redirect: 'manual' });
+    const body = await response.text();
+    if (expected instanceof RegExp) {
+      assert.equal(response.status, 422, body);
+      assert.match(body, expected);
+      assert.equal(rows().length, before);
+      return;
+    }
+    assert.equal(response.status, 303, body);
+    const saved = rows().find(row => row.text === text);
+    assert.equal(saved.dueAt, Date.parse(expected));
+    return saved;
+  }
+  // Already Sunday UTC, but still Saturday evening at the site.
+  const saved = await submit('Close at local five', '2026-03-08T03:30:00Z', { time: '17:00' }, '2026-03-08T22:00:00Z');
+  await submit('Missing clock time', '2026-03-08T03:30:00Z', { time: '02:30' }, /local time that does not exist/);
+  const fold = '2026-10-31T20:00:00Z';
+  await submit('Repeated clock time', fold, { time: '01:30' }, /repeated local time/);
+  await submit('First clock time', fold, { time: '01:30', repeatedTime: 'earlier' }, '2026-11-01T06:30:00Z');
+  await submit('Second clock time', fold, { time: '01:30', repeatedTime: 'later' }, '2026-11-01T07:30:00Z');
+  await submit('Thirty-minute fall back', '2026-04-04T02:00:00Z',
+    { timeZone: 'Australia/Lord_Howe', time: '01:45', repeatedTime: 'later' }, '2026-04-04T15:15:00Z');
+  await submit('Forty-five-minute zone at midnight', '2026-12-31T15:00:00Z',
+    { timeZone: 'Asia/Kathmandu', time: '00:00' }, '2026-12-31T18:15:00Z');
+
+  // A blueprint edit must not retroactively shift already written tickets.
+  const detail = await fetch(origin + '/' + id + '/request/' + saved.id);
+  assert.equal(detail.status, 200);
+  assert.match(await detail.text(), /datetime="2026-03-08T22:00:00.000Z"/);
+});
