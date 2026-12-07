@@ -17,3 +17,4 @@ export { compatibilityMatrix, diagnoseCompatibility } from './compatibility.mjs'
 export { createLocalAudit, createProductionAudit, traceReleaseAndActions } from './audit.mjs';
 export { createCoordinatedStorage, StorageConflictError, WorkerLeaseError } from './storage-coordinated.mjs';
 export { createWorkspaceAdmin } from './workspace-admin.mjs';
+export { createIncidentMonitor } from './observability.mjs';

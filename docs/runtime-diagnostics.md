@@ -23,4 +23,4 @@ external sink if you need reliable retention.
 
 Use the [scale benchmark](runtime-benchmark.md) for local HTTP
 comparisons. Set targets from the pilot workload before using these
-numbers as a deployment capacity decision.
+numbers as a deployment capacity decision. See the [operations runbook](operations-runbook.md) for `x-correlation-id` tracing, `createIncidentMonitor` alerting, health checks, and backup recovery targets.

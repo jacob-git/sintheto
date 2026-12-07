@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { canReadApp, canWriteApp, checkedActor, filterWorkflowRecords } from './access.mjs';
 import { createServer } from 'node:http';
 import { performance } from 'node:perf_hooks';
@@ -62,14 +63,16 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
     try { Promise.resolve(onDiagnostic(Object.freeze(event))).catch(() => {}); }
     catch { /* An optional observer must not change runtime behavior. */ }
   };
-  const definitionsFor = async source => {
+  const definitionsFor = async (source, correlationId = null) => {
     try {
       const result = await getDefinitions();
-      if (onDiagnostic && result.errors?.length) report({ type: 'definitions.skipped', source, count: result.errors.length });
+      if (onDiagnostic && result.errors?.length) {
+        report({ type: 'definitions.skipped', source, count: result.errors.length, ...(correlationId ? { correlationId } : {}) });
+      }
       return result;
     } catch (error) {
       if (onDiagnostic) report({ type: 'definitions.unavailable', source,
-        failure: error instanceof DefinitionLimitError ? 'capacity' : 'load' });
+        failure: error instanceof DefinitionLimitError ? 'capacity' : 'load', ...(correlationId ? { correlationId } : {}) });
       throw error;
     }
   };
@@ -93,10 +96,15 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
   let pending = 0;
   const handleRequest = async (req, res) => {
     let observedApp, observedAction;
+    const rawCorrelation = req.headers['x-correlation-id'];
+    const correlationId = typeof rawCorrelation === 'string' && /^[a-zA-Z0-9._-]{4,64}$/.test(rawCorrelation.trim())
+      ? rawCorrelation.trim()
+      : randomUUID();
+    res.setHeader('x-correlation-id', correlationId);
     if (onDiagnostic) {
       const started = performance.now();
       res.once('close', () => report({
-        type: 'http.request', method: ['GET', 'POST'].includes(req.method) ? req.method : 'OTHER',
+        type: 'http.request', correlationId, method: ['GET', 'POST'].includes(req.method) ? req.method : 'OTHER',
         status: res.writableFinished ? res.statusCode : null, elapsedMs: performance.now() - started,
         app: observedApp ?? null, action: observedAction ?? null
       }));
@@ -158,7 +166,7 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
       }
       if (appPrefix && !draftRoute) return problem(res, 404, 'Page not found.');
       const segments = url.pathname.slice(appPrefix.length).split('/').filter(Boolean);
-      const definitions = await definitionsFor('request');
+      const definitions = await definitionsFor('request', correlationId);
       if (req.method === 'GET' && !segments.length) {
         const visible = new Map([...definitions.apps].filter(([, app]) => canReadApp(app, actor)));
         const blueprints = new Map([...visible.values()].filter(shared).map(app => [app.id, blueprintsPath + '/' + app.id]));
@@ -266,7 +274,7 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
       });
       if (result?.status) {
         if (onDiagnostic && block.type === 'workflow') report({
-          type: 'workflow.rejected', app: app.id, action: block.id, status: result.status
+          type: 'workflow.rejected', correlationId, app: app.id, action: block.id, status: result.status
         });
         if (block.type === 'workflow' && [409, 422].includes(result.status)) {
           return renderPage(result.status, intakePage ?? page, undefined, { blockId, recordId: actionSegments[0], data, error: result });
@@ -283,7 +291,7 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
       if (writeAudit) {
         try {
           await writeAudit({
-            type: 'action.completed', at: new Date(now()).toISOString(), actor: actor?.id ?? null,
+            type: 'action.completed', correlationId, at: new Date(now()).toISOString(), actor: actor?.id ?? null,
             app: app.id, action: block.id, release: definitions.releaseId ?? null, definition: fingerprint(app)
           });
         } catch { console.error('Sintheto: could not write action audit event.'); }
