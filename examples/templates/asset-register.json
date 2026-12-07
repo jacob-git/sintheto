@@ -5,48 +5,202 @@
   "presentation": "workspace",
   "entities": [
     {
-      "id": "sites", "label": "Operating locations",
+      "id": "sites",
+      "label": "Operating locations",
       "fields": [
-        { "id": "name", "label": "Location name", "type": "text", "required": true },
-        { "id": "area", "label": "Region", "type": "text", "required": true }
+        {"id": "name", "label": "Location name", "type": "text", "required": true},
+        {"id": "area", "label": "Region", "type": "text", "required": true}
       ]
     },
     {
-      "id": "assets", "label": "Equipment register",
+      "id": "assets",
+      "label": "Equipment register",
       "fields": [
-        { "id": "name", "label": "Equipment name", "type": "text", "required": true },
-        { "id": "tag", "label": "Asset tag", "type": "text", "required": true },
-        { "id": "site", "label": "Operating location", "type": "reference", "target": "sites", "required": true },
-        { "id": "owner", "label": "Responsible team", "type": "text", "required": true },
-        { "id": "available", "label": "Ready for use", "type": "boolean", "default": true },
-        { "id": "notes", "label": "Condition notes", "type": "text" }
-      ]
+        {"id": "tag", "label": "Tag", "type": "text", "required": true},
+        {"id": "name", "label": "Equipment", "type": "text", "required": true},
+        {"id": "site", "label": "Location", "type": "reference", "target": "sites", "required": true},
+        {"id": "owner", "label": "Responsible team", "type": "text", "required": true},
+        {"id": "available", "label": "Dispatch enabled", "type": "boolean", "default": true},
+        {"id": "notes", "label": "Condition notes", "type": "text"}
+      ],
+      "unique": [["tag"]]
     }
   ],
   "pages": [
     {
-      "id": "home", "title": "Browse equipment",
-      "selections": [{ "id": "asset", "entity": "assets" }],
+      "id": "home",
+      "title": "Browse equipment",
+      "selections": [{"id": "asset", "entity": "assets"}],
       "blocks": [
-        { "type": "content-page", "heading": "Know what is ready before you dispatch.", "body": "Find equipment by tag or team, verify where it is assigned, and review its recorded condition before planning work." },
         {
-          "type": "browse-detail", "id": "equipment", "entity": "assets", "selection": "asset",
-          "list": { "heading": "Equipment register", "columns": ["name", "tag", "site", "available"], "search": ["name", "tag", "owner"], "filters": ["available"], "sort": ["name", "tag"], "pageSize": 8 },
-          "detail": { "heading": "Equipment detail", "fields": ["name", "tag", "site", "owner", "available", "notes"] }
+          "type": "operations-overview",
+          "eyebrow": "EQUIPMENT OPERATIONS · DISPATCH",
+          "heading": "Know what is ready before you dispatch.",
+          "body": "Find equipment by asset tag, check who owns it, and see which repairs are holding it out of service.",
+          "source": "repairs",
+          "links": [
+            {"page": "report", "label": "Report an issue"},
+            {"page": "repairs", "label": "Review repair queue"},
+            {"page": "history", "label": "Open repair history"}
+          ],
+          "metrics": [
+            {"label": "Open repair orders", "states": ["reported", "in-repair", "verification"]},
+            {"label": "Awaiting verification", "states": ["verification"]},
+            {"label": "Returned to service", "states": ["released"]}
+          ]
+        },
+        {
+          "type": "browse-detail",
+          "id": "equipment",
+          "entity": "assets",
+          "selection": "asset",
+          "list": {
+            "heading": "Equipment register",
+            "columns": ["name", "tag", "site"],
+            "search": ["name", "tag", "owner"],
+            "filters": ["site"],
+            "compactFilters": true,
+            "sort": ["name", "tag"],
+            "pageSize": 8
+          },
+          "detail": {"heading": "Equipment detail", "fields": ["name", "tag", "site", "owner", "available", "notes"]},
+          "availability": {
+            "source": "repairs",
+            "label": "Dispatch status",
+            "ready": "Available",
+            "held": "On repair hold",
+            "enabledField": "available",
+            "disabled": "Dispatch disabled"
+          }
         }
       ]
     },
     {
-      "id": "register", "title": "Add equipment",
-      "blocks": [{
-        "type": "form", "id": "register-asset", "heading": "Register equipment", "entity": "assets",
-        "intro": "Choose a valid location. The runtime checks the relationship before saving the record."
-      }]
+      "id": "report",
+      "title": "Report an issue",
+      "blocks": [
+        {
+          "type": "text",
+          "heading": "Report an equipment issue",
+          "body": "Choose the tag printed on the equipment and describe what failed. Submitting a report holds the asset out of dispatch until the repair is verified."
+        },
+        {"type": "workflow-intake", "source": "repairs", "heading": "New repair order"}
+      ]
     },
     {
-      "id": "locations", "title": "Locations",
+      "id": "repairs",
+      "title": "Repair queue",
       "blocks": [
-        { "type": "form", "id": "add-site", "heading": "Add an operating location", "entity": "sites", "intro": "Create the location first, then assign equipment to it from the register." }
+        {
+          "type": "text",
+          "heading": "Work an issue through to release",
+          "body": "Start the repair, request verification, then record the check that was performed. Return the work to repair if verification fails."
+        },
+        {
+          "type": "workflow",
+          "id": "repairs",
+          "heading": "Equipment repair queue",
+          "fieldLabel": "Issue summary",
+          "initial": "reported",
+          "pageSize": 10,
+          "queueFilters": true,
+          "compactDecisions": true,
+          "intakePage": "report",
+          "detailPage": "work-order",
+          "referenceFields": [{"id": "asset", "label": "Asset tag", "target": "assets", "required": true}],
+          "textFields": [{"id": "priority", "label": "Repair priority", "required": true, "choices": ["Routine", "Urgent"]}],
+          "exclusiveActive": {"field": "asset", "states": ["reported", "in-repair", "verification"]},
+          "states": [
+            {"id": "reported", "label": "Reported", "next": ["in-repair"]},
+            {"id": "in-repair", "label": "In repair", "next": ["verification"]},
+            {"id": "verification", "label": "Awaiting verification", "next": ["released", "in-repair"]},
+            {"id": "released", "label": "Returned to service"}
+          ],
+          "decisionActions": [
+            {"id": "start-repair", "label": "Start repair", "from": "reported", "to": "in-repair"},
+            {
+              "id": "request-verification",
+              "label": "Request verification",
+              "from": "in-repair",
+              "to": "verification",
+              "reasonLabel": "Repair work completed"
+            },
+            {
+              "id": "return-to-repair",
+              "label": "Send back to repair",
+              "from": "verification",
+              "to": "in-repair",
+              "reasonLabel": "Reason verification failed"
+            },
+            {
+              "id": "release-equipment",
+              "label": "Record return to service",
+              "from": "verification",
+              "to": "released",
+              "reasonLabel": "Verification note"
+            }
+          ],
+          "events": {
+            "transitioned": [
+              {
+                "type": "if",
+                "when": {"op": "state-is", "state": "released"},
+                "then": [
+                  {
+                    "type": "require",
+                    "when": {"op": "reference-present", "field": "asset"},
+                    "message": "Restore the linked equipment record before returning it to service."
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "history",
+      "title": "Repair history",
+      "blocks": [
+        {
+          "type": "records",
+          "heading": "Repair work orders",
+          "source": "repairs",
+          "detailPage": "work-order",
+          "columns": ["asset", "priority"]
+        }
+      ]
+    },
+    {
+      "id": "work-order",
+      "title": "Repair order detail",
+      "recordSource": "repairs",
+      "blocks": [{"type": "record", "heading": "Repair order", "columns": ["asset", "priority"]}]
+    },
+    {
+      "id": "register",
+      "title": "Add equipment",
+      "blocks": [
+        {
+          "type": "form",
+          "id": "register-asset",
+          "heading": "Register equipment",
+          "entity": "assets",
+          "intro": "Use the tag printed on the equipment. Dispatch disabled keeps an item out of use even after its repair is closed."
+        }
+      ]
+    },
+    {
+      "id": "locations",
+      "title": "Locations",
+      "blocks": [
+        {
+          "type": "form",
+          "id": "add-site",
+          "heading": "Add an operating location",
+          "entity": "sites",
+          "intro": "Create the location first, then assign equipment to it from the register."
+        }
       ]
     }
   ]

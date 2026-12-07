@@ -62,5 +62,21 @@
       "focus": "#994525",
       "radius": 18
     }
+  },
+  "asset-register": {
+    "density": "compact",
+    "tokens": {
+      "canvas": "#f2f4eb",
+      "navigationSurface": "#e5ead9",
+      "text": "#243421",
+      "muted": "#4e5e49",
+      "border": "#d5decb",
+      "inputBorder": "#697b62",
+      "accent": "#3d6029",
+      "accentSurface": "#e4edd9",
+      "accentText": "#304923",
+      "focus": "#3d6029",
+      "radius": 10
+    }
   }
 }

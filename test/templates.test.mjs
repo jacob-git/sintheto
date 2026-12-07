@@ -156,7 +156,7 @@ test('Studio starter apps are selectable, interactive, editable, and export only
   assert.equal([...detailPage.matchAll(/Assignee changed/g)].length, 2);
 
   assert.equal((await use('asset-register', 2)).status, 303);
-  const assets = await get('/asset-register?equipment.filter-available=false');
+  const assets = await get('/asset-register?equipment.availability=held');
   assert.match(assets, /Portable inspection camera/);
   assert.doesNotMatch(assets, /Thermal label printer/);
   const detail = assets.match(/href="(\/asset-register\?[^"]+selection%3Aasset[^"]+)"/)[1].replaceAll('&amp;', '&');

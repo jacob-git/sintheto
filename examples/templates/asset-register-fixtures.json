@@ -1,11 +1,121 @@
 [
-  { "scope": "entity", "collection": "sites", "rows": [
-    { "id": "30000000-0000-4000-8000-000000000001", "values": { "name": "North Distribution Hub", "area": "North" } },
-    { "id": "30000000-0000-4000-8000-000000000002", "values": { "name": "Riverside Service Center", "area": "Central" } }
-  ] },
-  { "scope": "entity", "collection": "assets", "rows": [
-    { "id": "31000000-0000-4000-8000-000000000001", "values": { "name": "RFID scanner kit", "tag": "KIT-086", "site": "30000000-0000-4000-8000-000000000001", "owner": "Receiving", "available": true, "notes": "Includes charging cradle and one spare battery." } },
-    { "id": "31000000-0000-4000-8000-000000000002", "values": { "name": "Portable inspection camera", "tag": "CAM-214", "site": "30000000-0000-4000-8000-000000000002", "owner": "Field Maintenance", "available": false, "notes": "Awaiting cable replacement. Use CAM-102 for the next inspection." } },
-    { "id": "31000000-0000-4000-8000-000000000003", "values": { "name": "Thermal label printer", "tag": "PRN-119", "site": "30000000-0000-4000-8000-000000000001", "owner": "Dispatch", "available": true, "notes": "Calibrated for standard shipping labels." } }
-  ] }
+  {
+    "scope": "entity",
+    "collection": "sites",
+    "rows": [
+      {"id": "30000000-0000-4000-8000-000000000001", "values": {"name": "North Distribution Hub", "area": "North"}},
+      {
+        "id": "30000000-0000-4000-8000-000000000002",
+        "values": {"name": "Riverside Service Center", "area": "Central"}
+      }
+    ]
+  },
+  {
+    "scope": "entity",
+    "collection": "assets",
+    "rows": [
+      {
+        "id": "31000000-0000-4000-8000-000000000001",
+        "values": {
+          "name": "RFID scanner kit",
+          "tag": "KIT-086",
+          "site": "30000000-0000-4000-8000-000000000001",
+          "owner": "Receiving",
+          "available": true,
+          "notes": "Includes charging cradle and one spare battery."
+        }
+      },
+      {
+        "id": "31000000-0000-4000-8000-000000000002",
+        "values": {
+          "name": "Portable inspection camera",
+          "tag": "CAM-214",
+          "site": "30000000-0000-4000-8000-000000000002",
+          "owner": "Field Maintenance",
+          "available": true,
+          "notes": "Awaiting cable replacement. Use CAM-102 for the next inspection."
+        }
+      },
+      {
+        "id": "31000000-0000-4000-8000-000000000003",
+        "values": {
+          "name": "Thermal label printer",
+          "tag": "PRN-119",
+          "site": "30000000-0000-4000-8000-000000000001",
+          "owner": "Dispatch",
+          "available": true,
+          "notes": "Calibrated for standard shipping labels."
+        }
+      },
+      {
+        "id": "31000000-0000-4000-8000-000000000004",
+        "values": {
+          "name": "Bench barcode scanner",
+          "tag": "SCN-302",
+          "site": "30000000-0000-4000-8000-000000000002",
+          "owner": "Training",
+          "available": false,
+          "notes": "Reserved for bench training; not eligible for dispatch."
+        }
+      }
+    ]
+  },
+  {
+    "scope": "workflow",
+    "collection": "repairs",
+    "rows": [
+      {
+        "id": "32000000-0000-4000-8000-000000000001",
+        "text": "CAM-214: Intermittent camera feed",
+        "state": "in-repair",
+        "values": {"asset": "31000000-0000-4000-8000-000000000002", "priority": "Routine"},
+        "history": [
+          {"kind": "submitted", "at": "2026-12-04T16:20:00.000Z", "to": "reported"},
+          {
+            "kind": "decision",
+            "at": "2026-12-04T17:00:00.000Z",
+            "from": "reported",
+            "to": "in-repair",
+            "action": "start-repair",
+            "label": "Start repair"
+          }
+        ]
+      },
+      {
+        "id": "32000000-0000-4000-8000-000000000002",
+        "text": "KIT-086: Charging cradle replaced",
+        "state": "released",
+        "values": {"asset": "31000000-0000-4000-8000-000000000001", "priority": "Routine"},
+        "history": [
+          {"kind": "submitted", "at": "2026-12-01T14:45:00.000Z", "to": "reported"},
+          {
+            "kind": "decision",
+            "at": "2026-12-01T16:10:00.000Z",
+            "from": "reported",
+            "to": "in-repair",
+            "action": "start-repair",
+            "label": "Start repair"
+          },
+          {
+            "kind": "decision",
+            "at": "2026-12-01T18:00:00.000Z",
+            "from": "in-repair",
+            "to": "verification",
+            "action": "request-verification",
+            "label": "Request verification",
+            "reason": "Replaced cradle and confirmed the charge indicator."
+          },
+          {
+            "kind": "decision",
+            "at": "2026-12-01T19:25:00.000Z",
+            "from": "verification",
+            "to": "released",
+            "action": "release-equipment",
+            "label": "Record return to service",
+            "reason": "Verified both the cradle and a full battery cycle."
+          }
+        ]
+      }
+    ]
+  }
 ]

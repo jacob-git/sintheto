@@ -281,7 +281,22 @@ This policy is not compatible with automatic workflow timers in v1.
 An entity-list can declare
 `availability: { "source": "repairs", "label": "Availability", "ready": "Available", "held": "On hold" }`.
 The source workflow's exclusive reference must target the list's entity.
-The runtime computes the label and filter from active records. A read-only
+For a restricted workflow, only reviewers with full record visibility
+can see or filter the derived status. A hidden repair never makes an
+asset look available to other roles. The runtime computes
+the label and filter from active records. Add `enabledField` with a
+boolean field ID and a `disabled` label to keep an item out of use after its
+hold clears. An open work order takes priority; without one, only a true
+value (or a declared true default for a missing value) is ready.
+
+Put the same `availability` object on a `browse-detail` block to show one
+status in its table, phone cards, and selected record. A standalone
+`entity-detail` can use it too. The [Asset Register starter](../examples/templates/asset-register.json)
+uses the existing repair workflow and typed asset tags. It records why
+a repair passed or failed verification without asking users to separately
+set the equipment status after a repair.
+
+A read-only
 list may use `presentation: "adaptive"` for cards on phones and a desktop table.
 Set `"compactFilters": true` to put secondary filters and sorting behind
 a native disclosure while keeping search visible. The disclosure shows the

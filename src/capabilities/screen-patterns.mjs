@@ -40,19 +40,20 @@ export const formPatternCapability = {
 };
 
 function browseParts(block) {
-  const { list: options, detail } = block;
+  const { list: options, detail, availability } = block;
+  const shared = Object.hasOwn(block, 'availability') ? { availability } : {};
   return [
     { type: 'entity-list', id: block.id, entity: block.entity, selection: block.selection, presentation: 'adaptive',
-      ...options },
-    { type: 'entity-detail', selection: block.selection, backLabel: 'Back to results', ...detail }
+      ...options, ...shared },
+    { type: 'entity-detail', selection: block.selection, backLabel: 'Back to results', ...detail, ...shared }
   ];
 }
 
 export const browseDetailCapability = {
   validate(block, at) {
-    shape(block, ['type', 'id', 'entity', 'selection', 'list', 'detail'], at);
+    shape(block, ['type', 'id', 'entity', 'selection', 'list', 'detail', 'availability'], at);
     id(block.id, at + '.id'); id(block.entity, at + '.entity'); id(block.selection, at + '.selection');
-    shape(block.list, ['heading', 'columns', 'search', 'filters', 'sort', 'pageSize', 'calculatedTotals'], at + '.list');
+    shape(block.list, ['heading', 'columns', 'search', 'filters', 'sort', 'pageSize', 'calculatedTotals', 'compactFilters'], at + '.list');
     shape(block.detail, ['heading', 'fields'], at + '.detail');
     if (!Object.hasOwn(block.list, 'heading') || !Object.hasOwn(block.detail, 'heading')) fail(at + ': list and detail each need a heading');
   },

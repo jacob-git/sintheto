@@ -59,10 +59,17 @@ test('guide asks who may release equipment, reports target gaps, and opens an au
   const board = await (await get(id + '/equipment', staff)).text();
   assert.match(board, /North Building/);
   assert.ok(board.includes(secondBuilding));
+  assert.match(board, /<td>Not available to this role<\/td>/);
+  assert.doesNotMatch(board, /<td>(?:Available|On hold)<\/td>|name="availability-board.availability"/);
+  const filtered = await (await get(id + '/equipment?availability-board.availability=ready', staff)).text();
+  assert.match(filtered, /<td>Not available to this role<\/td>/);
   assert.match(await (await get('/__sintheto/preview', staff)).text(), /Multi-building Maintenance Desk/);
   const close = { current: 'release-review', next: 'released', approved: 'yes' };
   assert.equal((await post(id + '/repairs/' + recordId, close, staff)).status, 403);
   const lead = await identity('demo-maintenance-supervisor');
+  const fullBoard = await (await get(id + '/equipment', lead)).text();
+  assert.match(fullBoard, /<td>On hold<\/td>/);
+  assert.match(fullBoard, /<td>Available<\/td>/);
   const decisionPath = id + '/repairs/' + recordId;
   const queue = await (await get(id + '/queue', lead)).text();
   assert.equal((await post(decisionPath, workflowFields(queue, decisionPath, close), lead)).status, 303);

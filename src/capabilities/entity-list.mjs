@@ -1,3 +1,4 @@
+import { entityAvailability, validateAvailability, validateAvailabilitySource } from '../entity-availability.mjs';
 import { isCalculated, projectEntityValues } from '../entity-calculation.mjs';
 import { pagePath } from '../application.mjs';
 import { createEntityOperations, entityRevision, entityRevisionField, listEntityRecords, missingReference } from '../entity-operations.mjs';
@@ -66,12 +67,7 @@ export const entityListCapability = {
     if (Object.hasOwn(block, 'presentation') && block.presentation !== 'adaptive') fail(at + ': unsupported list presentation');
     if (block.compactFilters !== undefined && typeof block.compactFilters !== 'boolean') fail(at + ': compactFilters must be true or false');
     if (block.presentation === 'adaptive' && block.editable) fail(at + ': adaptive lists cannot edit');
-    if (Object.hasOwn(block, 'availability')) {
-      const config = block.availability;
-      shape(config, ['source', 'label', 'ready', 'held'], at + '.availability');
-      id(config.source, at + '.availability.source');
-      for (const key of ['label', 'ready', 'held']) text(config[key], at + '.availability.' + key);
-    }
+    if (Object.hasOwn(block, 'availability')) validateAvailability(block.availability, at + '.availability');
     if (block.editable !== undefined && typeof block.editable !== 'boolean') fail(at + ': editable must be true or false');
   },
   validateLinks(block, { entities, selections, workflows, at }) {
@@ -80,11 +76,7 @@ export const entityListCapability = {
     if (block.selection && selections.get(block.selection)?.entity !== block.entity) {
       fail(at + ': list must bind a selection for the same entity on this page');
     }
-    if (block.availability) {
-      const workflow = workflows.get(block.availability.source);
-      const ref = workflow?.referenceFields?.find(field => field.id === workflow.exclusiveActive?.field);
-      if (ref?.target !== block.entity) fail(at + ': availability requires a workflow with exclusiveActive for the same entity');
-    }
+    if (block.availability) validateAvailabilitySource(block.availability, entity, workflows, at + '.availability');
     const fields = new Map(entity.fields.map(field => [field.id, field]));
     for (const key of ['columns', ...optionalLists]) {
       for (const column of block[key] ?? []) {
@@ -126,17 +118,10 @@ export const entityListCapability = {
     const rawPage = current('page');
     const page = /^\d{1,7}$/.test(rawPage) ? Number(rawPage) : 1;
     const status = block.availability;
-    const active = new Set();
-    if (status) {
-      const policy = context.workflowDefinition(status.source).exclusiveActive;
-      for (const record of context.readRecords(status.source)) {
-        if (policy.states.includes(record.state)) active.add(record.values?.[policy.field]);
-      }
-    }
-    const state = row => active.has(row.id) ? 'held' : 'ready';
-    const availability = status && ['held', 'ready'].includes(current('availability')) ? current('availability') : '';
+    const policy = status && entityAvailability(status, entity, context);
+    const availability = policy?.keys.includes(current('availability')) ? current('availability') : '';
     const project = projectEntityValues(entity);
-    const rows = context.readEntity(entity.id).filter(row => !availability || state(row) === availability)
+    const rows = context.readEntity(entity.id).filter(row => !availability || policy.state(row) === availability)
       .map(row => ({ ...row, values: project(row.values) }));
 
     const results = listEntityRecords(rows, {
@@ -184,8 +169,8 @@ export const entityListCapability = {
         }
         return '<label>' + label + '<input name="' + name('filter-' + key) + '" value="' + esc(value) + '" maxlength="100"></label>';
       }),
-      status ? '<label>Filter by ' + esc(status.label) + '<select name="' + name('availability') + '"><option value="">All</option>' +
-        ['ready', 'held'].map(key => '<option value="' + key + '"' + selected(availability, key) + '>' + esc(status[key]) + '</option>').join('') +
+      policy?.keys.length ? '<label>Filter by ' + esc(status.label) + '<select name="' + name('availability') + '"><option value="">All</option>' +
+        policy.keys.map(key => '<option value="' + key + '"' + selected(availability, key) + '>' + esc(status[key]) + '</option>').join('') +
         '</select></label>' : '',
       block.sort ? '<label>Sort by <select name="' + name('sort') + '"><option value="">As entered</option>' +
         block.sort.map(key => '<option value="' + key + '"' + selected(sort, key) + '>' + esc(fields.get(key).label) + '</option>').join('') +
@@ -196,7 +181,7 @@ export const entityListCapability = {
     const visibleRows = results.rows.map(row => Object.freeze({
       selected: row.id === selectedId,
       cells: Object.freeze([...columns.map(field => entityDisplayText(field, row.values[field.id], context)),
-        ...(status ? [status[state(row)]] : [])]),
+        ...(status ? [policy.label(row)] : [])]),
       href: block.selection ? context.pageState.href(block.selection, row.id) : hrefFor({ record: row.id }),
       linkLabel: 'View record ' + (row.values[columns[0].id] ?? row.id)
     }));
@@ -224,7 +209,7 @@ export const entityListCapability = {
     const detail = found ? '<section class="entity-detail"><h3>Record details</h3>' + conflict + '<a href="' + link({ record: '' }) +
       '">Close details</a><dl>' + entity.fields.map(field => '<dt>' + esc(field.label) + '</dt><dd>' +
       entityDisplayValue(field, foundValues[field.id], context) + '</dd>').join('') +
-      (status ? '<dt>' + esc(status.label) + '</dt><dd>' + esc(status[state(found)]) + '</dd>' : '') + '</dl>' +
+      (status ? '<dt>' + esc(status.label) + '</dt><dd>' + esc(policy.label(found)) + '</dd>' : '') + '</dl>' +
       (block.editable ? '<form method="post" action="' + appPrefix + '/' + appId + '/' + block.id + '/' + esc(found.id) + esc(entityListReturnQuery(block, query)) + '">' +
         '<input type="hidden" name="' + entityRevisionField + '" value="' + entityRevision(found) + '">' +
         renderEntityFields(entity, context, found.values) + '<button type="submit">Save record</button></form>' : '') + '</section>' :

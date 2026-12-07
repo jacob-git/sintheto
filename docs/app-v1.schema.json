@@ -940,39 +940,7 @@
         "compactFilters": {
           "type": "boolean"
         },
-        "availability": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "source": {
-              "$ref": "#/$defs/id"
-            },
-            "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200,
-              "pattern": "\\S"
-            },
-            "ready": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200,
-              "pattern": "\\S"
-            },
-            "held": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200,
-              "pattern": "\\S"
-            }
-          },
-          "required": [
-            "source",
-            "label",
-            "ready",
-            "held"
-          ]
-        },
+        "availability": { "$ref": "#/$defs/entityAvailability" },
         "calculatedTotals": {
           "type": "array",
           "minItems": 1,
@@ -1007,6 +975,20 @@
         }
       }
     },
+    "entityAvailability": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "source": { "$ref": "#/$defs/id" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "\\S" },
+        "ready": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "\\S" },
+        "held": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "\\S" },
+        "enabledField": { "$ref": "#/$defs/id" },
+        "disabled": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "\\S" }
+      },
+      "required": ["source", "label", "ready", "held"],
+      "dependentRequired": { "enabledField": ["disabled"], "disabled": ["enabledField"] }
+    },
     "entityDetailBlock": {
       "type": "object",
       "additionalProperties": false,
@@ -1028,6 +1010,7 @@
         "selection": {
           "$ref": "#/$defs/id"
         },
+        "availability": { "$ref": "#/$defs/entityAvailability" },
         "fields": {
           "type": "array",
           "minItems": 1,
@@ -1421,6 +1404,7 @@
         "selection": {
           "$ref": "#/$defs/id"
         },
+        "availability": { "$ref": "#/$defs/entityAvailability" },
         "list": {
           "type": "object",
           "additionalProperties": false,
@@ -1467,6 +1451,7 @@
                 "$ref": "#/$defs/id"
               }
             },
+            "compactFilters": { "type": "boolean" },
             "calculatedTotals": {
               "type": "array",
               "minItems": 1,
