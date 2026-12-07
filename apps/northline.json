@@ -50,7 +50,7 @@
       "id": "requests",
       "title": "Review queue",
       "blocks": [
-        { "type": "text", "heading": "Start with escalated purchases", "body": "The default view puts escalated requests above standard requests and shows the newest first within each group. Use the register to revisit decisions." },
+        { "type": "text", "heading": "Start with escalated purchases", "body": "The default view puts escalated requests above standard requests and shows the newest first within each group. Use the Deadline filter to isolate overdue requests from purchases that are only escalated. Use the register to revisit decisions." },
         {
           "type": "workflow",
           "id": "spend",
@@ -61,6 +61,7 @@
           "queueFilters": true,
           "compactDecisions": true,
           "queuePriority": ["escalated-review", "standard-review"],
+          "deadline": { "hours": 48, "activeStates": ["standard-review", "escalated-review"] },
           "intakePage": "intake",
           "detailPage": "purchase",
           "textFields": [

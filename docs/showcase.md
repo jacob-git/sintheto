@@ -35,11 +35,15 @@ cannot send messages or make purchases.
    purchase register switches from a table to record cards.
 
 Before submitting anything, the review queue should show two pages. Search
-for a title that does not exist to check the empty results state. To see a
-seeded decision with a timestamp and reason, open **Duplicate dock
-maintenance visit** in the register. Restart the showcase to restore the
-starting counts and remove any purchases you submitted. This walkthrough
-does not simulate deadlines: escalation here is based on cost, not age.
+for a title that does not exist to check the empty results state. Pending
+purchases also carry a 48-hour review deadline relative to when the
+showcase starts. Use the **Deadline** filter (**Overdue**) to isolate the
+6 overdue requests (2 escalated and 4 standard) from purchases that are
+only escalated by cost (`$5,000` or more). To see a seeded decision with a
+timestamp and reason, open **Duplicate dock maintenance visit** in the
+register; closed purchases retain their due date without an overdue badge.
+Restart the showcase to restore the starting counts and remove any
+purchases you submitted.
 
 The app is described by [one JSON blueprint](../apps/northline.json). It uses
 a shared workspace shell, overview metrics, typed workflow fields, validation

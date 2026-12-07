@@ -16,8 +16,9 @@ zoom or screen-reader behavior.
 | Layout and design | Captures were checked for hierarchy, visible focus, readable labels, mobile cards, and horizontal page overflow. The current scope passes. The work below tracks density and real-device coverage rather than treating viewport checks as full design approval. |
 
 Remaining work: **SIN-311** (P1 before pilot) covers physical phones, other browsers, and
-assistive technology. **SIN-017b** tracks real overdue work; escalated
-purchases in this showcase are not a substitute for a deadline.
+assistive technology. **SIN-017b** added 48-hour review deadlines and seeded
+overdue vs. on-track fixtures to Northline (verified in the showcase and
+fixture reconciliation tests).
 
 ## Reproduce and capture screenshots
 

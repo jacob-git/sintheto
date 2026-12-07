@@ -67,6 +67,7 @@ test('one showcase serves four curated workspaces with independent fixtures and 
   const rulePath = JSON.parse(Buffer.from(ruleLink.slice(5), 'base64url'));
   assert.match(blueprint, new RegExp('id="' + ruleLink + '" tabindex="-1"><span class="indent"> +</span>\\{'));
   assert.match(blueprint, /Move to Escalated review/);
+  assert.match(blueprint, /Set a deadline 48 hours after submission/);
   assert.doesNotMatch(blueprint, /Vehicle safety inspection kits/);
   const download = await fetch(origin + blueprintPath + '/download');
   assert.equal(download.headers.get('content-disposition'), 'attachment; filename="northline.json"');
@@ -92,6 +93,8 @@ test('one showcase serves four curated workspaces with independent fixtures and 
   assert.match(register, /Vehicle safety inspection kits/);
   const historical = await get('/northline/purchase/10000000-0000-4000-8000-000000000005');
   assert.match(historical, /Dec 1, 2026, 7:12 PM UTC/);
+  assert.match(historical, /<dt>Due<\/dt><dd><time datetime=/);
+  assert.doesNotMatch(historical, /Overdue/);
   assert.match(historical, /Status: Declined[\s\S]*Decline purchase[\s\S]*datetime="2026-12-01T19:12:00.000Z"[\s\S]*same visit is already covered/);
   const intake = await get('/northline/intake');
   assert.match(intake, /New purchase request[\s\S]*Submit and view request/);
@@ -118,6 +121,10 @@ test('one showcase serves four curated workspaces with independent fixtures and 
   assert.match(queue, /Page 1 of 2/);
   assert.match(queue, /<details name="workflow-spend\.[0-9a-f-]{36}-decisions"><summary aria-label="Approve purchase · Inventory scanners">/);
   assert.doesNotMatch(queue, /<details name="workflow-spend\.[^"]+" open/);
+  assert.match(queue, /<select name="spend\.deadline">[\s\S]*<option value="overdue">Overdue<\/option>/);
+  assert.doesNotMatch(queue, /Needs escalation/);
+  assert.doesNotMatch(queue, /Replace six returns workstations[\s\S]*?workflow-deadline-tag[\s\S]*?Emergency generator transfer-switch service/);
+  assert.match(queue, /Rugged tablets for the night shift[\s\S]*?class="workflow-deadline-tag">Overdue<\/strong>[\s\S]*?Replace two warehouse lift batteries[\s\S]*?class="workflow-deadline-tag">Overdue<\/strong>/);
   const secondPage = await get('/northline/requests?spend.page=2');
   assert.match(secondPage, /Page 2 of 2/);
   assert.match(secondPage, /Spare barcode scanners for inbound/);
@@ -130,6 +137,15 @@ test('one showcase serves four curated workspaces with independent fixtures and 
   const narrowed = await get('/northline/requests?spend.q=scanners');
   assert.match(narrowed, /Inventory scanners/);
   assert.doesNotMatch(narrowed, /Storage crates/);
+  const overdue = await get('/northline/requests?spend.deadline=overdue');
+  assert.match(overdue, /6 matching requests/);
+  assert.match(overdue, /Rugged tablets for the night shift[\s\S]*Replace two warehouse lift batteries[\s\S]*Queue monitors for the dispatch desk[\s\S]*Weatherproof gate labels[\s\S]*Expand asset labeling at the Dallas hub[\s\S]*Spare barcode scanners for inbound/);
+  assert.doesNotMatch(overdue, /Replace six returns workstations|Emergency generator transfer-switch service|Inventory scanners|Storage crates|Counter microphones for the service desk|Vehicle safety inspection kits|Duplicate dock maintenance visit/);
+  const overdueEscalated = await get('/northline/requests?spend.state=escalated-review&spend.deadline=overdue');
+  assert.match(overdueEscalated, /2 matching requests/);
+  assert.match(overdueEscalated, /Rugged tablets for the night shift[\s\S]*Replace two warehouse lift batteries/);
+  assert.doesNotMatch(overdueEscalated, /Replace six returns workstations|Emergency generator transfer-switch service|Inventory scanners/);
+  assert.match(await get('/northline/requests?spend.state=*&spend.deadline=overdue'), /6 matching requests/);
   const details = await get('/northline/register');
   const link = details.match(/href="(\/northline\/purchase\/[0-9a-f-]{36})">Inventory scanners/)[1];
   const id = link.split('/').at(-1);
@@ -224,6 +240,9 @@ test('one showcase serves four curated workspaces with independent fixtures and 
   const detail = draftRegister.match(/href="(\/__sintheto\/studio\/apps\/northline\/purchase\/[0-9a-f-]{36})">Draft-only monitor/)[1];
   assert.equal(draftRequest.location, detail + '#main-content');
   assert.match(await get(detail), /Status: Escalated review/);
+  const draftOverdue = await get(draft + '/requests?spend.deadline=overdue');
+  assert.match(draftOverdue, /6 matching requests/);
+  assert.doesNotMatch(draftOverdue, /Draft-only monitor/);
   const liveRegister = await get('/northline/register');
   assert.match(liveRegister, /Inventory scanners/);
   assert.doesNotMatch(liveRegister, /Draft-only monitor/);
@@ -249,16 +268,22 @@ test('Northline fixtures reconcile work states and action timelines with the JSO
   const load = async path => JSON.parse(await readFile(new URL(path, import.meta.url)));
   const [app, fixtures] = await Promise.all([load('../apps/northline.json'), load('../examples/northline-fixtures.json')]);
   const workflow = app.pages.flatMap(page => page.blocks).find(block => block.type === 'workflow');
+  assert.deepEqual(workflow.deadline, { hours: 48, activeStates: ['standard-review', 'escalated-review'] });
   const knownTeams = workflow.textFields.find(field => field.id === 'team').choices;
   assert.deepEqual(new Set(fixtures.map(row => row.values.team)), new Set(knownTeams));
   assert.equal(new Set(fixtures.map(row => row.id)).size, 24);
   let lastDate = -Infinity;
+  let lastDueInHours = -Infinity;
   for (const row of fixtures) {
     const [submitted, decision] = row.history;
     assert.equal(submitted.kind, 'submitted');
     assert.equal(submitted.to, row.values.amount >= 5000 ? 'escalated-review' : 'standard-review');
     assert.ok(Date.parse(submitted.at) > lastDate);
     lastDate = Date.parse(submitted.at);
+    assert.equal(Number.isInteger(row.dueInHours), true);
+    assert.ok(row.dueInHours < workflow.deadline.hours);
+    assert.ok(row.dueInHours > lastDueInHours);
+    lastDueInHours = row.dueInHours;
     assert.equal(row.history.at(-1).to, row.state);
     if (decision) {
       const action = workflow.decisionActions.find(item => item.id === decision.action);
@@ -272,6 +297,11 @@ test('Northline fixtures reconcile work states and action timelines with the JSO
   }
   assert.equal(fixtures.filter(row => row.state.endsWith('-review')).length, 14);
   assert.equal(fixtures.filter(row => row.state === 'escalated-review').length, 4);
+  assert.equal(fixtures.filter(row => row.state === 'escalated-review' && row.dueInHours < 0).length, 2);
+  assert.equal(fixtures.filter(row => row.state === 'escalated-review' && row.dueInHours > 0).length, 2);
+  assert.equal(fixtures.filter(row => row.state === 'standard-review' && row.dueInHours < 0).length, 4);
+  assert.equal(fixtures.filter(row => row.state === 'standard-review' && row.dueInHours > 0).length, 6);
+  assert.ok(fixtures.some(row => ['approved', 'declined'].includes(row.state) && row.dueInHours < 0));
   assert.equal(fixtures.filter(row => row.state === 'declined').length, 3);
   assert.equal(fixtures.filter(row => row.state === 'approved').reduce((sum, row) => sum + row.values.amount, 0), 17005);
 });
