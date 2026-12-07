@@ -392,8 +392,12 @@ test('host themes restyle the same JSON app and capability without changing save
 
 test('theme configuration accepts typed tokens and fails closed on unknown data', async () => {
   const { createTheme, tokenCss } = await import('../src/theme.mjs');
+  const { appMonogram } = await import('../src/ui-design.mjs');
   const { createBuiltinRegistry } = await import('../src/capabilities/builtins.mjs');
   const registry = createBuiltinRegistry();
+  assert.equal(appMonogram('Northline Spend Desk'), 'NS');
+  assert.equal(appMonogram('Expenses'), 'E');
+  assert.equal(appMonogram(''), 'A');
   assert.equal(createTheme('midnight').scheme, 'dark');
   assert.equal(createTheme({ typography: 'humanist', density: 'compact' }).typography, 'humanist');
   assert.equal(createTheme({ typography: 'editorial' }).typography, 'editorial');
@@ -571,7 +575,8 @@ test('built-in and flagship themes meet text, control and keyboard focus contras
     for (const [text, bg] of [
       ['text', 'canvas'], ['text', 'surface'], ['text', 'accentSurface'],
       ['muted', 'surface'], ['muted', 'canvas'], ['accent', 'surface'], ['accent', 'canvas'],
-      ['accentText', 'accentSurface'], ['accentText', 'surface'], ['accentText', 'canvas']
+      ['accentText', 'accentSurface'], ['accentText', 'surface'], ['accentText', 'canvas'],
+      ['successText', 'successSurface'], ['warningText', 'warningSurface'], ['dangerText', 'dangerSurface']
     ]) assert.ok(ratio(text, bg) >= 4.5, name + ': ' + text + ' vs ' + bg);
     for (const color of ['focus', 'inputBorder']) {
       for (const bg of ['canvas', 'surface', 'accentSurface']) assert.ok(ratio(color, bg) >= 3, name + ': ' + color + ' vs ' + bg);

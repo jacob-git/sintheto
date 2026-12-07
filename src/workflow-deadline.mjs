@@ -43,5 +43,6 @@ export function deadlineMarkup(block, record, { locale: { msg, dateLabel }, rend
   const status = deadlineStatus(block, record, renderedAt);
   const date = '<time datetime="' + new Date(record.dueAt).toISOString() + '">' + esc(dateLabel(record.dueAt)) + '</time>';
   const label = ({ overdue: 'workflow.overdue', escalation: 'workflow.needsEscalation' })[status];
-  return label ? '<strong class="workflow-deadline-tag">' + esc(msg(label)) + '</strong> · ' + date : date;
+  const tone = status === 'escalation' ? 'danger' : 'warning';
+  return label ? '<strong data-tone="' + tone + '" class="workflow-deadline-tag">' + esc(msg(label)) + '</strong> · ' + date : date;
 }

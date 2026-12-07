@@ -17,7 +17,7 @@ import { blankStarterFixtures, loadStarter, loadStarterBlueprint, loadStarterCar
 import flagshipThemes from '../examples/flagship-themes.json' with { type: 'json' };
 import { blueprintDownload, blueprintPage, matchBlueprintRoute } from './blueprints.mjs';
 import { validate } from './definition.mjs';
-import { lightPalette, sinthetoMark, uiFont } from './ui-design.mjs';
+import { appMonogram, lightPalette, sinthetoMark, uiFont } from './ui-design.mjs';
 import { createTheme, tokenCss } from './theme.mjs';
 import { acceptAuthoringResponse, AuthoringMigrationError, authorBlueprint, createAuthoringRequest } from './authoring.mjs';
 import { compareBlueprints, createPreviewWorkspace } from './preview.mjs';
@@ -66,15 +66,21 @@ const css = `
   .starter-group{margin:1.25rem 0 .75rem;font-size:1.12rem;letter-spacing:-.02em}
   .starters + .grid{margin-top:clamp(1.5rem,4vw,3rem)}
   .starter-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18.25rem),1fr));gap:.9rem}
-  .starter{display:flex;flex-direction:column;min-width:0;overflow:hidden;border:1px solid var(--sin-border);border-radius:var(--sin-radius);background:var(--sin-surface)}
-  .starter-art{display:flex;flex-direction:column;justify-content:space-between;gap:.6rem;min-height:9.2rem;padding:.9rem 1rem .8rem;background:#f1ebfc;border-bottom:1px solid var(--sin-border);color:#392668}
+  .starter{display:flex;flex-direction:column;min-width:0;overflow:hidden;border:1px solid var(--sin-border);border-radius:var(--sin-radius);background:var(--sin-surface);box-shadow:0 1px 3px rgba(15,23,42,.04);transition:transform .15s ease,box-shadow .15s ease}
+  .starter:hover{transform:translateY(-2px);box-shadow:0 12px 26px -12px rgba(33,27,52,.18)}
+  .starter-art{display:flex;flex-direction:column;justify-content:space-between;gap:.65rem;min-height:9.6rem;padding:.9rem 1rem .9rem;background:#f1ebfc;border-bottom:1px solid var(--sin-border);color:#392668}
   .starter[data-kind="data"] .starter-art{background:#e8f5f0;color:#254d40}
   .starter[data-kind="content"] .starter-art{background:#f8eee6;color:#674532}
   .starter-meta{display:flex;align-items:center;justify-content:space-between;gap:.4rem;font-size:.72rem;font-weight:700}
+  .starter-meta-left{display:inline-flex;align-items:center;gap:.45rem;min-width:0}
+  .starter-monogram{display:grid;place-items:center;width:1.65rem;height:1.65rem;flex:none;border-radius:.45rem;font-size:.72rem;font-weight:780;letter-spacing:-.02em;line-height:1}
+  .starter-swatches{display:inline-flex;align-items:center;gap:.22rem;flex:none}
+  .starter-swatches>span{width:.5rem;height:.5rem;border-radius:50%;border:1px solid rgba(15,23,42,.15)}
   .starter-badge{display:inline-block;padding:.15rem .45rem;border:1px solid var(--sin-border);border-radius:999px;background:#ffffffcc;color:inherit}
-  .starter-art strong{font-size:1.15rem;font-weight:735;letter-spacing:-.04em;line-height:1.18;text-wrap:balance;overflow-wrap:anywhere}
+  .starter-preview{display:grid;gap:.45rem;padding:.65rem .75rem;border:1px solid var(--sin-border);border-radius:.65rem;background:rgba(255,255,255,.78)}
+  .starter-art strong{font-size:1.08rem;font-weight:735;letter-spacing:-.03em;line-height:1.18;text-wrap:balance;overflow-wrap:anywhere}
   .starter-art ul{display:flex;flex-wrap:wrap;gap:.27rem;margin:0;padding:0;list-style:none}
-  .starter-art li{min-width:0;padding:.22rem .42rem;border:1px solid #ffffffbf;border-radius:.35rem;background:#ffffffa3;font-size:.7rem;font-weight:650;overflow-wrap:anywhere}
+  .starter-art li{min-width:0;padding:.2rem .42rem;border:1px solid var(--sin-border);border-radius:.35rem;background:#ffffffd6;font-size:.69rem;font-weight:650;overflow-wrap:anywhere}
   .starter-body{display:flex;flex:1;flex-direction:column;align-items:start;padding:1rem}
   .starter h3{margin:0;font-size:1.13rem;letter-spacing:-.026em}
   .starter .starter-audience{margin:.35rem 0 0;color:var(--sin-text);font-size:.82rem}
@@ -136,15 +142,33 @@ function studioPage(starterCards, draft, revision, error, goal = '', actor = nul
   const options = designs.map(([key, label]) => '<option value="' + key + '"' +
     ((draft?.presentation ?? '') === key ? ' selected' : '') + '>' + label + '</option>').join('');
   const starterCard = card => {
-    const theme = flagshipThemes[card.appId]?.tokens;
+    const themeEntry = flagshipThemes[card.appId];
+    const theme = themeEntry?.tokens;
     const artStyle = theme ? ' style="background:' + theme.accentSurface + ';color:' + theme.text + ';border-bottom-color:' + theme.border + '"' : '';
     const pillStyle = theme ? ' style="background:' + theme.surface + ';color:' + theme.accentText + ';border-color:' + theme.border + '"' : '';
+    const monogramStyle = theme ? ' style="background:' + theme.accent + ';color:' + theme.canvas + '"' : '';
+    const previewStyle = theme ? ' style="background:' + theme.canvas + ';border-color:' + theme.border + '"' : '';
+    const titleStyle = themeEntry?.typography === 'editorial' ? ' style="font-family:Iowan Old Style,Palatino Linotype,Palatino,Georgia,serif"' : '';
+    const chipStyle = theme ? ' style="background:' + theme.surface + ';color:' + theme.accentText + ';border-color:' + theme.border + '"' : '';
+    const swatches = theme ? '<span class="starter-swatches" aria-hidden="true">' +
+      '<span style="background:' + theme.canvas + '"></span>' +
+      '<span style="background:' + theme.navigationSurface + '"></span>' +
+      '<span style="background:' + theme.accent + '"></span></span>' : '';
     return `
     <form class="starter" data-kind="${card.kind}" method="post" action="${route}/template">
       ${version}<input type="hidden" name="template" value="${card.id}">
       <div class="starter-art" aria-label="Template preview"${artStyle}>
-        <div class="starter-meta"><span class="starter-badge"${pillStyle}>v${esc(card.version)} · ${esc(card.kind)}</span></div>
-        <strong>${esc(card.title)}</strong><ul>${card.pages.map(title => '<li>' + esc(title) + '</li>').join('')}</ul>
+        <div class="starter-meta">
+          <span class="starter-meta-left">
+            <span class="starter-monogram" aria-hidden="true"${monogramStyle}>${esc(appMonogram(card.name))}</span>
+            <span class="starter-badge"${pillStyle}>v${esc(card.version)} · ${esc(card.kind)}</span>
+          </span>
+          ${swatches}
+        </div>
+        <div class="starter-preview"${previewStyle}>
+          <strong${titleStyle}>${esc(card.title)}</strong>
+          <ul>${card.pages.map(title => '<li' + chipStyle + '>' + esc(title) + '</li>').join('')}</ul>
+        </div>
       </div>
       <div class="starter-body"><h3>${esc(card.name)}</h3>
         <p class="starter-audience"><strong>For:</strong> ${esc(card.audience)}</p>

@@ -170,7 +170,7 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
       if (req.method === 'GET' && !segments.length) {
         const visible = new Map([...definitions.apps].filter(([, app]) => canReadApp(app, actor)));
         const blueprints = new Map([...visible.values()].filter(shared).map(app => [app.id, blueprintsPath + '/' + app.id]));
-        return respond(res, 200, index({ ...definitions, apps: visible, blueprints, studioHref: showcaseStudio ? studioPath : undefined }));
+        return respond(res, 200, index({ ...definitions, apps: visible, blueprints, appThemes, studioHref: showcaseStudio ? studioPath : undefined }));
       }
       if (url.pathname.startsWith(blueprintsPath + '/')) {
         const match = req.method === 'GET' && matchBlueprintRoute(url.pathname, blueprintsPath);

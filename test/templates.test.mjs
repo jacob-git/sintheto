@@ -113,7 +113,7 @@ test('Studio starter apps are selectable, interactive, editable, and export only
   const page = await get(studio);
   assert.match(page, /--sin-accent:#5234bc/);
   assert.match(page, /Start with a template/);
-  assert.match(page, /<strong>Make every purchase traceable\.<\/strong><ul><li>Spend overview<\/li><li>Request a purchase<\/li><li>Review queue<\/li><\/ul>/);
+  assert.match(page, /<strong[^>]*>Make every purchase traceable\.<\/strong>\s*<ul>\s*<li[^>]*>Spend overview<\/li>\s*<li[^>]*>Request a purchase<\/li>\s*<li[^>]*>Review queue<\/li>\s*<\/ul>/);
   for (const name of ['Purchase approvals', 'Service desk', 'Asset register', 'Team resource hub']) {
     assert.ok(page.includes('Use ' + name + ' template'));
   }

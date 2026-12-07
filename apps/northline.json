@@ -11,6 +11,8 @@
       "chrome.draftPreview": "Vista previa del borrador:",
       "chrome.draftPreviewNote": "solo datos de ejemplo.",
       "overview.viewRecords": "Ver registros",
+      "overview.openPage": "Abrir {page}",
+      "overview.filterPage": "Filtrar en {page}",
       "workflow.submit": "Enviar",
       "workflow.submitAndView": "Enviar y ver solicitud",
       "workflow.searchRequests": "Buscar solicitudes",

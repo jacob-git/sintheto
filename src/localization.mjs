@@ -11,6 +11,8 @@ export const runtimeMessages = Object.freeze({
   'chrome.draftPreviewNote': 'sample data only.',
 
   'overview.viewRecords': 'View records',
+  'overview.openPage': 'Open {page}',
+  'overview.filterPage': 'Filter in {page}',
 
   'workflow.submit': 'Submit',
   'workflow.submitAndView': 'Submit and view request',

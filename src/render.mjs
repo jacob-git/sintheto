@@ -1,5 +1,5 @@
 import { appCss, editorialCss, workspaceCss } from './workspace-ui.mjs';
-import { sinthetoMark } from './ui-design.mjs';
+import { appMonogram } from './ui-design.mjs';
 import { appPages, pagePath, walkBlocks } from './application.mjs';
 
 import { createPageState } from './page-state.mjs';
@@ -44,6 +44,7 @@ export function render(app, current, registry, readRecords, record, entityAccess
     recordSource: current.recordSource,
     appId: app.id, appPrefix, pageId: current.id, readRecords, record, registry, ...dataAccess,
     pageBlocks: id => appPages(app).find(p => p.id === id)?.blocks ?? [],
+    pageTitle: id => appPages(app).find(p => p.id === id)?.title,
     pageState: createPageState({ appId: app.id, appPrefix, page: current, query: entityAccess?.query ?? new URLSearchParams(), readEntity: entityAccess?.readEntity }),
     renderBlocks: blocks => blocks.map(block => {
       const target = formIssue && ((block.type === 'workflow' || block.type === 'entity-list') && block.id === formIssue.blockId ||
@@ -57,8 +58,9 @@ export function render(app, current, registry, readRecords, record, entityAccess
     '<a href="' + esc(pagePath(app.id, p.id, undefined, appPrefix)) + '"' +
     (p.id === current.id ? ' aria-current="page"' : '') + '>' + esc(t(p.title)) + '</a>'
   );
+  const appTitle = t(app.title);
   const identity = '<a class="app-identity" href="' + esc(pagePath(app.id, 'home', undefined, appPrefix)) + '">' +
-    sinthetoMark + '<span>' + esc(t(app.title)) + '</span></a>';
+    '<span class="app-monogram" aria-hidden="true">' + esc(appMonogram(appTitle)) + '</span><span>' + esc(appTitle) + '</span></a>';
   const appLinks = (app.pages ? localLinks.join('') : '') +
     (appPrefix ? '' : '<a class="back-to-apps" href="/">' + esc(msg('chrome.allApps')) + '</a>');
   const nav = appLinks ? '<nav class="app-nav" aria-label="' + esc(msg('chrome.applicationNav')) + '">' + appLinks + '</nav>' : '';

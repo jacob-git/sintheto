@@ -1,5 +1,6 @@
 import { pagePath } from '../application.mjs';
 import { esc } from '../render.mjs';
+import { semanticTone } from '../ui-design.mjs';
 import { deadlineMarkup } from '../workflow-deadline.mjs';
 import { workflowFields, workflowValue } from '../workflow-fields.mjs';
 import { fail, id, list, shape, text } from '../validation.mjs';
@@ -60,17 +61,22 @@ export const recordsCapability = {
       const headers = extras(sorted[0]).map(([label]) => '<th scope="col">' + esc(label) + '</th>').join('');
       const stateLabel = record => t(workflow.states.find(state => state.id === record.state)?.label ?? record.state);
       const href = record => esc(pagePath(appId, block.detailPage, record.id, appPrefix));
-      const body = sorted.map(record =>
-        '<tr><td><a href="' + href(record) + '">' + esc(record.text) + '</a></td><td><span class="record-state">' +
-        esc(stateLabel(record)) + '</span></td>' +
-        fields.map(field => '<td>' + esc(workflowValue(field, record.values?.[field.id], context)) + '</td>').join('') +
-        extras(record).map(([, html]) => '<td>' + html + '</td>').join('') + '</tr>'
-      ).join('');
-      const cards = sorted.map(record => '<li><a href="' + href(record) + '">' + esc(record.text) +
-        '</a> <span class="record-state">' + esc(stateLabel(record)) + '</span><dl>' + fields.map(field => '<div><dt>' + esc(t(field.label)) +
-          '</dt><dd>' + esc(workflowValue(field, record.values?.[field.id], context)) + '</dd></div>').join('') +
-        extras(record).map(([label, html]) => '<div><dt>' + esc(label) + '</dt><dd>' + html + '</dd></div>').join('') +
-        '</dl></li>').join('');
+      const body = sorted.map(record => {
+        const tone = semanticTone(record.state);
+        return '<tr><td><a href="' + href(record) + '">' + esc(record.text) + '</a></td><td' +
+          (tone ? ' data-tone="' + tone + '"' : '') + '><span class="record-state">' +
+          esc(stateLabel(record)) + '</span></td>' +
+          fields.map(field => '<td>' + esc(workflowValue(field, record.values?.[field.id], context)) + '</td>').join('') +
+          extras(record).map(([, html]) => '<td>' + html + '</td>').join('') + '</tr>';
+      }).join('');
+      const cards = sorted.map(record => {
+        const tone = semanticTone(record.state);
+        return '<li' + (tone ? ' data-tone="' + tone + '"' : '') + '><a href="' + href(record) + '">' + esc(record.text) +
+          '</a> <span class="record-state">' + esc(stateLabel(record)) + '</span><dl>' + fields.map(field => '<div><dt>' + esc(t(field.label)) +
+            '</dt><dd>' + esc(workflowValue(field, record.values?.[field.id], context)) + '</dd></div>').join('') +
+          extras(record).map(([label, html]) => '<div><dt>' + esc(label) + '</dt><dd>' + html + '</dd></div>').join('') +
+          '</dl></li>';
+      }).join('');
       return '<section><h2>' + esc(heading) + '</h2><div class="entity-table workflow-register-table"><table><caption>' +
         esc(msg('workflow.register.newestFirst', { heading })) + '</caption><thead><tr><th scope="col">' +
         esc(msg('workflow.register.request')) + '</th><th scope="col">' + esc(msg('workflow.register.status')) + '</th>' +
@@ -120,14 +126,19 @@ export const recordCapability = {
     const history = renderHistory(record, workflow, locale);
     if (block.columns && workflow) {
       const state = workflow.states.find(entry => entry.id === record.state)?.label ?? record.state;
-      const facts = selectFields(block, workflow).map(field => '<div><dt>' + esc(t(field.label)) + '</dt><dd>' +
-        esc(workflowValue(field, record.values?.[field.id], context)) + '</dd></div>').join('');
+      const tone = semanticTone(record.state);
+      const facts = selectFields(block, workflow).map(field => {
+        const textValue = workflowValue(field, record.values?.[field.id], context);
+        const valueTone = semanticTone(record.values?.[field.id]) || semanticTone(textValue);
+        return '<div' + (valueTone ? ' data-tone="' + valueTone + '"' : '') + '><dt>' + esc(t(field.label)) + '</dt><dd>' +
+          esc(textValue) + '</dd></div>';
+      }).join('');
       const deadline = workflow.deadline ?
         '<div><dt>' + esc(msg('workflow.due')) + '</dt><dd>' + deadlineMarkup(workflow, record, context) + '</dd></div>' : '';
       const stamp = !record.history?.length && workflow.access && record.lastDecision ?
         '<p>' + esc(msg('workflow.record.lastDecision')) + ' <strong>' + esc(record.lastDecision.actorId) + '</strong> · <time datetime="' +
           esc(record.lastDecision.at) + '">' + esc(dateLabel(Date.parse(record.lastDecision.at))) + '</time></p>' : '';
-      return '<section><p>' + esc(msg('workflow.record.status')) + ': ' + esc(t(state)) + '</p><h2>' + esc(record.text) +
+      return '<section><p class="record-status-pill"' + (tone ? ' data-tone="' + tone + '"' : '') + '>' + esc(msg('workflow.record.status')) + ': ' + esc(t(state)) + '</p><h2>' + esc(record.text) +
         '</h2><dl class="record-facts">' + facts + deadline + '</dl>' + stamp + history + '</section>';
     }
     return '<section><h2>' + esc(t(block.heading)) + '</h2><p>' + esc(record.text) + '</p><p>' + esc(msg('workflow.record.status')) + ': ' +

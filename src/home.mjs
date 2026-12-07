@@ -1,7 +1,8 @@
+import flagshipThemes from '../examples/flagship-themes.json' with { type: 'json' };
 import northlineFixtures from '../examples/northline-fixtures.json' with { type: 'json' };
 import { appPages, getStartedPath } from './application.mjs';
 import { showcaseStarters, starterInfo } from './starter-entries.mjs';
-import { lightPalette, sinthetoMark, uiFont } from './ui-design.mjs';
+import { appMonogram, lightPalette, sinthetoMark, uiFont } from './ui-design.mjs';
 
 const arrow = '<span class="arrow" aria-hidden="true">→</span>';
 
@@ -63,7 +64,7 @@ function northlinePreview(featured, escape) {
     </figure>`;
 }
 
-export function homeContent({ apps, errors, blueprints = new Map(), studioHref }, escape) {
+export function homeContent({ apps, errors, blueprints = new Map(), appThemes = {}, studioHref }, escape) {
   const count = apps.size;
   const featured = apps.get('northline');
   const facilities = apps.get('hospital-facilities');
@@ -78,16 +79,30 @@ export function homeContent({ apps, errors, blueprints = new Map(), studioHref }
     const type = overview?.eyebrow ?? (app === featured ? 'Procurement workflow' : app === facilities ? 'Equipment operations' : appType(app));
     const description = studioHref ? (meta?.job ?? overview?.body ?? '') : '';
     const audience = studioHref && meta ? `<span class="card-audience">For ${escape(meta.audience)}</span>` : '';
+    const appTheme = appThemes?.[app.id]?.tokens ?? flagshipThemes[app.id]?.tokens;
+    const themeVars = appTheme ? [
+      '--card-accent:' + appTheme.accent,
+      '--card-accent-surface:' + appTheme.accentSurface,
+      '--card-accent-text:' + appTheme.accentText,
+      '--card-border:' + appTheme.border,
+      '--card-canvas:' + appTheme.canvas
+    ].join(';') : '';
+    const swatches = appTheme ? '<span class="card-swatches" aria-hidden="true">' +
+      '<span style="background:var(--card-canvas)"></span>' +
+      '<span style="background:var(--card-accent-surface)"></span>' +
+      '<span style="background:var(--card-accent)"></span></span>' : '';
     const actions = blueprints.has(app.id) || (studioHref && starterId) ? '<div class="card-footer">' +
       (blueprints.has(app.id) ? '<a class="app-blueprint" href="' + escape(blueprints.get(app.id)) + '" aria-label="View blueprint for ' + escape(app.title) + '">View blueprint</a>' : '') +
       (studioHref && starterId ? '<a class="app-customize" href="' + escape(studioHref + '/starter-preview/' + starterId) + '" aria-label="Customize ' + escape(app.title) + ' in Studio">Customize in Studio</a>' : '') +
       '</div>' : '';
     return `
-    <li${actions ? ' class="with-blueprint"' : ''}><a class="app-card" href="/${escape(app.id)}">
+    <li${actions ? ' class="with-blueprint"' : ''}${themeVars ? ' style="' + escape(themeVars) + '"' : ''}><a class="app-card" href="/${escape(app.id)}">
       <span class="card-title">${escape(app.title)}</span>
+      <span class="card-monogram" aria-hidden="true">${escape(appMonogram(app.title))}</span>
       <span class="card-type">${escape(type)}</span>
       ${description ? `<span class="card-description">${escape(description)}</span>` : ''}
       ${audience}
+      ${swatches}
       ${arrow}
     </a>${actions}</li>`;
   };
@@ -213,7 +228,7 @@ export const homeCss = `
   .preview-metrics{display:grid;grid-template-columns:1fr 1fr;gap:.65rem;margin:1.1rem 0 1.25rem}
   .preview-metrics>div{min-width:0;padding:.71rem .8rem;border:1px solid #eee9f6;border-radius:.6rem;background:#f9f7fd}
   .preview-metrics dt,.preview-detail dt{color:#605773;font-size:.75rem;font-weight:600}
-  .preview-metrics dd{margin:.12rem 0 0;font-size:clamp(1.35rem,2.7vw,1.95rem);font-weight:740;letter-spacing:-.055em;line-height:1.16}
+  .preview-metrics dd{margin:.12rem 0 0;font-size:clamp(1.35rem,2.7vw,1.95rem);font-weight:740;letter-spacing:-.055em;line-height:1.16;font-variant-numeric:tabular-nums}
   .preview-activity h3{margin:0 0 .5rem;font-size:.95rem;letter-spacing:-.015em}
   .preview-activity ul{margin:0;padding:0;list-style:none}
   .preview-activity li{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin:0;padding:.48rem 0;border-top:1px solid #eee9f6}
@@ -231,7 +246,7 @@ export const homeCss = `
   .preview-detail dl{margin:0}
   .preview-detail dl>div+div{margin-top:.8rem;padding-top:.75rem;border-top:1px solid #e9e1f4}
   .preview-detail dd{margin:.1rem 0 0;font-size:.88rem;font-weight:630}
-  .preview-detail .preview-price{font-size:1.6rem;letter-spacing:-.065em;line-height:1.1}
+  .preview-detail .preview-price{font-size:1.6rem;letter-spacing:-.065em;line-height:1.1;font-variant-numeric:tabular-nums}
   .app-preview figcaption{display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-top:.95rem;padding-inline:.15rem;color:#57506a;font-size:.81rem}
   .app-preview figcaption span:first-child{font-weight:680}
   .home .home-section{margin-top:clamp(3rem,6.5vw,6rem);margin-bottom:0;padding:0;border:0;border-radius:0;background:none;scroll-margin-top:1.5rem}
@@ -248,28 +263,35 @@ export const homeCss = `
   .app-count{color:var(--muted);font-size:.88rem;white-space:nowrap}
   .flagship-links{display:flex;flex-wrap:wrap;gap:.55rem;margin:0 0 .9rem}
   .home .flagship-links a{display:inline-flex;align-items:center;gap:.5rem;padding:.44rem .7rem;border:1px solid var(--line);border-radius:.6rem;background:#f1ebfc;color:var(--accent-dark);font-size:.87rem;font-weight:650}
-  .app-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17.5rem),1fr));gap:.75rem;margin:0;padding:0;list-style:none}
-  .app-grid li{min-width:0;margin:0}
-  .app-card{display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;gap:.2rem 1rem;height:100%;min-height:5.3rem;padding:.9rem 1.15rem;border:1px solid var(--line);border-radius:.75rem;background:#fff}
-  .app-card:hover{background:#f9f6ff;border-color:#b9a8e3}
-  .with-blueprint{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:.75rem;background:#fff}
-  .with-blueprint .app-card{flex:1;border:0;border-radius:.75rem .75rem 0 0}
-  .home .app-blueprint,.home .app-customize{display:inline-flex;align-items:center;min-height:2.5rem;padding:.4rem .5rem;color:var(--accent-dark);font-size:.85rem;font-weight:650}
+  .app-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17.5rem),1fr));gap:.85rem;margin:0;padding:0;list-style:none}
+  .app-grid li{min-width:0;margin:0;border-radius:.75rem;box-shadow:0 1px 3px rgba(15,23,42,.04);transition:transform .15s ease,box-shadow .15s ease,border-color .15s ease}
+  .app-grid li:hover{transform:translateY(-2px);box-shadow:0 10px 24px -10px rgba(33,27,52,.16)}
+  .app-card{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-content:center;gap:.2rem .9rem;height:100%;min-height:5.3rem;padding:.9rem 1.15rem;border:1px solid var(--card-border,var(--line));border-top:3px solid var(--card-accent,var(--accent));border-radius:.75rem;background:#fff}
+  .app-card:hover{background:var(--card-accent-surface,#f9f6ff);border-color:var(--card-accent,#b9a8e3)}
+  .with-blueprint{display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--card-border,var(--line));border-top:3px solid var(--card-accent,var(--accent));border-radius:.75rem;background:#fff}
+  .with-blueprint:hover{border-color:var(--card-accent,#b9a8e3)}
+  .with-blueprint .app-card{flex:1;border:0;border-radius:0}
+  .card-monogram{grid-column:1;grid-row:1 / 3;align-self:center;display:grid;place-items:center;width:2.15rem;height:2.15rem;border-radius:.55rem;background:var(--card-accent,var(--accent));color:var(--card-canvas,#fff);font-size:.82rem;font-weight:780;letter-spacing:-.02em;line-height:1}
+  .card-swatches{grid-column:3;grid-row:1;align-self:center;justify-self:end;display:inline-flex;align-items:center;gap:.24rem}
+  .card-swatches>span{width:.52rem;height:.52rem;border-radius:50%;border:1px solid rgba(15,23,42,.12)}
+  .home .app-blueprint,.home .app-customize{display:inline-flex;align-items:center;min-height:2.5rem;padding:.4rem .5rem;color:var(--card-accent-text,var(--accent-dark));font-size:.85rem;font-weight:650}
   .home .app-blueprint:hover,.home .app-customize:hover{text-decoration:underline;text-underline-offset:3px}
-  .card-footer{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.25rem .75rem;border-top:1px solid var(--line);border-radius:0 0 .75rem .75rem;padding:.1rem .65rem}
+  .card-footer{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.25rem .75rem;border-top:1px solid var(--card-border,var(--line));border-radius:0 0 .75rem .75rem;padding:.1rem .65rem;background:var(--card-canvas,#fff)}
   .card-audience{grid-column:1/-1;color:var(--ink);font-size:.82rem;font-weight:600}
   .directory-group{margin:1.5rem 0 .75rem;font-size:1.12rem;letter-spacing:-.02em}
-  .card-type{grid-column:1;color:#605578;font-size:.8rem}
-  .card-title{grid-column:1;grid-row:1;font-size:1.04rem;font-weight:670;letter-spacing:-.025em;overflow-wrap:anywhere}
-  .app-card .arrow{grid-column:2;grid-row:1 / 3;align-self:center;color:var(--accent)}
+  .card-type{grid-column:2;grid-row:2;color:#605578;font-size:.8rem}
+  .card-title{grid-column:2;grid-row:1;font-size:1.04rem;font-weight:670;letter-spacing:-.025em;overflow-wrap:anywhere}
+  .app-card .arrow{grid-column:3;grid-row:2;align-self:center;justify-self:end;color:var(--card-accent,var(--accent))}
   .demo-intro{max-width:63ch;margin:-.35rem 0 1.3rem;color:var(--muted);text-wrap:pretty}
-  .showcase-demos .app-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+  .showcase-demos .app-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:1.05rem}
   .showcase-demos .with-blueprint{border-radius:1rem}
-  .showcase-demos .app-card{align-content:start;gap:.45rem .85rem;padding:clamp(1rem,2.6vw,1.65rem);border-radius:1rem 1rem 0 0}
-  .showcase-demos .card-type{grid-row:1;font-size:.72rem;font-weight:730;letter-spacing:.075em}
-  .showcase-demos .card-title{grid-row:2;font-size:clamp(1.3rem,2.5vw,1.8rem);line-height:1.15}
-  .showcase-demos .card-description{grid-column:1/-1;color:var(--muted);max-width:47ch;font-size:.94rem;text-wrap:pretty}
-  .showcase-demos .app-card .arrow{grid-row:2}
+  .showcase-demos .app-card{align-content:start;gap:.45rem .9rem;padding:clamp(1rem,2.6vw,1.65rem)}
+  .showcase-demos .card-monogram{grid-column:1;grid-row:1 / 3;align-self:start;width:2.55rem;height:2.55rem;border-radius:.65rem;font-size:.92rem}
+  .showcase-demos .card-type{grid-column:2;grid-row:1;font-size:.72rem;font-weight:730;letter-spacing:.075em;text-transform:uppercase;color:var(--card-accent-text,#605578)}
+  .showcase-demos .card-title{grid-column:2;grid-row:2;font-size:clamp(1.3rem,2.5vw,1.8rem);line-height:1.15}
+  .showcase-demos .card-description{grid-column:1/-1;grid-row:3;color:var(--muted);max-width:47ch;font-size:.94rem;text-wrap:pretty;margin-top:.2rem}
+  .showcase-demos .card-audience{grid-row:4}
+  .showcase-demos .app-card .arrow{grid-column:3;grid-row:2}
   .showcase-demos .card-footer{padding:.25rem clamp(.65rem,2vw,1.15rem);border-radius:0 0 1rem 1rem}
   @media(max-width:600px){.showcase-demos .app-grid{grid-template-columns:minmax(0,1fr)}}
   .home-warning,.home-empty{padding:1rem 1.2rem;border:1px solid var(--line);border-radius:.8rem;background:white}
@@ -277,10 +299,11 @@ export const homeCss = `
   .home-warning summary{cursor:pointer;font-weight:700}.warning-count{margin-left:.4rem}
   .home-warning p,.home-warning pre{margin:.5rem 0 0}.home-warning pre{white-space:pre-wrap;overflow-wrap:anywhere}
   .home-empty h3{margin:0 0 .3rem}.home-empty p{margin:0;color:var(--muted)}
-  .home .how-section{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1fr);align-items:center;gap:clamp(1.8rem,7vw,6rem);padding:clamp(1.3rem,5.5vw,4rem);background:#231b38;color:#f7f2ff;border-radius:1.15rem}
+  .home .how-section{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1fr);align-items:center;gap:clamp(1.8rem,7vw,6rem);padding:clamp(1.3rem,5.5vw,4rem);background:radial-gradient(ellipse at top right,#3a2a64,#231b38 68%);color:#f7f2ff;border-radius:1.15rem}
   .how-section p{max-width:27rem;margin:1rem 0 0;color:#d7cde7;font-size:1.03rem;text-wrap:pretty}
-  .blueprint{min-width:0;overflow:hidden;margin:0;border:1px solid #5b4b72;border-radius:.8rem;background:#1a1428}
-  .blueprint figcaption{padding:.65rem .95rem;border-bottom:1px solid #504264;background:#302541;color:#f4edfc;font:650 .75rem/1.4 ui-monospace,monospace}
+  .blueprint{min-width:0;overflow:hidden;margin:0;border:1px solid #5b4b72;border-radius:.8rem;background:#1a1428;box-shadow:0 16px 36px -14px rgba(10,6,24,.55)}
+  .blueprint figcaption{display:flex;align-items:center;gap:.45rem;padding:.65rem .95rem;border-bottom:1px solid #504264;background:#302541;color:#f4edfc;font:650 .75rem/1.4 ui-monospace,monospace}
+  .blueprint figcaption::before{content:"";width:.5rem;height:.5rem;border-radius:50%;background:#8c6ff7;box-shadow:.8rem 0 0 #5b4b72,1.6rem 0 0 #5b4b72;margin-right:1.7rem;flex:none}
   .blueprint pre{overflow:auto;margin:0;padding:.85rem .95rem;color:#eee5fc;font:.76rem/1.65 ui-monospace,monospace;white-space:pre}
   .syn-key{color:#d7bcff}.syn-string{color:#bdedc5}.syn-number{color:#ffce9a}.syn-punctuation{color:#d7cbe7}
   .home-footer{display:flex;justify-content:space-between;gap:.75rem;margin-top:clamp(2.5rem,5.5vw,5rem);padding:1.1rem 0 1.5rem;border-top:1px solid var(--line);color:var(--muted);font-size:.82rem}

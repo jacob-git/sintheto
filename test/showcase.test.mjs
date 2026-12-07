@@ -91,8 +91,11 @@ test('one showcase serves four curated workspaces with independent fixtures and 
   assert.match(overview, /Awaiting a decision<\/dt><dd>14<\/dd>/);
   assert.match(overview, /Escalated review<\/dt><dd>4<\/dd>/);
   assert.match(overview, /Approved spend<\/dt><dd>\$17,005\.00<\/dd>/);
-  assert.match(overview, /href="\/northline\/register"[^>]*aria-label="Requests in register: 24 · View records"/);
-  assert.match(overview, /href="\/northline\/requests\?spend\.state=escalated-review"[^>]*aria-label="Escalated review: 4 · View records"/);
+  assert.match(overview, /class="app-monogram" aria-hidden="true">NS<\/span>/);
+  assert.match(overview, /data-tone="warning"><dt>Escalated review<\/dt>/);
+  assert.match(overview, /data-tone="success"><dt>Approved spend<\/dt>/);
+  assert.match(overview, /href="\/northline\/register"[^>]*aria-label="Requests in register: 24 · Open Purchase register"/);
+  assert.match(overview, /href="\/northline\/requests\?spend\.state=escalated-review"[^>]*aria-label="Escalated review: 4 · Filter in Review queue"/);
   assert.match(await get('/northline/requests?spend.state=escalated-review'), /4 matching requests/);
   assert.match(await get('/northline/requests?spend.state=approved'), /Vehicle safety inspection kits/);
   const register = await get('/northline/register');
@@ -125,6 +128,7 @@ test('one showcase serves four curated workspaces with independent fixtures and 
   const queue = await get('/northline/requests');
   assert.doesNotMatch(queue, /name="text"|Vehicle safety inspection kits/);
   assert.match(queue, /href="#workflow-spend\.[0-9a-f-]{36}">Jump to first result/);
+  assert.match(queue, /data-tone="warning"><div class="workflow-record-heading"><strong><a[^>]+>Inventory scanners/);
   assert.match(queue, /Inventory scanners<\/a><\/strong><span class="record-state">Escalated review[\s\S]*Storage crates<\/a><\/strong><span class="record-state">Standard review/);
   assert.match(queue, /Page 1 of 2/);
   assert.match(queue, /<details name="workflow-spend\.[0-9a-f-]{36}-decisions"><summary aria-label="Approve purchase · Inventory scanners">/);
@@ -294,7 +298,8 @@ test('one showcase serves four curated workspaces with independent fixtures and 
   const expectedSpend = new Intl.NumberFormat('es', { style: 'currency', currency: 'USD' }).format(17005);
   assert.match(esOverview, /<html lang="es">[\s\S]*Mesa de gastos de Northline/);
   assert.match(esOverview, /Ir al contenido principal/);
-  assert.match(esOverview, /Ver registros/);
+  assert.match(esOverview, /Abrir Registro de compras/);
+  assert.match(esOverview, /Filtrar en Cola de revisión/);
   assert.ok(esOverview.includes(expectedSpend), 'expected localized spend ' + expectedSpend);
 
   const esInvalid = await esPost('/northline/spend', { text: 'Escáner térmico', team: 'Technology', supplier: 'Ejemplo', amount: '-5' });

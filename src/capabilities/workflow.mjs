@@ -5,6 +5,7 @@ import { workflowTextLimit, workflowTitleLimit } from '../form-limits.mjs';
 import { fingerprint } from '../fingerprint.mjs';
 import { recordLabel } from '../entities.mjs';
 import { esc } from '../render.mjs';
+import { semanticTone } from '../ui-design.mjs';
 import { fail, id, list, shape, text } from '../validation.mjs';
 import { checkExclusiveActive, readWorkflowReferences, readWorkflowTextFields, validateWorkflowReferences, validateWorkflowTextFields, workflowFields, workflowValue } from '../workflow-fields.mjs';
 import { deadlineMarkup, deadlineMatches, initialDeadline, validateDeadline } from '../workflow-deadline.mjs';
@@ -313,10 +314,15 @@ export const workflowCapability = {
       const actions = plainActions + (namedActions && block.compactDecisions ?
         '<div class="workflow-decision-options">' + namedActions + '</div>' : namedActions);
       const values = workflowFields(block).filter(field => record.values?.[field.id] !== undefined)
-        .map(field => '<div><dt>' + esc(t(field.label)) + '</dt><dd>' + esc(workflowValue(field, record.values[field.id], context)) + '</dd></div>').join('');
+        .map(field => {
+          const textValue = workflowValue(field, record.values[field.id], context);
+          const valueTone = semanticTone(record.values[field.id]) || semanticTone(textValue);
+          return '<div' + (valueTone ? ' data-tone="' + valueTone + '"' : '') + '><dt>' + esc(t(field.label)) + '</dt><dd>' + esc(textValue) + '</dd></div>';
+        }).join('');
       const title = block.detailPage ?
         '<a href="' + esc(pagePath(appId, block.detailPage, record.id, appPrefix)) + '">' + esc(record.text) + '</a>' : esc(record.text);
-      return '<li id="' + esc(anchor) + '" tabindex="-1"><div class="workflow-record-heading"><strong>' + title + '</strong><span class="record-state">' +
+      const stateTone = semanticTone(record.state);
+      return '<li id="' + esc(anchor) + '" tabindex="-1"' + (stateTone ? ' data-tone="' + stateTone + '"' : '') + '><div class="workflow-record-heading"><strong>' + title + '</strong><span class="record-state">' +
         esc(current ? t(current.label) : record.state) + '</span></div>' +
         (values ? '<dl class="workflow-values">' + values + '</dl>' : '') +
         (block.deadline ? '<p class="workflow-run">' + esc(msg('workflow.due')) + ': ' + deadlineMarkup(block, record, context) + '</p>' : '') +

@@ -2,7 +2,16 @@ import { pagePath, walkBlocks } from '../application.mjs';
 import { computeEntityValues, formatCurrency, sumCurrency } from '../data-semantics.mjs';
 import { allEntityFields } from '../entities.mjs';
 import { esc } from '../render.mjs';
+import { semanticTone } from '../ui-design.mjs';
 import { fail, id, list, shape, text } from '../validation.mjs';
+
+function metricTone(metric) {
+  if (metric.where?.presence === 'missing') return 'warning';
+  if (metric.where?.presence === 'present') return 'success';
+  if (!metric.states?.length) return '';
+  const tones = [...new Set(metric.states.map(semanticTone).filter(Boolean))];
+  return tones.length === 1 ? tones[0] : '';
+}
 
 function metricHref(block, metric, context) {
   if (!metric.page) return null;
@@ -103,12 +112,18 @@ export const operationsOverview = {
         : relevant.reduce((total, row) => total + (Number.isFinite(row.values?.[metric.sum]) ? row.values[metric.sum] : 0), 0)) : relevant.length;
       const value = metric.currency ? formatCurrency(sum, metric.currency, lang) : number(sum);
       const href = metricHref(block, metric, context);
+      const tone = metricTone(metric);
+      const toneAttr = tone ? ' data-tone="' + tone + '"' : '';
       const label = t(metric.label);
-      if (!href) return '<div><dt>' + esc(label) + '</dt><dd>' + esc(value) + '</dd></div>';
-      const action = msg('overview.viewRecords');
-      return '<div class="ops-metric-linked"><dt>' + esc(label) + '</dt><dd>' + esc(value) +
+      if (!href) return '<div' + toneAttr + '><dt>' + esc(label) + '</dt><dd>' + esc(value) + '</dd></div>';
+      const targetTitle = context.pageTitle?.(metric.page);
+      const action = targetTitle
+        ? msg(href.includes('?') ? 'overview.filterPage' : 'overview.openPage', { page: t(targetTitle) })
+        : msg('overview.viewRecords');
+      return '<div class="ops-metric-linked"' + toneAttr + '><dt>' + esc(label) + '</dt><dd>' + esc(value) +
         '</dd><dd class="ops-metric-action"><a class="ops-metric-link" href="' + esc(href) +
-        '" aria-label="' + esc(label + ': ' + value + ' · ' + action) + '">' + esc(action) + '</a></dd></div>';
+        '" aria-label="' + esc(label + ': ' + value + ' · ' + action) + '">' + esc(action) +
+        '<span aria-hidden="true">&nbsp;→</span></a></dd></div>';
     }).join('');
     const links = block.links.map(link => '<a href="' + esc(pagePath(appId, link.page, undefined, appPrefix)) + '">' + esc(t(link.label)) + '</a>').join('');
     return '<div class="ops-overview"><header class="ops-hero"><p class="ops-eyebrow">' + esc(t(block.eyebrow)) + '</p><h2>' +

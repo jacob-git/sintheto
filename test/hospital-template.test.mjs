@@ -39,8 +39,9 @@ test('hospital facilities ties one active repair to asset availability and requi
   assert.equal((await post(studio + '/template', { template: 'hospital-facilities', revision: 0 })).status, 303);
   const overviewHtml = await get(app);
   assert.match(overviewHtml, /Open repair orders<\/dt><dd>2<\/dd>/);
-  assert.match(overviewHtml, /href="\/hospital-facilities\/equipment\?availability-board\.availability=held"[^>]*aria-label="Open repair orders: 2 · View records"/);
-  assert.match(overviewHtml, /href="\/hospital-facilities\/queue\?repairs\.state=release-review"[^>]*aria-label="Awaiting release review: 1 · View records"/);
+  assert.match(overviewHtml, /href="\/hospital-facilities\/equipment\?availability-board\.availability=held"[^>]*aria-label="Open repair orders: 2 · Filter in Equipment availability"/);
+  assert.match(overviewHtml, /href="\/hospital-facilities\/queue\?repairs\.state=release-review"[^>]*aria-label="Awaiting release review: 1 · Filter in Repair queue"/);
+  assert.match(overviewHtml, /data-tone="warning"><dt>Awaiting release review<\/dt>/);
   assert.match(await get(app + '/queue?repairs.state=release-review'), /1 matching request/);
   assert.match(await get(app + '/equipment?availability-board.availability=held'), /2 matching records/);
   assert.match(await get(app + '/queue'), /<select id="field-repairs\.asset" name="asset" required>/);
@@ -79,7 +80,8 @@ test('hospital facilities ties one active repair to asset availability and requi
   const overviewAfter = await get(app);
   assert.match(overviewAfter, /Open repair orders<\/dt><dd>2<\/dd>/);
   assert.match(overviewAfter, /Returns recorded<\/dt><dd>2<\/dd>/);
-  assert.match(overviewAfter, /href="\/hospital-facilities\/queue\?repairs\.state=released"[^>]*aria-label="Returns recorded: 2 · View records"/);
+  assert.match(overviewAfter, /href="\/hospital-facilities\/queue\?repairs\.state=released"[^>]*aria-label="Returns recorded: 2 · Filter in Repair queue"/);
+  assert.match(overviewAfter, /data-tone="success"><dt>Returns recorded<\/dt>/);
   assert.equal((await post(app + '/repairs', { ...report, text: 'TC-104: A new fault on a later shift' })).status, 303);
 
   const exported = await get(studio + '/export');

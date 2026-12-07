@@ -4,7 +4,11 @@ const presets = new Map([
   ['midnight', { scheme: 'dark', tokens: {
     canvas: '#101525', surface: '#192237', text: '#f2f4ff', muted: '#c0cbe2',
     border: '#465675', inputBorder: '#8c9bbb', accent: '#b6a8ff',
-    accentSurface: '#322858', accentText: '#f2eeff', focus: '#d4caff', radius: 16
+    accentSurface: '#322858', accentText: '#f2eeff', focus: '#d4caff',
+    successSurface: '#133829', successText: '#86efac',
+    warningSurface: '#3f2b0d', warningText: '#fcd34d',
+    dangerSurface: '#451822', dangerText: '#fda4af',
+    radius: 16
   } }]
 ]);
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
