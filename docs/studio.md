@@ -117,9 +117,13 @@ The default CLI, without `--draft-dir`, still makes no local writes.
 ## Starter gallery and app layouts
 
 In **Start with a template**, choose **View blueprint** to inspect a starter's
-pages, fields, and workflow rules. Each explanation links to its JSON.
-**Use template** loads the starter with its sample records. **Download JSON**
-gives you a portable blueprint that you can import later.
+delivery contract, pages, fields, and workflow rules. Each explanation links to
+its JSON. Choose **Preview starter** from the blueprint viewer to try a
+read-only screen preview before replacing your open draft, then pick sample
+data or a blank workspace. **Reset sample data** and **Clear preview data** let
+you switch or restore preview records without changing your blueprint.
+**Download JSON** gives you a portable blueprint that you can import later. See
+[Starter delivery contract](starters.md) for the full contract fields.
 
 | Starter | Built-in experience |
 | --- | --- |

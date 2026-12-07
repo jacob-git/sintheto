@@ -122,7 +122,25 @@ function workflowGuide(block, path) {
     '<p>' + jump([...path, 'initial'], 'Starts in ' + states.get(block.initial)) + '</p>' + list(transitions) + '</details>';
 }
 
-function walkthrough(app, registry) {
+function starterContract(starter) {
+  if (!starter) return '';
+  const notes = starter.upgradeNotes.map(note =>
+    '<strong>v' + esc(note.version) + '</strong>: ' + esc(note.summary) + '<small>' + esc(note.migration) + '</small>');
+  return '<section aria-labelledby="starter-contract"><h2 id="starter-contract">Starter delivery contract</h2>' +
+    '<dl class="contract-list">' +
+    '<div><dt>Starter version</dt><dd>v' + esc(starter.version) + '</dd></div>' +
+    '<div><dt>Audience</dt><dd>' + esc(starter.audience) + '</dd></div>' +
+    '<div><dt>Job</dt><dd>' + esc(starter.job) + '</dd></div>' +
+    '<div><dt>Connectors</dt><dd>' + esc(starter.connectors.length ? starter.connectors.join(', ') : 'None (built-in runtime capabilities only)') + '</dd></div>' +
+    '<div><dt>Fixture presets</dt><dd>' + esc(starter.fixturePresets.join(', ')) + '</dd></div>' +
+    '<div><dt>Reset behavior</dt><dd>' + esc(starter.resetBehavior) + '</dd></div>' +
+    '</dl>' +
+    '<h3>Setup fields to customize first</h3>' + list(starter.setupFields.map(field => esc(field))) +
+    '<h3>Upgrade notes</h3>' + list(notes) +
+    '</section>';
+}
+
+function walkthrough(app, registry, starter) {
   const used = new Set();
   const workflows = [];
   const pages = appPages(app).map((page, index) => {
@@ -143,7 +161,8 @@ function walkthrough(app, registry) {
       list(entity.fields.map((field, j) => jump([...path, 'fields', j], fieldDescription(field, field.type)))) + '</details>';
   });
   const capabilities = exportCatalog(registry).capabilities.filter(capability => used.has(capability.type));
-  return (workflows.length ? '<section><h2>Workflows</h2>' + workflows.join('') + '</section>' : '') +
+  return starterContract(starter) +
+    (workflows.length ? '<section><h2>Workflows</h2>' + workflows.join('') + '</section>' : '') +
     '<section><h2>Pages</h2>' + pages.join('') + '</section>' +
     (entities.length ? '<section><h2>Data and fields</h2>' + entities.join('') + '</section>' : '') +
     '<section><h2>Capabilities used</h2>' + list(capabilities.map(capability =>
@@ -184,6 +203,9 @@ const css = `
   .guide li+li{margin-top:.36rem}
   .guide li ul{margin-block:.22rem .4rem}
   .guide small{display:block;color:var(--sin-muted);font-size:.86rem;overflow-wrap:anywhere}
+  .contract-list{display:grid;gap:.55rem;margin:.5rem 0 .85rem}
+  .contract-list dt{color:var(--sin-muted);font-size:.82rem;font-weight:650}
+  .contract-list dd{margin:.1rem 0 0}
   details{margin-top:.5rem;padding:.45rem .6rem;border:1px solid var(--sin-border);border-radius:.55rem}
   summary{cursor:pointer;font-size:.94rem;font-weight:650}
   details p{margin:.45rem 0}
@@ -205,7 +227,7 @@ const css = `
   }
 `;
 
-export function blueprintPage(app, registry, { href, back, backLabel, open, remix }) {
+export function blueprintPage(app, registry, { href, back, backLabel, open, remix, starter }) {
   return { status: 200, body: `<!doctype html><html lang="en"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(app.title)} | Blueprint</title>
     <style>${css}</style></head><body>
@@ -213,11 +235,12 @@ export function blueprintPage(app, registry, { href, back, backLabel, open, remi
       <a class="back" href="${esc(back)}">${esc(backLabel)}</a></div></header>
     <main class="wrap">
       <header class="intro"><div><p class="eyebrow">Read-only blueprint</p><h1>${esc(app.title)}</h1></div>
-        <div class="actions">${open ? '<a class="button secondary" href="' + esc(open) + '">Open app</a>' : ''}
+        <div class="actions">${starter?.previewHref ? '<a class="button secondary" href="' + esc(starter.previewHref) + '">Preview starter</a>' : ''}
+          ${open ? '<a class="button secondary" href="' + esc(open) + '">Open app</a>' : ''}
           ${remix ? '<a class="button secondary" href="' + esc(remix) + '">Remix with AI</a>' : ''}
           <button class="button secondary" id="copy-json" type="button" hidden>Copy JSON</button>
           <a class="button" href="${esc(href)}/download">Download JSON</a></div></header>
-      <div class="columns"><div class="guide">${walkthrough(app, registry)}</div>
+      <div class="columns"><div class="guide">${walkthrough(app, registry, starter)}</div>
         <section class="source" aria-labelledby="source-title"><div class="source-head">
           <h2 id="source-title">${esc(app.id)}.json</h2>
           <p>Choose a link in the walkthrough to jump to its JSON.</p><p id="copy-status" role="status"></p>

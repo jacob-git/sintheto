@@ -11,7 +11,7 @@ import { guidePath, guidedMaintenanceId, guidedActors, guidedPage, recognizeGuid
 import { createPreviewTargetCheck } from './preview-target.mjs';
 import { createDemoIdentity, demoActors } from './demo-identity.mjs';
 import { appPages, handoffPath, pagePath, previewPath, remixStarterPath, studioPath as route, studioPreviewPath } from './application.mjs';
-import { loadStarter, loadStarterBlueprint, loadStarterCards } from './starter-templates.mjs';
+import { blankStarterFixtures, loadStarter, loadStarterBlueprint, loadStarterCards, loadStarterManifest } from './starter-templates.mjs';
 import flagshipThemes from '../examples/flagship-themes.json' with { type: 'json' };
 import { blueprintDownload, blueprintPage, matchBlueprintRoute } from './blueprints.mjs';
 import { validate } from './definition.mjs';
@@ -79,6 +79,14 @@ const css = `
   .revision{display:flex;align-items:center;justify-content:space-between;gap:.65rem;flex-wrap:wrap;padding:.55rem 0;border-top:1px solid var(--sin-border)}
   .revision span{overflow-wrap:anywhere}
   .revision-review iframe{display:block;width:100%;height:42rem;max-height:72vh;border:1px solid var(--sin-input-border);border-radius:.8rem}
+  .revision-review iframe.phone{width:min(100%,390px);margin-inline:auto}
+  .preview-switcher{display:inline-flex;gap:.28rem;padding:.25rem;border:1px solid var(--sin-border);border-radius:.7rem;background:var(--sin-surface)}
+  .preview-switcher a{padding:.35rem .68rem;border-radius:.45rem;text-decoration:none;font-size:.88rem;font-weight:640}
+  .preview-switcher a[aria-current="true"]{background:var(--sin-accent-surface);color:var(--sin-accent-text);font-weight:720}
+  .starter-contract{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.6rem 1.1rem;margin:0}
+  .starter-contract dt{color:var(--sin-muted);font-size:.8rem;font-weight:650}
+  .starter-contract dd{margin:.12rem 0 0}
+  .inline-form{display:inline}
   .revision-review code{white-space:pre-wrap;overflow-wrap:anywhere}
   .revision-review .diff>li{margin:.65rem 0}
   .handoff{max-width:55rem}.handoff .card{margin-block:1rem}
@@ -201,7 +209,10 @@ function studioPage(starterCards, draft, revision, error, goal = '', actor = nul
         '<h3 id="studio-recovery-title">Unsaved edits from this tab</h3><p>Review these values before loading them into the editor.</p>' +
         '<dl id="studio-recovery-values"></dl><div class="actions">' +
         '<button id="studio-recover" class="secondary" type="button">Load recovered edits</button>' +
-        '<button id="studio-discard" class="secondary" type="button">Discard recovered edits</button></div></section>' : '') :
+        '<button id="studio-discard" class="secondary" type="button">Discard recovered edits</button></div></section>' : '') +
+      '<div class="actions">' +
+      '<form class="inline-form" method="post" action="' + route + '/reset-preview">' + version + '<input type="hidden" name="preset" value="sample"><button class="secondary" type="submit">Reset sample data</button></form>' +
+      '<form class="inline-form" method="post" action="' + route + '/reset-preview">' + version + '<input type="hidden" name="preset" value="blank"><button class="secondary" type="submit">Clear preview data</button></form></div>' :
       '<h2>No draft yet</h2><p class="muted">Choose a template, write a prompt, or import a blueprint to get started.</p>') +
     '</section></div>';
   const recoveryPanel = recovery.length ? '<section class="card" aria-label="Edits not saved"><h2>Edits not saved</h2>' +
@@ -395,6 +406,7 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
   const demos = server ? createDemoIdentity({ cookieName: 'sin_showcase_demo', path: route }) : createDemoIdentity();
   let revision = 0;
   let starterFixtures = [];
+  let activeStarterId = null;
   let active = null;
   let structureChange = null;
   let pendingImport = null;
@@ -505,14 +517,69 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
         if (!draft) return screen(404, 'Create or import a draft first.');
         return blueprintDownload(draft);
       }
+      const starterRoute = /^\/(starter-preview|starter-view)\/([a-z0-9-]+)(?:\/([a-z0-9-]+)(?:\/([a-z0-9-]+))?)?$/.exec(action);
+      if (starterRoute) {
+        const [, kind, starterId, appId, pageId] = starterRoute;
+        const manifest = await loadStarterManifest(starterId, workspace.registry);
+        const starter = manifest && await loadStarter(starterId);
+        if (!starter) return screen(404, 'Starter preview not found.');
+        const definition = validate(starter.definition, workspace.registry);
+        const prefix = route + '/starter-view/' + starterId;
+        if (kind === 'starter-view') {
+          const selected = appId === definition.id && appPages(definition)
+            .find(page => page.id === (pageId ?? 'home') && !page.recordSource);
+          if (!selected) return screen(404, 'That starter preview page is not available.');
+          const theme = Object.hasOwn(flagshipThemes, appId) ? createTheme(flagshipThemes[appId], workspace.registry) : undefined;
+          const readRecords = id => starter.fixtures.filter(item => item.scope === 'workflow' && item.collection === id).flatMap(item => item.rows);
+          const readEntity = id => starter.fixtures.filter(item => item.scope === 'entity' && item.collection === id).flatMap(item => item.rows);
+          const actor = definition.access ? { id: 'starter-preview', roles: definition.access.readRoles } : null;
+          return { status: 200, headers: {
+            'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; frame-ancestors 'self'; base-uri 'none'"
+          }, body: render(definition, selected, workspace.registry, readRecords, undefined, {
+            actor, preview: true, appPrefix: prefix, entities: entityCollection(definition), readEntity
+          }, theme) };
+        }
+        if (appId) return screen(404, 'Starter preview page not found.');
+        const phone = url.searchParams.get('device') === 'phone';
+        const toggle = (value, label, current) =>
+          '<a href="?device=' + value + '"' + (current ? ' aria-current="true"' : '') + '>' + label + '</a>';
+        const notes = manifest.upgradeNotes.map(note =>
+          '<li><strong>v' + esc(note.version) + '</strong>: ' + esc(note.summary) + ' <span class="hint">(' + esc(note.migration) + ')</span></li>').join('');
+        return { status: 200, headers: {
+          'content-security-policy': "default-src 'none'; frame-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"
+        }, body: '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+          '<title>Preview starter | ' + esc(manifest.name) + '</title><style>' + css + '</style></head><body><header class="bar"><div>' +
+          '<a class="brand" href="' + route + '#starter-title">' + sinthetoMark + 'Back to Studio</a>' +
+          '<a class="showcase-link" href="' + blueprints + '/' + esc(starterId) + '">View blueprint</a></div></header>' +
+          '<main class="revision-review"><h1>' + esc(manifest.name) + ' <span class="hint">v' + esc(manifest.version) + '</span></h1>' +
+          '<p>' + esc(manifest.job) + ' Previewing this starter does not change your open draft.</p>' +
+          '<div class="actions">' +
+          '<form class="inline-form" method="post" action="' + route + '/template"><input type="hidden" name="revision" value="' + editorVersion() + '">' +
+          '<input type="hidden" name="template" value="' + esc(starterId) + '"><input type="hidden" name="preset" value="sample">' +
+          '<button type="submit">Use starter with sample data</button></form>' +
+          '<form class="inline-form" method="post" action="' + route + '/template"><input type="hidden" name="revision" value="' + editorVersion() + '">' +
+          '<input type="hidden" name="template" value="' + esc(starterId) + '"><input type="hidden" name="preset" value="blank">' +
+          '<button class="secondary" type="submit">Start blank (your own data)</button></form>' +
+          '<nav class="preview-switcher" aria-label="Preview width">' + toggle('desktop', 'Desktop', !phone) + toggle('phone', 'Phone', phone) + '</nav>' +
+          '</div><iframe class="' + (phone ? 'phone' : 'desktop') + '" title="Read-only preview of ' + esc(manifest.name) + '" sandbox="" src="' +
+          esc(pagePath(definition.id, 'home', undefined, prefix)) + '"></iframe>' +
+          '<section class="card" aria-labelledby="preview-contract"><h2 id="preview-contract">Delivery contract</h2><dl class="starter-contract">' +
+          '<div><dt>Audience</dt><dd>' + esc(manifest.audience) + '</dd></div>' +
+          '<div><dt>Capabilities</dt><dd>' + esc(manifest.capabilities.join(', ')) + '</dd></div>' +
+          '<div><dt>Setup fields</dt><dd>' + esc(manifest.setupFields.join(', ')) + '</dd></div>' +
+          '<div><dt>Reset behavior</dt><dd>' + esc(manifest.resetBehavior) + '</dd></div></dl>' +
+          '<h3>Upgrade notes</h3><ul>' + notes + '</ul></section></main></body></html>' };
+      }
       const match = matchBlueprintRoute(url.pathname, blueprints);
       if (match) {
         const starter = await loadStarterBlueprint(match.id);
         if (!starter) return screen(404, 'Starter blueprint not found.');
         const definition = validate(starter, workspace.registry);
         if (match.download) return blueprintDownload(definition);
+        const manifest = await loadStarterManifest(match.id, workspace.registry);
         return { ...blueprintPage(definition, workspace.registry, {
-          href: url.pathname, back: route + '#starter-title', backLabel: 'Studio templates', remix: remixStarterPath(match.id)
+          href: url.pathname, back: route + '#starter-title', backLabel: 'Studio templates', remix: remixStarterPath(match.id),
+          starter: { ...manifest, previewHref: route + '/starter-preview/' + match.id }
         }), allowScript: true };
       }
       return screen(404, 'Studio page not found.');
@@ -540,6 +607,7 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
             const { definition, fixtures } = state.proposal;
             workspace.replace(definition, undefined, fixtures);
             starterFixtures = fixtures;
+            activeStarterId = null;
             active = null;
             pendingGuide = null;
             pendingImport = null;
@@ -611,7 +679,10 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
         }
         const isEdit = Boolean(flow.request.base) && !flow.starter;
         const nextHead = isEdit && active ? savedDrafts.save(flow.candidate, { active }) : null;
-        if (!isEdit) starterFixtures = flow.starter?.fixtures ?? [];
+        if (!isEdit) {
+          starterFixtures = flow.starter?.fixtures ?? [];
+          activeStarterId = flow.starter?.id ?? null;
+        }
         workspace.replace(flow.candidate, flow.request.base ?? undefined, starterFixtures);
         active = nextHead;
         structureChange = null;
@@ -628,7 +699,7 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
     let goal;
     if (req.headers.origin !== url.origin) return showError(403, 'Submit from the Studio page.');
     const storageActions = ['/save', '/save-copy', '/open-draft', '/restore-revision'];
-    if (!['/draft', '/model-draft', '/edit', '/structure', '/import', '/repair', '/template', '/actor',
+    if (!['/draft', '/model-draft', '/edit', '/structure', '/import', '/repair', '/template', '/reset-preview', '/actor',
       ...(savedDrafts ? storageActions : [])].includes(action)) return screen(404, 'Studio action not found.');
     if (action === '/model-draft' && !model) return screen(404, 'No model provider is configured.');
     const autosave = action === '/edit' && req.headers['x-sintheto-autosave'] === '1';
@@ -654,6 +725,7 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
         workspace.replace(definition, previous?.id === definition.id ? previous : undefined);
         pendingImport = null;
         starterFixtures = [];
+        activeStarterId = null;
         active = null;
         structureChange = null;
         revision++;
@@ -682,6 +754,7 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
           if (!entry) return screen(404, 'Saved draft not found.');
           workspace.replace(entry.definition);
           starterFixtures = [];
+          activeStarterId = null;
           const { definition, ...head } = entry;
           active = head;
         } else if (action === '/restore-revision') {
@@ -717,8 +790,21 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
         }
         return { status: 303, body: 'Draft ready.', headers: { location: structurePath + '?section=' + section } };
       }
+      if (action === '/reset-preview') {
+        if (!previous) return screen(404, 'Create or import a draft first.');
+        const preset = form.get('preset');
+        if (!['sample', 'blank'].includes(preset)) return screen(422, 'Choose sample or blank preview data.');
+        let fixtures = [];
+        if (preset === 'blank') fixtures = blankStarterFixtures(previous, workspace.registry);
+        else if (activeStarterId) fixtures = (await loadStarter(activeStarterId, Date.now(), { preset: 'sample' }))?.fixtures ?? [];
+        workspace.replace(previous, previous, fixtures);
+        starterFixtures = fixtures;
+        revision++;
+        return { status: 303, body: 'Preview data updated.', headers: { location: route } };
+      }
       let candidate;
       let fixtures = [];
+      let nextStarterId = null;
       if (action === '/draft' || action === '/model-draft') {
         const useModel = action === '/model-draft';
         goal = form.get('goal');
@@ -738,10 +824,15 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
         if (!previous) return screen(404, 'Create or import a draft first.');
         candidate = editDraft(structuredClone(previous), form);
         fixtures = starterFixtures;
+        nextStarterId = activeStarterId;
       } else if (action === '/template') {
-        const starter = await loadStarter(form.get('template'));
+        const preset = form.get('preset') ?? 'sample';
+        if (!['sample', 'blank'].includes(preset)) return screen(422, 'Choose sample or blank starter data.');
+        const templateId = form.get('template');
+        const starter = await loadStarter(templateId, Date.now(), { preset });
         if (!starter) return screen(422, 'Choose a template from the gallery.');
         ({ definition: candidate, fixtures } = starter);
+        nextStarterId = templateId;
       } else {
         const upload = form.get('blueprint');
         if (!(upload instanceof File) || upload.size > maxBlueprintBytes) throw new Error('Choose a blueprint JSON file up to 128 KiB.');
@@ -767,6 +858,7 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
       }
       workspace.replace(candidate, previous && candidate?.id === previous.id ? previous : undefined, fixtures);
       starterFixtures = fixtures;
+      activeStarterId = nextStarterId;
       active = nextHead;
       structureChange = null;
       revision++;
