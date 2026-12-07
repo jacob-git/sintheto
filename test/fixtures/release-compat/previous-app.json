@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "id": "compat-tracker",
+  "title": "Compatibility Baseline App",
+  "entities": [
+    {
+      "id": "assets",
+      "label": "Assets",
+      "fields": [
+        { "id": "tag", "label": "Asset tag", "type": "text", "required": true },
+        { "id": "name", "label": "Asset name", "type": "text", "required": true }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "id": "home",
+      "title": "Home",
+      "blocks": [
+        {
+          "type": "entity-list",
+          "id": "assets-list",
+          "heading": "Assets",
+          "entity": "assets",
+          "columns": ["tag", "name"]
+        },
+        {
+          "type": "workflow",
+          "id": "repairs",
+          "heading": "Repair queue",
+          "fieldLabel": "Repair summary",
+          "initial": "open",
+          "states": [
+            { "id": "open", "label": "Open", "next": ["closed"] },
+            { "id": "closed", "label": "Closed" }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+
+test('repeatable release verification emits traceable evidence and blocks regressions', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'sintheto-rel-verify-'));
+  const evidencePath = join(dir, 'evidence.json');
+  const brokenAppsDir = join(dir, 'broken-apps');
+  const brokenEvidencePath = join(dir, 'broken-evidence.json');
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  // 1. Clean release verification pass (skipping recursive npm test inside the test runner).
+  const okRun = spawnSync(process.execPath, [
+    'scripts/verify-release.mjs',
+    '--skip-tests',
+    '--output', evidencePath
+  ], { encoding: 'utf8' });
+  assert.equal(okRun.status, 0, okRun.stderr || okRun.stdout);
+
+  const evidence = JSON.parse(readFileSync(evidencePath, 'utf8'));
+  assert.equal(evidence.ok, true);
+  assert.ok(evidence.commit && evidence.nodeVersion === process.version);
+  assert.deepEqual(
+    evidence.checks.map(c => c.name),
+    ['dependency-audit', 'validate-apps', 'validate-starters', 'catalog-export', 'compat-fixture-restore', 'pack-check']
+  );
+  assert.ok(evidence.checks.every(c => c.ok === true));
+
+  // 2. Inject a broken blueprint regression -> verification exits nonzero and flags validate-apps failure.
+  mkdirSync(brokenAppsDir, { recursive: true });
+  writeFileSync(join(brokenAppsDir, 'broken.json'), JSON.stringify({
+    version: 1,
+    id: 'broken-app',
+    title: 'Broken',
+    blocks: [{ type: 'nonexistent-block' }]
+  }));
+
+  const badRun = spawnSync(process.execPath, [
+    'scripts/verify-release.mjs',
+    '--skip-tests',
+    '--apps-dir', brokenAppsDir,
+    '--output', brokenEvidencePath
+  ], { encoding: 'utf8' });
+  assert.equal(badRun.status, 1);
+
+  const brokenEvidence = JSON.parse(readFileSync(brokenEvidencePath, 'utf8'));
+  assert.equal(brokenEvidence.ok, false);
+  const validateAppsCheck = brokenEvidence.checks.find(c => c.name === 'validate-apps');
+  assert.equal(validateAppsCheck.ok, false);
+});

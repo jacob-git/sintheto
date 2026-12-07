@@ -15,6 +15,7 @@ public or to publish a package. Keep the npm manifest private.
 - Use `npm pack --ignore-scripts --dry-run --json` to inspect what a
   local tarball would contain, then verify only source, approved
   examples, and public-intended docs are included.
+- Run `npm run verify:release` (`node scripts/verify-release.mjs --output release-evidence.json`) to execute the repeatable CI gate covering dependency auditing, app and starter validation, `--mock-catalog` export, backwards-compatibility restore checks against `test/fixtures/release-compat/`, dry-run packaging, and the full runtime test suite (also automated in `.github/workflows/release-verification.yml`).
 - Review the [contributor guide](../CONTRIBUTING.md) and
   [security reporting guidance](../SECURITY.md).
 

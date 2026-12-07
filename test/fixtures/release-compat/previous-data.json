@@ -1,0 +1,14 @@
+{
+  "format": "sintheto-data/1",
+  "files": [
+    {
+      "path": "compat-tracker.repairs.json",
+      "content": "[{\"id\":\"rep-1\",\"text\":\"Replace filter\",\"state\":\"open\",\"createdAt\":\"2026-12-01T10:00:00Z\",\"updatedAt\":\"2026-12-01T10:00:00Z\"}]\n"
+    },
+    {
+      "path": "entities/compat-tracker.assets.json",
+      "content": "[{\"id\":\"asset-1\",\"values\":{\"tag\":\"AT-001\",\"name\":\"Generator A\"}}]\n"
+    }
+  ],
+  "digest": "6978639f0aaa81c569ce76d5af40a800955410f5936b6171d890422d1486568f"
+}

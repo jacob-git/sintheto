@@ -14,7 +14,8 @@
   "scripts": {
     "start": "node src/cli.mjs serve ./apps",
     "test": "node --test",
-    "showcase": "node src/cli.mjs showcase"
+    "showcase": "node src/cli.mjs showcase",
+    "verify:release": "node scripts/verify-release.mjs"
   },
   "files": [
     "src/",
