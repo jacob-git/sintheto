@@ -42,6 +42,8 @@
       "workflow.selectOption": "Selecciona una opción",
       "workflow.due": "Vence",
       "workflow.noDeadlineRecorded": "Sin fecha límite registrada",
+      "workflow.run": "Ejecución",
+      "workflow.awaitingConfirmation": "En espera de confirmación humana",
       "workflow.history.submitted": "Enviada",
       "workflow.history.decision": "Estado cambiado",
       "workflow.history.decisionHistory": "Historial de decisiones",

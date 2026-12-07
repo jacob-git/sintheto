@@ -149,7 +149,7 @@ export const appCss = `
 .ops-metrics>div.ops-metric-linked{position:relative}
 .ops-metrics>div.ops-metric-linked:hover,.ops-metrics>div.ops-metric-linked:has(:focus-visible){border-color:var(--sin-accent);background:var(--sin-accent-surface)}
 .ops-metrics dt{color:var(--sin-muted);font-size:.82rem;font-weight:635}
-.ops-metrics dd{margin:.18rem 0 0;font-size:clamp(1.45rem,3.4vw,2.2rem);letter-spacing:-.05em;font-weight:740;line-height:1.1;overflow-wrap:anywhere}
+.ops-metrics dd{margin:.18rem 0 0;font-size:clamp(1.45rem,3.4vw,2.2rem);letter-spacing:-.05em;font-weight:740;line-height:1.1;overflow-wrap:break-word}
 .ops-metrics .ops-metric-action{margin:.35rem 0 0;font-size:.8rem;font-weight:650;letter-spacing:0}
 .app-body .ops-metric-link{text-decoration:none}
 .ops-metric-link::after{content:"";position:absolute;inset:0;border-radius:var(--sin-radius)}

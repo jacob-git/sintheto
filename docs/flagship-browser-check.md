@@ -18,7 +18,12 @@ zoom or screen-reader behavior.
 Remaining work: **SIN-311** (P1 before pilot) covers physical phones, other browsers, and
 assistive technology. **SIN-017b** added 48-hour review deadlines and seeded
 overdue vs. on-track fixtures to Northline (verified in the showcase and
-fixture reconciliation tests).
+fixture reconciliation tests). **SIN-304** extended Chromium keyboard-only and
+bilingual checks (`Tab`, `Enter`, `Space`, arrow keys, zero mouse clicks) across
+Northline metric drill-down, intake error focus recovery, compact decision
+approvals, Facilities `Filters & sort` disclosure and repair queue, Spanish
+Northline at `1280 × 720` and `390 × 844` (wrapped labels, localized currency,
+zero overflow), and Spanish Volunteer Signups.
 
 ## Reproduce and capture screenshots
 
