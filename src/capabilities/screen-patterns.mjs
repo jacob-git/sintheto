@@ -14,12 +14,12 @@ export const contentPageCapability = {
       }
     }
   },
-  render(block) {
+  render(block, { locale: { t } }) {
     const sections = (block.sections ?? []).map(section =>
-      '<section><h3>' + esc(section.heading) + '</h3><p>' + esc(section.body) + '</p></section>'
+      '<section><h3>' + esc(t(section.heading)) + '</h3><p>' + esc(t(section.body)) + '</p></section>'
     ).join('');
-    return '<article class="content-pattern"><header><h2>' + esc(block.heading) +
-      '</h2><p>' + esc(block.body) + '</p></header>' +
+    return '<article class="content-pattern"><header><h2>' + esc(t(block.heading)) +
+      '</h2><p>' + esc(t(block.body)) + '</p></header>' +
       (sections ? '<div class="content-sections">' + sections + '</div>' : '') + '</article>';
   }
 };
@@ -33,7 +33,7 @@ export const formPatternCapability = {
   },
   validateLinks: entityFormCapability.validateLinks,
   render(block, context) {
-    const intro = block.intro ? '<p class="form-pattern-intro">' + esc(block.intro) + '</p>' : '';
+    const intro = block.intro ? '<p class="form-pattern-intro">' + esc(context.locale.t(block.intro)) + '</p>' : '';
     return '<div class="form-pattern">' + intro + entityFormCapability.render(block, context) + '</div>';
   },
   action: entityFormCapability.action

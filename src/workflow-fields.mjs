@@ -29,10 +29,14 @@ export function readWorkflowTextFields(block, data) {
   for (const field of block.textFields ?? []) {
     const raw = data.get(field.id)?.trim();
     if (!raw) {
-      if (field.required) return { field: field.id, error: field.label + ' is required.' };
+      if (field.required) return { field: field.id, error: field.label + ' is required.',
+        messageId: 'validation.fieldRequired', messageParams: { field: field.label } };
       continue;
     }
-    if (raw.length > workflowTextLimit || (field.choices && !field.choices.includes(raw))) return { field: field.id, error: field.label + ' must use an allowed value.' };
+    if (raw.length > workflowTextLimit || (field.choices && !field.choices.includes(raw))) {
+      return { field: field.id, error: field.label + ' must use an allowed value.',
+        messageId: 'validation.fieldAllowedValue', messageParams: { field: field.label } };
+    }
     entries.push([field.id, raw]);
   }
   return { values: Object.fromEntries(entries) };
@@ -70,10 +74,14 @@ export function readWorkflowReferences(block, data, readEntity) {
   for (const field of block.referenceFields ?? []) {
     const raw = data.get(field.id)?.trim();
     if (!raw) {
-      if (field.required) return { field: field.id, error: field.label + ' is required.' };
+      if (field.required) return { field: field.id, error: field.label + ' is required.',
+        messageId: 'validation.fieldRequired', messageParams: { field: field.label } };
       continue;
     }
-    if (raw.length > referenceInputLimit || !readEntity(field.target).some(row => row.id === raw)) return { field: field.id, error: field.label + ' must point to an existing record.' };
+    if (raw.length > referenceInputLimit || !readEntity(field.target).some(row => row.id === raw)) {
+      return { field: field.id, error: field.label + ' must point to an existing record.',
+        messageId: 'validation.fieldExistingRecord', messageParams: { field: field.label } };
+    }
     entries.push([field.id, raw]);
   }
   return { values: Object.fromEntries(entries) };
@@ -84,7 +92,8 @@ export function checkExclusiveActive(block, candidate, rows) {
   if (!policy || !policy.states.includes(candidate.state)) return;
   const reference = candidate.values?.[policy.field];
   if (rows.some(row => row.id !== candidate.id && policy.states.includes(row.state) && row.values?.[policy.field] === reference)) {
-    return { status: 409, message: 'This record already has an active work item. Use the existing item.' };
+    return { status: 409, messageId: 'validation.exclusiveActive',
+      message: 'This record already has an active work item. Use the existing item.' };
   }
 }
 
@@ -96,7 +105,7 @@ export function workflowValue(field, value, { locale, readEntity, entities }) {
   if (field.target) {
     const target = entities.get(field.target);
     const row = target && readEntity(field.target).find(record => record.id === value);
-    return row ? recordLabel(row, target) : 'Unavailable record';
+    return row ? recordLabel(row, target) : locale.msg('entity.unavailableRecord');
   }
   return typeof value === 'number' ? locale.number(value) : field.choices ? locale.t(value) : value;
 }

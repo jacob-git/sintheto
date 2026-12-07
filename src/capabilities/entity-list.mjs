@@ -28,19 +28,19 @@ export function entityListReturnQuery(block, query) {
 }
 
 
-function recordLink(row) {
-  return '<a href="' + esc(row.href) + '"' + (row.selected ? ' aria-current="true"' : '') +
-    ' aria-label="' + esc(row.linkLabel) + '">' + (row.selected ? 'Selected' : 'View') + '</a>';
+function makeRecordLink(selectedLabel, viewLabel) {
+  return row => '<a href="' + esc(row.href) + '"' + (row.selected ? ' aria-current="true"' : '') +
+    ' aria-label="' + esc(row.linkLabel) + '">' + esc(row.selected ? selectedLabel : viewLabel) + '</a>';
 }
-function defaultTable({ caption, headers, rows }, { renderRecordLink }) {
-  return '<table><caption>' + esc(caption) + '</caption><thead><tr>' +
+function makeDefaultTable(detailsLabel) {
+  return ({ caption, headers, rows }, { renderRecordLink }) =>
+    '<table><caption>' + esc(caption) + '</caption><thead><tr>' +
     headers.map(label => '<th scope="col">' + esc(label) + '</th>').join('') +
-    '<th scope="col">Details</th></tr></thead><tbody>' +
+    '<th scope="col">' + esc(detailsLabel) + '</th></tr></thead><tbody>' +
     rows.map(row => '<tr' + (row.selected ? ' data-selected' : '') + '>' +
       row.cells.map(value => '<td>' + esc(value) + '</td>').join('') +
       '<td>' + renderRecordLink(row) + '</td></tr>').join('') + '</tbody></table>';
 }
-const tableHelpers = Object.freeze({ escape: esc, renderRecordLink: recordLink });
 
 export function validateAvailability(block, at) {
   if (!Object.hasOwn(block, 'availability')) return;
@@ -106,7 +106,9 @@ export const entityListCapability = {
     }
   },
   render(block, context) {
-    const { appId, appPrefix = '', pageId, query = new URLSearchParams(), entities } = context;
+    const { appId, appPrefix = '', pageId, query = new URLSearchParams(), entities, locale } = context;
+    const { t, msg, number, error: formatError } = locale;
+    const heading = t(block.heading);
     const entity = entities.get(block.entity);
     const fields = new Map(entity.fields.map(field => [field.id, field]));
     const columns = block.columns.map(key => fields.get(key));
@@ -143,97 +145,100 @@ export const entityListCapability = {
       return route + (params.size ? '?' + params.toString() : '');
     };
     const link = overrides => esc(hrefFor(overrides));
-    const search = block.search ? '<label>Search <input name="' + name('q') + '" value="' + esc(term) + '" maxlength="100"></label>' : '';
+    const search = block.search ? '<label>' + esc(msg('entity.search')) + ' <input name="' + name('q') + '" value="' + esc(term) + '" maxlength="100"></label>' : '';
     const selectors = [
       ...(block.filters ?? []).map(key => {
         const field = fields.get(key);
         const setting = filters.get(key);
         const value = setting === missingReference ? openReference : setting ?? '';
-        const label = 'Filter by ' + esc(field.label);
+        const label = esc(msg('entity.filterBy', { field: t(field.label) }));
         if (field.type === 'reference') {
           const choices = context.readEntity(field.target).map(row =>
             '<option value="' + esc(row.id) + '"' + selected(value, row.id) + '>' +
             esc(recordLabel(row, entities.get(field.target))) + '</option>').join('');
-          return '<label>' + label + '<select name="' + name('filter-' + key) + '"><option value="">All</option>' +
-            (field.required ? '' : '<option value="' + openReference + '"' + selected(value, openReference) + '>Unassigned</option>') +
+          return '<label>' + label + '<select name="' + name('filter-' + key) + '"><option value="">' + esc(msg('entity.all')) + '</option>' +
+            (field.required ? '' : '<option value="' + openReference + '"' + selected(value, openReference) + '>' + esc(msg('entity.unassigned')) + '</option>') +
             choices + '</select></label>';
         }
         if (field.type === 'boolean') {
-          return '<label>' + label + '<select name="' + name('filter-' + key) + '"><option value="">All</option>' +
-            '<option value="true"' + selected(value, 'true') + '>Yes</option><option value="false"' +
-            selected(value, 'false') + '>No</option></select></label>';
+          return '<label>' + label + '<select name="' + name('filter-' + key) + '"><option value="">' + esc(msg('entity.all')) + '</option>' +
+            '<option value="true"' + selected(value, 'true') + '>' + esc(msg('entity.yes')) + '</option><option value="false"' +
+            selected(value, 'false') + '>' + esc(msg('entity.no')) + '</option></select></label>';
         }
         return '<label>' + label + '<input name="' + name('filter-' + key) + '" value="' + esc(value) + '" maxlength="100"></label>';
       }),
-      status ? '<label>Filter by ' + esc(status.label) + '<select name="' + name('availability') + '"><option value="">All</option>' +
-        ['ready', 'held'].map(key => '<option value="' + key + '"' + selected(availability, key) + '>' + esc(status[key]) + '</option>').join('') +
+      status ? '<label>' + esc(msg('entity.filterBy', { field: t(status.label) })) + '<select name="' + name('availability') + '"><option value="">' + esc(msg('entity.all')) + '</option>' +
+        ['ready', 'held'].map(key => '<option value="' + key + '"' + selected(availability, key) + '>' + esc(t(status[key])) + '</option>').join('') +
         '</select></label>' : '',
-      block.sort ? '<label>Sort by <select name="' + name('sort') + '"><option value="">As entered</option>' +
-        block.sort.map(key => '<option value="' + key + '"' + selected(sort, key) + '>' + esc(fields.get(key).label) + '</option>').join('') +
-        '</select></label><label>Order <select name="' + name('order') + '"><option value="asc">Ascending</option>' +
-        '<option value="desc"' + selected(descending, true) + '>Descending</option></select></label>' : ''
+      block.sort ? '<label>' + esc(msg('entity.sortBy')) + ' <select name="' + name('sort') + '"><option value="">' + esc(msg('entity.asEntered')) + '</option>' +
+        block.sort.map(key => '<option value="' + key + '"' + selected(sort, key) + '>' + esc(t(fields.get(key).label)) + '</option>').join('') +
+        '</select></label><label>' + esc(msg('entity.order')) + ' <select name="' + name('order') + '"><option value="asc">' + esc(msg('entity.ascending')) + '</option>' +
+        '<option value="desc"' + selected(descending, true) + '>' + esc(msg('entity.descending')) + '</option></select></label>' : ''
     ].join('');
     const selectedId = block.selection ? context.pageState.read(block.selection).id : null;
+    const renderRecordLink = makeRecordLink(msg('entity.selected'), msg('entity.view'));
+    const tableHelpers = Object.freeze({ escape: esc, renderRecordLink });
     const visibleRows = results.rows.map(row => Object.freeze({
       selected: row.id === selectedId,
       cells: Object.freeze([...columns.map(field => entityDisplayText(field, row.values[field.id], context)),
-        ...(status ? [status[state(row)]] : [])]),
+        ...(status ? [t(status[state(row)])] : [])]),
       href: block.selection ? context.pageState.href(block.selection, row.id) : hrefFor({ record: row.id }),
-      linkLabel: 'View record ' + (row.values[columns[0].id] ?? row.id)
+      linkLabel: msg('entity.viewRecord', { label: row.values[columns[0].id] ?? row.id })
     }));
-    const headers = [...columns.map(field => field.label), ...(status ? [status.label] : [])];
-    const table = visibleRows.length ? (context.presentation ?? defaultPresentation).render('entityTableV1', defaultTable,
-      Object.freeze({ caption: block.heading, headers: Object.freeze(headers),
+    const headers = [...columns.map(field => t(field.label)), ...(status ? [t(status.label)] : [])];
+    const table = visibleRows.length ? (context.presentation ?? defaultPresentation).render('entityTableV1', makeDefaultTable(msg('entity.details')),
+      Object.freeze({ caption: heading, headers: Object.freeze(headers),
         rows: Object.freeze(visibleRows) }), tableHelpers) : '';
     const mobile = visibleRows.length ?
-      '<ul class="entity-mobile-cards" aria-label="' + esc(block.heading) + '">' + visibleRows.map(row =>
+      '<ul class="entity-mobile-cards" aria-label="' + esc(heading) + '">' + visibleRows.map(row =>
         '<li' + (row.selected ? ' data-selected' : '') + '><dl>' + headers.map((label, i) =>
           '<dt>' + esc(label) + '</dt><dd>' + esc(row.cells[i]) + '</dd>').join('') +
-        '</dl>' + recordLink(row) + '</li>').join('') + '</ul>' : '';
+        '</dl>' + renderRecordLink(row) + '</li>').join('') + '</ul>' : '';
     const issue = context.formIssue?.blockId === block.id ? context.formIssue : undefined;
     const requestedRecord = issue?.recordId ?? limit('record', 60);
     const found = !block.selection && requestedRecord ? createEntityOperations(context).lookup(entity.id, requestedRecord) : null;
     const attempted = issue?.error.attemptedValues;
-    const display = (field, value) => entityDisplayValue(field, value, context) || 'Not set';
+    const display = (field, value) => entityDisplayValue(field, value, context) || esc(msg('entity.notSet'));
     const differences = found && attempted ? entity.fields.filter(field => found.values[field.id] !== attempted[field.id])
-      .map(field => '<li><strong>' + esc(field.label) + '</strong><dl><dt>Current</dt><dd>' +
-        display(field, found.values[field.id]) + '</dd><dt>Not saved</dt><dd>' + display(field, attempted[field.id]) + '</dd></dl></li>').join('') : '';
+      .map(field => '<li><strong>' + esc(t(field.label)) + '</strong><dl><dt>' + esc(msg('entity.current')) + '</dt><dd>' +
+        display(field, found.values[field.id]) + '</dd><dt>' + esc(msg('entity.notSaved')) + '</dt><dd>' + display(field, attempted[field.id]) + '</dd></dl></li>').join('') : '';
     const conflict = issue ? '<div class="entity-conflict"><p class="workflow-form-error" role="alert" tabindex="-1" autofocus>' +
-      esc(issue.error.message) + '</p><p>Your changes were not saved. The editor below shows the current values.</p>' +
+      esc(formatError(issue.error)) + '</p><p>' + esc(msg('entity.conflictNotice')) + '</p>' +
       (differences ? '<ul>' + differences + '</ul>' : '') + '</div>' : '';
-    const detail = found ? '<section class="entity-detail"><h3>Record details</h3>' + conflict + '<a href="' + link({ record: '' }) +
-      '">Close details</a><dl>' + entity.fields.map(field => '<dt>' + esc(field.label) + '</dt><dd>' +
+    const detail = found ? '<section class="entity-detail"><h3>' + esc(msg('entity.recordDetails')) + '</h3>' + conflict + '<a href="' + link({ record: '' }) +
+      '">' + esc(msg('entity.closeDetails')) + '</a><dl>' + entity.fields.map(field => '<dt>' + esc(t(field.label)) + '</dt><dd>' +
       entityDisplayValue(field, found.values[field.id], context) + '</dd>').join('') +
-      (status ? '<dt>' + esc(status.label) + '</dt><dd>' + esc(status[state(found)]) + '</dd>' : '') + '</dl>' +
+      (status ? '<dt>' + esc(t(status.label)) + '</dt><dd>' + esc(t(status[state(found)])) + '</dd>' : '') + '</dl>' +
       (block.editable ? '<form method="post" action="' + appPrefix + '/' + appId + '/' + block.id + '/' + esc(found.id) + esc(entityListReturnQuery(block, query)) + '">' +
         '<input type="hidden" name="' + entityRevisionField + '" value="' + entityRevision(found) + '">' +
-        renderEntityFields(entity, context, found.values) + '<button type="submit">Save record</button></form>' : '') + '</section>' :
-      !block.selection && current('record') ? '<p>That record was not found.</p>' : '';
-    const pager = '<nav class="entity-pager" aria-label="' + esc(block.heading) + ' pagination">' +
-      (results.current > 1 ? '<a href="' + link({ page: results.current - 1 }) + '">Previous page</a>' : '') +
-      '<span>Page ' + results.current + ' of ' + results.pages + '</span>' +
-      (results.current < results.pages ? '<a href="' + link({ page: results.current + 1 }) + '">Next page</a>' : '') + '</nav>';
+        renderEntityFields(entity, context, found.values) + '<button type="submit">' + esc(msg('entity.saveRecord')) + '</button></form>' : '') + '</section>' :
+      !block.selection && current('record') ? '<p>' + esc(msg('entity.notFound')) + '</p>' : '';
+    const pager = '<nav class="entity-pager" aria-label="' + esc(msg('entity.pagination', { heading })) + '">' +
+      (results.current > 1 ? '<a href="' + link({ page: results.current - 1 }) + '">' + esc(msg('entity.previousPage')) + '</a>' : '') +
+      '<span>' + esc(msg('entity.pageOf', { current: number(results.current), pages: number(results.pages) })) + '</span>' +
+      (results.current < results.pages ? '<a href="' + link({ page: results.current + 1 }) + '">' + esc(msg('entity.nextPage')) + '</a>' : '') + '</nav>';
     // A GET form resets only this list's controls while preserving query state for other blocks.
     const retained = [...query].filter(([key]) => !key.startsWith(block.id + '.'))
       .map(([key, value]) => '<input type="hidden" name="' + esc(key) + '" value="' + esc(value) + '">').join('');
-    const apply = '<button type="submit">Apply</button>';
+    const apply = '<button type="submit">' + esc(msg('entity.apply')) + '</button>';
     let controls = search + selectors + apply;
     if (block.compactFilters && selectors) {
       const applied = filters.size + Number(Boolean(availability)) + Number(Boolean(sort));
-      const summary = (block.sort ? 'Filters &amp; sort' : 'Filters') + (applied ? ' · ' + applied + ' active' : '');
+      const baseSummary = msg(block.sort ? 'entity.filtersAndSort' : 'entity.filters');
+      const summary = applied ? msg('entity.filtersActive', { label: baseSummary, count: number(applied) }) : baseSummary;
       const clear = Object.fromEntries((block.filters ?? []).map(key => ['filter-' + key, '']));
       const reset = applied ? '<a href="' + link({ ...clear, availability: '', sort: '', order: '', page: '', record: '' }) +
-        '">' + (block.sort ? 'Clear filters and sort' : 'Clear filters') + '</a>' : '';
+        '">' + esc(msg(block.sort ? 'entity.clearFiltersAndSort' : 'entity.clearFilters')) + '</a>' : '';
       controls = '<div class="entity-primary-controls">' + search + apply + '</div>' +
-        '<div class="entity-secondary-controls"><details><summary>' + summary + '</summary>' +
-        '<div class="entity-secondary-grid">' + selectors + '<button type="submit">Apply filters</button></div></details>' + reset + '</div>';
+        '<div class="entity-secondary-controls"><details><summary>' + esc(summary) + '</summary>' +
+        '<div class="entity-secondary-grid">' + selectors + '<button type="submit">' + esc(msg('entity.applyFilters')) + '</button></div></details>' + reset + '</div>';
     }
-    return '<section><h2>' + esc(block.heading) + '</h2>' +
-      (block.description ? '<p>' + esc(block.description) + '</p>' : '') + (search || selectors ?
+    return '<section><h2>' + esc(heading) + '</h2>' +
+      (block.description ? '<p>' + esc(t(block.description)) + '</p>' : '') + (search || selectors ?
       '<form class="entity-controls' + (block.compactFilters && selectors ? ' entity-controls-compact' : '') +
       '" method="get" action="' + esc(route) + '">' + retained + controls + '</form>' : '') +
-      '<p>' + results.total + ' matching ' + (results.total === 1 ? 'record' : 'records') + '</p>' +
-      (table ? '<div class="entity-table entity-adaptive-table">' + table + '</div>' : '<p class="empty-state">No records match.</p>') +
+      '<p>' + esc(msg(results.total === 1 ? 'entity.matchingRecord' : 'entity.matchingRecords', { count: number(results.total) })) + '</p>' +
+      (table ? '<div class="entity-table entity-adaptive-table">' + table + '</div>' : '<p class="empty-state">' + esc(msg('entity.noMatchingRecords')) + '</p>') +
       mobile + pager + detail + '</section>';
   },
   action(block, context) {

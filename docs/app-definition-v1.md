@@ -199,18 +199,27 @@ Both packs use the pinned Pallattu 0.4.0 packages. The chart has no dependencies
 
 ### App translations
 
-An app can add a top-level `translations` object keyed by language tag. Each
-dictionary maps the original English display string to its translated text.
-The server negotiates the locale using the browser's `Accept-Language` header,
-falling back to a matching base language or English. Missing translations retain
-the original text. Keys and values are plain text, not HTML or expressions.
+An app can add a top-level `translations` object keyed by language tag (up to
+12 locales, each with up to 500 keys). Each dictionary maps either a stable
+runtime message ID (such as `chrome.skipToContent`, `overview.viewRecords`,
+`workflow.submit`, `entity.search`, or `validation.fieldRequired`) or the
+original app-defined display string to its translated text.
 
-The app title, page titles, app navigation, text blocks, and workflow screen
-labels (including action labels and status labels) support these dictionaries.
-Workflow numbers and localized timer timestamps use the negotiated locale. The
-workspace, server errors, and other capabilities are not fully localized.
-For a working Spanish example, see [Volunteer Signups](../apps/volunteers.json).
-Labels change; record IDs, state IDs, URLs, and rules do not.
+The server negotiates the locale using the browser's `Accept-Language` header,
+falling back to a matching base language or English. Parameterized runtime
+messages use `{placeholder}` tokens (such as `{count}`, `{field}`, or
+`{current}/{pages}`). Existing dictionaries that use English UI strings as keys
+continue to work alongside stable message IDs. Keys and values are plain text,
+not HTML or expressions.
+
+Shared capabilities route app chrome, headings, forms, filters, pagination,
+tables, history timelines, boolean (`Yes`/`No`) labels, date/number/currency
+formatting, and runtime validation or conflict errors through this localization
+layer without changing record IDs, state IDs, URLs, or business rules. See
+[runtimeMessages](../src/localization.mjs) for the full set of stable message
+IDs, [Northline Spend Desk](../apps/northline.json) for a full flagship
+translation using stable IDs, and [Volunteer Signups](../apps/volunteers.json)
+for a simple English-key example.
 
 ### Schedules and related records
 

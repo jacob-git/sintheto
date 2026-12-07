@@ -25,7 +25,7 @@
       },
       "additionalProperties": {
         "type": "object",
-        "maxProperties": 300,
+        "maxProperties": 500,
         "propertyNames": {
           "minLength": 1,
           "maxLength": 4000,

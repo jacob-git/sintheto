@@ -28,8 +28,9 @@ const headers = {
 function respond(res, status, body, extra = {}) {
   res.writeHead(status, { ...headers, ...extra }); res.end(body);
 }
-function sendProblem(res, status, message, extra) {
-  respond(res, status, page(String(status), '<h1>' + status + '</h1><p>' + esc(message) + '</p><a href="/">All apps</a>'), extra);
+function sendProblem(res, status, message, extra, locale) {
+  const active = locale ?? localize({});
+  respond(res, status, page(String(status), '<h1>' + status + '</h1><p>' + esc(message) + '</p><a href="/">' + esc(active.msg('chrome.allApps')) + '</a>', [], undefined, active), extra);
 }
 function redirect(res, location, extra) {
   res.writeHead(303, { ...headers, ...extra, location }); res.end();
@@ -260,7 +261,8 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
         if (block.type === 'entity-list' && result.code === 'entity-revision-conflict') {
           return renderPage(409, page, undefined, { blockId, recordId: actionSegments[0], error: result });
         }
-        return problem(res, result.status, result.message);
+        const locale = localize(app, req.headers['accept-language']);
+        return sendProblem(res, result.status, locale.error(result), { ...(previewReview ? appHeaders : {}), 'content-language': locale.lang, vary: 'Accept-Language' }, locale);
       }
       if (writeAudit) {
         try {

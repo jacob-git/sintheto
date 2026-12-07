@@ -84,12 +84,14 @@ export function readWorkflowNumbers(block, data) {
   for (const field of block.numberFields ?? []) {
     const raw = data.get(field.id)?.trim();
     if (!raw) {
-      if (field.required) return { field: field.id, error: field.label + ' is required.' };
+      if (field.required) return { field: field.id, error: field.label + ' is required.',
+        messageId: 'validation.fieldRequired', messageParams: { field: field.label } };
       continue;
     }
     const value = raw.length <= numberInputLimit ? Number(raw) : NaN;
     if (!finite(value) || !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw)) {
-      return { field: field.id, error: field.label + ' must be a finite number.' };
+      return { field: field.id, error: field.label + ' must be a finite number.',
+        messageId: 'validation.fieldFiniteNumber', messageParams: { field: field.label } };
     }
     entries.push([field.id, value]);
   }
@@ -130,13 +132,13 @@ export function runWorkflowEvent(block, event, source, trace, readEntity) {
       }
       if (action.type === 'set-state' && action.state !== record.state) {
         if (block.durable?.approvalStates?.includes(record.state)) {
-          return { status: 409, message: 'A workflow rule cannot bypass a human approval state.' };
+          return { status: 409, messageId: 'validation.ruleBypassApproval', message: 'A workflow rule cannot bypass a human approval state.' };
         }
         if (block.decisionActions?.some(decision => decision.from === record.state && decision.to === action.state)) {
-          return { status: 409, message: 'A workflow rule cannot perform a named decision.' };
+          return { status: 409, messageId: 'validation.ruleNamedDecision', message: 'A workflow rule cannot perform a named decision.' };
         }
         if (event === 'transitioned' && !block.states.find(state => state.id === record.state)?.next?.includes(action.state)) {
-          return { status: 409, message: 'A workflow rule requested a disallowed state transition.' };
+          return { status: 409, messageId: 'validation.ruleDisallowedTransition', message: 'A workflow rule requested a disallowed state transition.' };
         }
         if (trace && trace.length < 20) trace.push({ location: location + '.state', kind: 'set-state', state: action.state });
         record.state = action.state;

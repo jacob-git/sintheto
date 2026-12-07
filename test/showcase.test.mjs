@@ -276,6 +276,51 @@ test('one showcase serves four curated workspaces with independent fixtures and 
   assert.match(resetOverview, /Approved spend<\/dt><dd>\$17,005\.00<\/dd>/);
   const resetRegister = await (await fetch(fresh.origin + '/northline/register')).text();
   assert.doesNotMatch(resetRegister, /Inventory scanners|Storage crates/);
+
+  const esGet = async route => {
+    const response = await fetch(fresh.origin + route, { headers: { 'accept-language': 'es' } });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('content-language'), 'es');
+    return response.text();
+  };
+  const esPost = async (route, values) => {
+    const response = await fetch(fresh.origin + route, {
+      method: 'POST', body: new URLSearchParams(values),
+      headers: { origin: fresh.origin, 'accept-language': 'es' }, redirect: 'manual'
+    });
+    return { status: response.status, location: response.headers.get('location'), html: await response.text() };
+  };
+  const esOverview = await esGet('/northline');
+  const expectedSpend = new Intl.NumberFormat('es', { style: 'currency', currency: 'USD' }).format(17005);
+  assert.match(esOverview, /<html lang="es">[\s\S]*Mesa de gastos de Northline/);
+  assert.match(esOverview, /Ir al contenido principal/);
+  assert.match(esOverview, /Ver registros/);
+  assert.ok(esOverview.includes(expectedSpend), 'expected localized spend ' + expectedSpend);
+
+  const esInvalid = await esPost('/northline/spend', { text: 'Escáner térmico', team: 'Technology', supplier: 'Ejemplo', amount: '-5' });
+  assert.equal(esInvalid.status, 422);
+  assert.match(esInvalid.html, /El costo estimado debe ser mayor que \$0\./);
+
+  const esCreated = await esPost('/northline/spend', {
+    text: 'Escáner térmico de almacén', team: 'Technology', supplier: 'Ejemplo S.A.', amount: '5500'
+  });
+  assert.equal(esCreated.status, 303);
+  const esQueue = await esGet('/northline/requests');
+  assert.match(esQueue, /15 solicitudes coincidentes[\s\S]*Escáner térmico de almacén<\/a><\/strong><span class="record-state">Revisión escalada/);
+  assert.match(esQueue, /Confirmar decisión de aprobación/);
+  const esRecordUrl = esCreated.location.split('#')[0];
+  const esAction = '/northline/spend/' + esRecordUrl.split('/').at(-1);
+  const esApprovePayload = workflowFields(esQueue, esAction, { current: 'escalated-review', decision: 'approve-escalated' });
+  const esMissingConfirm = await esPost(esAction, esApprovePayload);
+  assert.equal(esMissingConfirm.status, 422);
+  assert.match(esMissingConfirm.html, /Confirma primero la decisión de aprobación/);
+  const esApproved = await esPost(esAction, { ...esApprovePayload, approved: 'yes', decisionReason: 'Equipo crítico aprobado' });
+  assert.equal(esApproved.status, 303);
+  const esDetail = await esGet(esRecordUrl);
+  assert.match(esDetail, /Estado: Aprobada[\s\S]*Historial de decisiones[\s\S]*Aprobar compra[\s\S]*Equipo crítico aprobado/);
+  const esUpdatedTotal = new Intl.NumberFormat('es', { style: 'currency', currency: 'USD' }).format(22505);
+  assert.ok((await esGet('/northline')).includes(esUpdatedTotal));
+
   await fresh.close();
 });
 

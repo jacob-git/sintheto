@@ -23,15 +23,17 @@ export const assignmentField = block => block.assignment &&
 export const canChangeAssignment = (block, state) => block.assignment?.states.includes(state) ?? false;
 
 export function prepareAssignment(block, record, data, { entities, readEntity }) {
-  if (!canChangeAssignment(block, record.state)) return { error: { status: 409, message: 'Assignment is not available in this status.' } };
+  if (!canChangeAssignment(block, record.state)) {
+    return { error: { status: 409, messageId: 'validation.assignmentUnavailable', message: 'Assignment is not available in this status.' } };
+  }
   const field = assignmentField(block);
   const ids = data.getAll(assigneeInput);
   if (ids.length !== 1 || !ids[0] || ids[0].length > referenceInputLimit) {
-    return { error: { status: 422, message: 'Choose an existing assignee.' } };
+    return { error: { status: 422, messageId: 'validation.existingAssignee', message: 'Choose an existing assignee.' } };
   }
   const rows = readEntity(field.target);
   const target = rows.find(row => row.id === ids[0]);
-  if (!target) return { error: { status: 422, message: 'Choose an existing assignee.' } };
+  if (!target) return { error: { status: 422, messageId: 'validation.existingAssignee', message: 'Choose an existing assignee.' } };
   const beforeId = record.values?.[field.id];
   if (beforeId === target.id) return {};
   const previous = rows.find(row => row.id === beforeId);

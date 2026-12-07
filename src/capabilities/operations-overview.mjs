@@ -83,7 +83,7 @@ export const operationsOverview = {
   },
   render(block, context) {
     const { appId, appPrefix, readRecords, readEntity, locale } = context;
-    const { lang, t, number } = locale;
+    const { lang, t, msg, number } = locale;
     const rows = block.source ? readRecords(block.source) : readEntity(block.entitySource);
     const metrics = block.metrics.map(metric => {
       const relevant = metric.states ? rows.filter(row => metric.states.includes(row.state)) :
@@ -94,7 +94,7 @@ export const operationsOverview = {
       const href = metricHref(block, metric, context);
       const label = t(metric.label);
       if (!href) return '<div><dt>' + esc(label) + '</dt><dd>' + esc(value) + '</dd></div>';
-      const action = t('View records');
+      const action = msg('overview.viewRecords');
       return '<div class="ops-metric-linked"><dt>' + esc(label) + '</dt><dd>' + esc(value) +
         '</dd><dd class="ops-metric-action"><a class="ops-metric-link" href="' + esc(href) +
         '" aria-label="' + esc(label + ': ' + value + ' · ' + action) + '">' + esc(action) + '</a></dd></div>';

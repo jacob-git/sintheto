@@ -6,20 +6,23 @@ import { fail, id, list, shape, text } from '../validation.mjs';
 import { recordLabel } from '../entities.mjs';
 export { recordLabel };
 
-function control(field, { entities, readEntity }, value) {
+function control(field, { entities, readEntity, locale }, value) {
+  const msg = locale ? locale.msg : (key => key);
   const shared = ' name="' + field.id + '"';
   const required = field.required && !Object.hasOwn(field, 'default') ? ' required' : '';
   if (field.type === 'reference') {
     const target = entities.get(field.target);
-    return '<select' + shared + required + '><option value="">Select a record</option>' +
+    return '<select' + shared + required + '><option value="">' + esc(locale ? msg('entity.selectRecord') : 'Select a record') + '</option>' +
       readEntity(field.target).map(row => '<option value="' + esc(row.id) + '"' +
         (row.id === value ? ' selected' : '') + '>' + esc(recordLabel(row, target)) + '</option>').join('') + '</select>';
   }
   if (field.type === 'boolean') {
-    const defaultOption = Object.hasOwn(field, 'default') ? 'Use default' : 'Select a value';
-    return '<select' + shared + required + '><option value="">' + defaultOption +
+    const defaultOption = locale ? msg(Object.hasOwn(field, 'default') ? 'entity.useDefault' : 'entity.selectValue') :
+      (Object.hasOwn(field, 'default') ? 'Use default' : 'Select a value');
+    return '<select' + shared + required + '><option value="">' + esc(defaultOption) +
       '</option><option value="true"' + (value === true ? ' selected' : '') +
-      '>Yes</option><option value="false"' + (value === false ? ' selected' : '') + '>No</option></select>';
+      '>' + esc(locale ? msg('entity.yes') : 'Yes') + '</option><option value="false"' + (value === false ? ' selected' : '') + '>' +
+      esc(locale ? msg('entity.no') : 'No') + '</option></select>';
   }
   const inputType = ['number', 'date', 'time'].includes(field.type) ? field.type : 'text';
   const inputRules = inputType === 'number' ? ' step="any"' : inputType === 'text' ? ' maxlength="' + entityTextLimit + '"' : '';
@@ -29,16 +32,19 @@ function control(field, { entities, readEntity }, value) {
 }
 
 export function renderEntityFields(entity, context, values = {}) {
-  return entity.fields.map(field => '<label>' + esc(field.label) + ' ' + control(field, context,
+  const t = context.locale?.t ?? (v => v);
+  return entity.fields.map(field => '<label>' + esc(t(field.label)) + ' ' + control(field, context,
     Object.hasOwn(values, field.id) ? values[field.id] : undefined) + '</label>').join('');
 }
 
-export function entityDisplayText(field, value, { entities, readEntity }) {
-  if (value === undefined) return field.type === 'reference' && !field.required ? 'Unassigned' : '';
-  if (field.type === 'boolean') return value ? 'Yes' : 'No';
+export function entityDisplayText(field, value, { entities, readEntity, locale }) {
+  if (value === undefined) return field.type === 'reference' && !field.required ? (locale ? locale.msg('entity.unassigned') : 'Unassigned') : '';
+  if (field.type === 'boolean') return value ? (locale ? locale.msg('entity.yes') : 'Yes') : (locale ? locale.msg('entity.no') : 'No');
+  if (field.type === 'number' && typeof value === 'number' && locale) return locale.number(value);
+  if (field.type === 'date' && locale) return locale.dateOnly(value);
   if (field.type !== 'reference') return String(value);
   const related = readEntity(field.target).find(parent => parent.id === value);
-  return related ? String(recordLabel(related, entities.get(field.target))) : 'Unavailable record';
+  return related ? String(recordLabel(related, entities.get(field.target))) : (locale ? locale.msg('entity.unavailableRecord') : 'Unavailable record');
 }
 
 export function entityDisplayValue(field, value, context) {
@@ -87,22 +93,23 @@ export const entityFormCapability = {
     }
   },
   render(block, context) {
-    const { appId, appPrefix = '', entities, readEntity } = context;
+    const { appId, appPrefix = '', entities, readEntity, locale } = context;
+    const { t, msg } = locale;
     const entity = entities.get(block.entity);
     const input = renderEntityFields(entity, context);
     const saved = readEntity(entity.id);
     const copy = block.copyChildren;
-    const copyControls = copy ? '<label>' + esc(copy.label) + ' <select name="' + copySourceField +
-      '"><option value="">Start with no copied records</option>' +
+    const copyControls = copy ? '<label>' + esc(t(copy.label)) + ' <select name="' + copySourceField +
+      '"><option value="">' + esc(msg('entity.copyNone')) + '</option>' +
       saved.map(row => '<option value="' + esc(row.id) + '">' + esc(recordLabel(row, entity)) + '</option>').join('') +
       '</select></label>' + (copy.optionalKeepLabel ? '<label class="entity-checkbox"><input type="checkbox" name="' +
-        copyKeepField + '" value="yes"> <span>' + esc(copy.optionalKeepLabel) + '</span></label>' : '') : '';
+        copyKeepField + '" value="yes"> <span>' + esc(t(copy.optionalKeepLabel)) + '</span></label>' : '') : '';
     const rows = saved.map(row => '<li>' +
       entity.fields.map(field => entityDisplayValue(field, row.values[field.id], context)).filter(Boolean).join(' · ') +
       '</li>').join('');
-    return '<section><h2>' + esc(block.heading) + '</h2><form class="entity-entry" method="post" action="' + appPrefix + '/' + appId + '/' +
-      block.id + '">' + input + copyControls + '<button type="submit">Create record</button></form>' +
-      (rows ? '<ul class="entity-saved">' + rows + '</ul>' : '<p class="empty-state">No records yet.</p>') + '</section>';
+    return '<section><h2>' + esc(t(block.heading)) + '</h2><form class="entity-entry" method="post" action="' + appPrefix + '/' + appId + '/' +
+      block.id + '">' + input + copyControls + '<button type="submit">' + esc(msg('entity.createRecord')) + '</button></form>' +
+      (rows ? '<ul class="entity-saved">' + rows + '</ul>' : '<p class="empty-state">' + esc(msg('entity.noRecords')) + '</p>') + '</section>';
   },
   action(block, context) {
     if (context.segments.length) return { status: 404, message: 'Route not found.' };

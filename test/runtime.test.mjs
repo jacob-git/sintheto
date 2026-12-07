@@ -2,7 +2,7 @@ import { workflowFields } from '../scripts/workflow-form-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -433,18 +433,111 @@ test('one volunteer workflow renders in Spanish and English and shares records a
 });
 
 test('translation dictionaries are validated and number display follows the negotiated locale', async () => {
-  const { validateTranslations, localize } = await import('../src/localization.mjs');
-  const translations = JSON.parse('{"es":{"Submit":"Enviar","__proto__":"literal"}}');
+  const { validateTranslations, localize, runtimeMessages } = await import('../src/localization.mjs');
+  const translations = JSON.parse('{"es":{"Submit":"Enviar","entity.matchingRecords":"{count} registros coincidentes","validation.fieldRequired":"{field} es obligatorio.","validation.uniqueConflict":"Combinación repetida: {fields}.","__proto__":"literal"}}');
   validateTranslations(translations);
   const spanish = localize({ translations }, 'es-MX');
   assert.equal(spanish.t('Submit'), 'Enviar');
+  assert.equal(spanish.msg('workflow.submit'), 'Enviar');
+  assert.equal(spanish.msg('entity.matchingRecords', { count: spanish.number(12) }), '12 registros coincidentes');
+  assert.equal(spanish.error({ messageId: 'validation.fieldRequired', messageParams: { field: 'Título' }, message: 'Título is required.' }), 'Título es obligatorio.');
+  assert.equal(spanish.error({ messageId: 'validation.uniqueConflict', messageParams: { fields: ['Código', 'Fecha'] }, message: 'Dup' }), 'Combinación repetida: Código y Fecha.');
   assert.equal(spanish.t('Missing string'), 'Missing string');
   assert.equal(spanish.t('constructor'), 'constructor');
   assert.equal(spanish.number(12.5), '12,5');
+  assert.match(spanish.dateOnly('2026-12-06'), /dic/);
   assert.match(spanish.date(0), /1970.*UTC/);
+  assert.ok(Object.keys(runtimeMessages).length > 50);
   for (const invalid of [null, { en: {} }, { 'not a locale': {} }, { es: { Submit: [] } }, { es: {}, ES: {} }]) {
     assert.throws(() => validateTranslations(invalid), /translation/);
   }
+});
+
+test('shared entity list, detail, form, and error chrome localize from stable message IDs', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'sintheto-entity-i18n-'));
+  const apps = join(root, 'apps'), data = join(root, 'data');
+  let running;
+  t.after(async () => { await running?.stop(); await rm(root, { recursive: true, force: true }); });
+  await mkdir(apps, { recursive: true });
+  await writeFile(join(apps, 'assets.json'), JSON.stringify({
+    version: 1, id: 'assets', title: 'Asset Log',
+    translations: {
+      es: {
+        'Asset Log': 'Registro de activos',
+        'Create entry': 'Crear entrada',
+        'Browse entries': 'Explorar entradas',
+        'Item name': 'Nombre del artículo',
+        'Count': 'Cantidad',
+        'Inspection date': 'Fecha de inspección',
+        'Active': 'Activo',
+        'chrome.allApps': 'Todas las aplicaciones',
+        'entity.createRecord': 'Guardar entrada',
+        'entity.search': 'Buscar',
+        'entity.filterBy': 'Filtrar por {field}',
+        'entity.all': 'Todos',
+        'entity.yes': 'Sí',
+        'entity.no': 'No',
+        'entity.matchingRecord': '{count} registro coincidente',
+        'entity.details': 'Detalles',
+        'entity.view': 'Ver',
+        'entity.recordDetails': 'Detalles del registro',
+        'entity.saveRecord': 'Guardar cambios',
+        'validation.fieldNumber': '{field} debe ser un número.',
+        'validation.entityRevisionConflict': 'El editor está desactualizado.'
+      }
+    },
+    entities: [{
+      id: 'items', label: 'Items',
+      fields: [
+        { id: 'name', label: 'Item name', type: 'text', required: true },
+        { id: 'qty', label: 'Count', type: 'number', required: true },
+        { id: 'checked', label: 'Inspection date', type: 'date', required: true },
+        { id: 'active', label: 'Active', type: 'boolean', required: true }
+      ]
+    }],
+    pages: [{
+      id: 'home', title: 'Browse entries',
+      blocks: [
+        { type: 'entity-form', id: 'create', heading: 'Create entry', entity: 'items' },
+        { type: 'entity-list', id: 'list', heading: 'Browse entries', entity: 'items', editable: true,
+          columns: ['name', 'qty', 'checked', 'active'], search: ['name'], filters: ['active'] }
+      ]
+    }]
+  }));
+  running = await start(apps, data);
+  const { url } = running;
+  assert.equal((await fetch(url + '/assets/create', {
+    method: 'POST', headers: { origin: url },
+    body: new URLSearchParams({ name: 'Bomba hidráulica', qty: '1250.5', checked: '2026-12-06', active: 'true' }),
+    redirect: 'manual'
+  })).status, 303);
+
+  const bad = await fetch(url + '/assets/create', {
+    method: 'POST', headers: { origin: url, 'accept-language': 'es' },
+    body: new URLSearchParams({ name: 'Bad', qty: 'abc', checked: '2026-12-06', active: 'true' })
+  });
+  assert.equal(bad.status, 422);
+  assert.equal(bad.headers.get('content-language'), 'es');
+  assert.match(await bad.text(), /Cantidad debe ser un número/);
+
+  const page = await fetch(url + '/assets', { headers: { 'accept-language': 'es' } });
+  assert.equal(page.headers.get('content-language'), 'es');
+  const html = await page.text();
+  assert.match(html, /<html lang="es">/);
+  assert.match(html, /Registro de activos/);
+  assert.match(html, /1 registro coincidente/);
+  assert.match(html, /1250,5|1\.250,5/);
+  assert.match(html, /<td>Sí<\/td>/);
+  assert.match(html, /dic/);
+  assert.match(html, /Filtrar por Activo/);
+
+  const recordId = JSON.parse(await readFile(join(data, 'entities', 'assets.items.json'), 'utf8'))[0].id;
+  const stale = await fetch(url + '/assets/list/' + recordId, {
+    method: 'POST', headers: { origin: url, 'accept-language': 'es' },
+    body: new URLSearchParams({ name: 'Bomba', qty: '1', checked: '2026-12-06', active: 'false', _sintheto_revision: 'stale' })
+  });
+  assert.equal(stale.status, 409);
+  assert.match(await stale.text(), /El editor está desactualizado/);
 });
 
 test('built-in and flagship themes meet text, control and keyboard focus contrast thresholds', async () => {

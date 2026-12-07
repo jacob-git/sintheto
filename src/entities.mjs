@@ -83,23 +83,31 @@ export function readEntityForm(entity, form, readEntity) {
     const raw = form.get(field.id)?.trim();
     if (!raw) {
       if (Object.hasOwn(field, 'default')) pairs.push([field.id, field.default]);
-      else if (field.required) return { error: field.label + ' is required.' };
+      else if (field.required) return { error: field.label + ' is required.', messageId: 'validation.fieldRequired', messageParams: { field: field.label } };
       continue;
     }
     if (field.type === 'reference') {
-      if (raw.length > referenceInputLimit || !readEntity(field.target).some(row => row.id === raw)) return { error: field.label + ' must point to an existing record.' };
+      if (raw.length > referenceInputLimit || !readEntity(field.target).some(row => row.id === raw)) {
+        return { error: field.label + ' must point to an existing record.', messageId: 'validation.fieldExistingRecord', messageParams: { field: field.label } };
+      }
       pairs.push([field.id, raw]);
       continue;
     }
     let value;
     if (field.type === 'number') {
-      if (raw.length > numberInputLimit || !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw)) return { error: field.label + ' must be a number.' };
+      if (raw.length > numberInputLimit || !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw)) {
+        return { error: field.label + ' must be a number.', messageId: 'validation.fieldNumber', messageParams: { field: field.label } };
+      }
       value = Number(raw);
     } else if (field.type === 'boolean') {
-      if (!['true', 'false'].includes(raw)) return { error: field.label + ' must be true or false.' };
+      if (!['true', 'false'].includes(raw)) {
+        return { error: field.label + ' must be true or false.', messageId: 'validation.fieldBoolean', messageParams: { field: field.label } };
+      }
       value = raw === 'true';
     } else value = raw;
-    if (!validEntityValue(field.type, value)) return { error: 'Invalid value for ' + field.label + '.' };
+    if (!validEntityValue(field.type, value)) {
+      return { error: 'Invalid value for ' + field.label + '.', messageId: 'validation.fieldInvalid', messageParams: { field: field.label } };
+    }
     pairs.push([field.id, value]);
   }
   return { values: Object.fromEntries(pairs) };

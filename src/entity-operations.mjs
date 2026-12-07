@@ -14,7 +14,8 @@ function uniqueConflict(entity, rows, values, except) {
     if (key.some(field => !Object.hasOwn(values, field))) continue;
     if (rows.some(row => row.id !== except && key.every(field => row.values[field] === values[field]))) {
       const labels = key.map(id => entity.fields.find(field => field.id === id).label);
-      return { status: 409, message: 'A record already uses this combination: ' + labels.join(' and ') + '.' };
+      return { status: 409, messageId: 'validation.uniqueConflict', messageParams: { fields: labels },
+        message: 'A record already uses this combination: ' + labels.join(' and ') + '.' };
     }
   }
 }
@@ -30,20 +31,20 @@ export function createEntityOperations({ entities, readEntity, saveEntity }) {
   function create(entityId, form, copyChildren) {
     const entity = definition(entityId);
     const parsed = readEntityForm(entity, form, readEntity);
-    if (parsed.error) return { status: 422, message: parsed.error };
+    if (parsed.error) return { status: 422, message: parsed.error, messageId: parsed.messageId, messageParams: parsed.messageParams };
     const rows = readEntity(entityId);
-    if (rows.length >= limit) return { status: 409, message: 'This local demo supports 1,000 records per entity.' };
+    if (rows.length >= limit) return { status: 409, messageId: 'validation.entityLimit', message: 'This local demo supports 1,000 records per entity.' };
     const conflict = uniqueConflict(entity, rows, parsed.values);
     if (conflict) return conflict;
     const record = { id: randomUUID(), values: parsed.values };
     const sourceId = copyChildren ? form.get(copySourceField)?.trim() : '';
     if (sourceId) {
-      if (!rows.some(row => row.id === sourceId)) return { status: 422, message: 'Choose an existing record to copy from.' };
+      if (!rows.some(row => row.id === sourceId)) return { status: 422, messageId: 'validation.copySourceRequired', message: 'Choose an existing record to copy from.' };
       const childEntity = definition(copyChildren.entity);
       const childRows = readEntity(copyChildren.entity);
       const sourceChildren = childRows.filter(row => row.values[copyChildren.referenceField] === sourceId);
       if (childRows.length + sourceChildren.length > limit) {
-        return { status: 409, message: 'This local demo supports 1,000 records per entity.' };
+        return { status: 409, messageId: 'validation.entityLimit', message: 'This local demo supports 1,000 records per entity.' };
       }
       const keepOmitted = Boolean(copyChildren.optionalKeepLabel) && form.get(copyKeepField) === 'yes';
       const omitted = new Set(keepOmitted ? [] : copyChildren.omitFields ?? []);
@@ -59,7 +60,8 @@ export function createEntityOperations({ entities, readEntity, saveEntity }) {
               if (readEntity(field.target).some(parent => parent.id === source.values[field.id])) {
                 values[field.id] = source.values[field.id];
               } else if (field.required) {
-                return { status: 422, message: field.label + ' must reference an existing record.' };
+                return { status: 422, messageId: 'validation.copyReferenceMissing', messageParams: { field: field.label },
+                  message: field.label + ' must reference an existing record.' };
               }
             } else {
               values[field.id] = source.values[field.id];
@@ -81,15 +83,16 @@ export function createEntityOperations({ entities, readEntity, saveEntity }) {
     const entity = definition(entityId);
     const rows = readEntity(entityId);
     const index = rows.findIndex(row => row.id === recordId);
-    if (index === -1) return { status: 404, message: 'Record not found.' };
+    if (index === -1) return { status: 404, messageId: 'validation.notFound', message: 'Record not found.' };
     const parsed = readEntityForm(entity, form, readEntity);
     const tokens = form.getAll(entityRevisionField);
     if (tokens.length !== 1 || tokens[0] !== entityRevision(rows[index])) {
       return { status: 409, code: 'entity-revision-conflict',
+        messageId: 'validation.entityRevisionConflict',
         message: 'This editor is out of date. Review the latest record before saving again.',
         attemptedValues: parsed.values };
     }
-    if (parsed.error) return { status: 422, message: parsed.error };
+    if (parsed.error) return { status: 422, message: parsed.error, messageId: parsed.messageId, messageParams: parsed.messageParams };
     const conflict = uniqueConflict(entity, rows, parsed.values, recordId);
     if (conflict) return conflict;
     // Rotate even if a later edit restores all of the prior field values.

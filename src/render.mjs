@@ -11,13 +11,14 @@ import { homeContent, homeCss } from './home.mjs';
 const symbols = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const esc = (value) => String(value).replace(/[&<>"']/g, (x) => symbols[x]);
 export function page(title, content, scripts = [], theme = defaultTheme, locale = localize({}), shell, navigation = '') {
+  const { msg } = locale;
   const layout = shell === 'workspace' ? ' workspace-app' : shell === 'editorial' ? ' editorial-app' : '';
   const stylesheet = appCss + (shell === 'workspace' ? workspaceCss : shell === 'editorial' ? editorialCss : '');
   const fallbackTarget = navigation ? '' : ' id="main-content" tabindex="-1"';
   return '<!doctype html><html lang="' + esc(locale.lang) + '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(title) +
     '</title><style>' + stylesheet + '</style></head><body class="app-body' + layout + '" data-typography="' + theme.typography +
     '" data-density="' + theme.density + '" style="color-scheme:' + theme.scheme + ';' + tokenCss(theme.tokens) +
-    '"><a class="skip-link" href="#main-content">' + esc(locale.t('Skip to content')) + '</a>' + navigation +
+    '"><a class="skip-link" href="#main-content">' + esc(msg('chrome.skipToContent')) + '</a>' + navigation +
     '<main' + fallbackTarget + '>' + content + '</main>' + scripts.map(path => '<script type="module" src="' + esc(path) + '"></script>').join('') + '</body></html>';
 }
 export function index(definitions) {
@@ -28,7 +29,7 @@ export function index(definitions) {
     '<body class="home">' + homeContent(definitions, esc) + '</body></html>';
 }
 export function render(app, current, registry, readRecords, record, entityAccess, theme = defaultTheme, locale = localize(app), presentation = defaultPresentation) {
-  const { t } = locale;
+  const { t, msg } = locale;
   const { formIssue, appPrefix = '', ...dataAccess } = entityAccess ?? {};
   const workflows = new Map();
   for (const appPage of appPages(app)) {
@@ -59,8 +60,8 @@ export function render(app, current, registry, readRecords, record, entityAccess
   const identity = '<a class="app-identity" href="' + esc(pagePath(app.id, 'home', undefined, appPrefix)) + '">' +
     sinthetoMark + '<span>' + esc(t(app.title)) + '</span></a>';
   const appLinks = (app.pages ? localLinks.join('') : '') +
-    (appPrefix ? '' : '<a class="back-to-apps" href="/">' + esc(t('All apps')) + '</a>');
-  const nav = appLinks ? '<nav class="app-nav" aria-label="' + esc(t('Application')) + '">' + appLinks + '</nav>' : '';
+    (appPrefix ? '' : '<a class="back-to-apps" href="/">' + esc(msg('chrome.allApps')) + '</a>');
+  const nav = appLinks ? '<nav class="app-nav" aria-label="' + esc(msg('chrome.applicationNav')) + '">' + appLinks + '</nav>' : '';
   const navigation = app.presentation === 'workspace' ? '<aside class="workspace-rail">' + identity + nav + '</aside>' :
     '<header class="app-masthead"><div class="app-masthead-inner">' + identity + nav + '</div></header>';
   const scripts = new Set();
@@ -68,7 +69,7 @@ export function render(app, current, registry, readRecords, record, entityAccess
     for (const script of capability.scripts) scripts.add(script);
   }
   const previewBanner = entityAccess?.preview ?
-    '<p class="preview-note" role="note"><strong>Draft preview:</strong> sample data only.</p>' : '';
+    '<p class="preview-note" role="note"><strong>' + esc(msg('chrome.draftPreview')) + '</strong> ' + esc(msg('chrome.draftPreviewNote')) + '</p>' : '';
   const content = '<header class="app-page-heading">' + previewBanner + '<h1 id="main-content" tabindex="-1">' +
     esc(t(current.title)) + '</h1></header><div class="app-panels">' + context.renderBlocks(current.blocks) + '</div>';
   return page(t(current.title), content, [...scripts], theme, locale, app.presentation, navigation);
