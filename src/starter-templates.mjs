@@ -30,12 +30,12 @@ const entries = [
 
 // Starter releases are independent of the blueprint schema version.
 const releases = {
-  'purchase-approvals': ['1.0.0', 'Purchasing teams', 'Set the amount that routes a request to escalated review.', 'Includes the separate intake and review screens, with both on-time and overdue requests.'],
+  'purchase-approvals': ['1.1.0', 'Purchasing teams', 'Set the amount that routes a request to escalated review.', 'Each dashboard metric now opens the matching records in the review queue. Existing workflow records and rules are unchanged.'],
   'service-desk': ['1.0.0', 'Internal support teams', 'Replace sample owners with your team and review assignment and deadline rules.', 'Includes typed ownership, reassignment, due dates, and a complete ticket history.'],
   'customer-onboarding': ['1.0.0', 'Implementation and customer success teams', 'Replace the sample accounts and confirm which launch milestones your team owns.', 'Includes launch blockers, rollout records, and approval and handoff steps.'],
   'asset-register': ['1.0.0', 'Equipment and dispatch teams', 'Replace equipment tags, locations, and teams, then review who verifies repairs.', 'Includes a repair hold, verification history, and independent dispatch eligibility.'],
   'church-ministry': ['1.0.0', 'Service coordinators and volunteers', 'Enter your own service times, serving roles, and meeting locations.', 'Includes reusable serving slots, coverage filters, and a phone-friendly arrival view.'],
-  'hospital-facilities': ['1.0.0', 'Facilities and maintenance teams', 'Replace the fictional equipment inventory, locations, and dispatch readiness rules.', 'Includes a facilities board, fault reporting, repair tracking, and release to service.'],
+  'hospital-facilities': ['1.1.0', 'Facilities and maintenance teams', 'Replace the fictional equipment inventory, locations, and dispatch readiness rules.', 'Each repair metric now opens the matching work orders. The equipment availability and return workflow are unchanged.'],
   'admin-operations': ['1.0.0', 'Internal operations and approval teams', 'Map real requester and reviewer roles before deploying. The demo actors are fictional.', 'Includes role boundaries and shows why a reviewer cannot approve their own request.'],
   'resource-hub': ['1.0.0', 'Team leads and onboarding owners', 'Replace the access policy, working agreements, and first-week checklist.', 'Includes a same-app search index for policies and onboarding.']
 };

@@ -41,6 +41,11 @@ cannot send messages or make purchases.
 5. At a phone width the shared workspace rail becomes top navigation and the
    purchase register switches from a table to record cards.
 
+On **Spend overview**, choose **View records** under any metric. Approved
+spend opens only approved purchases; Awaiting a decision opens both review
+statuses; Requests in register includes all statuses. The Facilities overview
+uses the same interaction for its work orders.
+
 Before submitting anything, the review queue should show two pages. Search
 for a title that does not exist to check the empty results state. To see a
 seeded decision with a timestamp and reason, open **Duplicate dock

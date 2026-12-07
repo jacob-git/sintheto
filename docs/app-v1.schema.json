@@ -1655,6 +1655,9 @@
                 },
                 "uniqueItems": true
               },
+              "queue": {
+                "$ref": "#/$defs/id"
+              },
               "sum": {
                 "$ref": "#/$defs/id"
               },
@@ -1685,6 +1688,12 @@
                 ]
               }
             },
+            "allOf": [
+              {
+                "if": { "required": ["queue"] },
+                "then": { "properties": { "states": { "maxItems": 12 } } }
+              }
+            ],
             "required": [
               "label"
             ]
@@ -1761,6 +1770,11 @@
                       {
                         "required": [
                           "currency"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "queue"
                         ]
                       }
                     ]

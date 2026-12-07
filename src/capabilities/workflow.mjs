@@ -41,6 +41,11 @@ const searchKey = block => block.id + '.q';
 const stateKey = block => block.id + '.state';
 const deadlineKey = block => block.id + '.deadline';
 const queueAnchor = block => 'workflow-filters-' + block.id;
+export const maxQueueStatusGroup = 12;
+export function workflowMetricQuery(block, states) {
+  const state = states?.join(',') ?? (block.queuePriority ? '*' : '');
+  return (state ? '?' + new URLSearchParams([[stateKey(block), state]]) : '') + '#' + queueAnchor(block);
+}
 const requestedPage = (block, query) => {
   const raw = query?.get(pageKey(block));
   return /^\d{1,6}$/.test(raw ?? '') && Number(raw) > 0 ? Number(raw) : 1;
@@ -48,10 +53,13 @@ const requestedPage = (block, query) => {
 function queueFilters(block, query) {
   if (!block.queueFilters) return { term: '', state: '' };
   const term = (query?.get(searchKey(block)) ?? '').trim().slice(0, 100);
-  const state = query?.get(stateKey(block));
-  const all = Boolean(block.queuePriority && state === '*');
+  const requested = query?.get(stateKey(block));
+  const all = Boolean(block.queuePriority && requested === '*');
+  const candidates = !all && requested?.length <= maxQueueStatusGroup * 49 ? requested.split(',') : [];
+  const states = candidates.length <= maxQueueStatusGroup && new Set(candidates).size === candidates.length &&
+    candidates.every(state => block.states.some(entry => entry.id === state)) ? candidates : [];
   const deadline = block.deadline && query?.get(deadlineKey(block));
-  return { term, all, state: !all && block.states.some(entry => entry.id === state) ? state : '',
+  return { term, all, state: states.join(','), states,
     deadline: deadline === 'overdue' || deadline === 'escalation' && block.deadline.escalationHours ? deadline : '' };
 }
 function queueQuery(block, { term, state, all, deadline }, page) {
@@ -62,8 +70,8 @@ function queueQuery(block, { term, state, all, deadline }, page) {
   if (block.pageSize && page > 1) params.set(pageKey(block), String(page));
   return params.size ? '?' + params : '';
 }
-const matchesQueue = (block, record, { term, state, all, deadline }, at) =>
-  (state ? record.state === state : all || !block.queuePriority || block.queuePriority.includes(record.state)) &&
+const matchesQueue = (block, record, { term, state, states, all, deadline }, at) =>
+  (state ? states.includes(record.state) : all || !block.queuePriority || block.queuePriority.includes(record.state)) &&
   (!term || record.text.toLowerCase().includes(term.toLowerCase())) && deadlineMatches(block, record, at, deadline);
 export function workflowReturnQuery(block, query, isTransition) {
   return isTransition ? queueQuery(block, queueFilters(block, query), requestedPage(block, query)) : '';
@@ -78,17 +86,23 @@ function filterForm(block, path, query, filters, count, { t, number }) {
   const clear = filters.term || filters.state || filters.all || filters.deadline ? '<a href="' + esc(path + (remaining.size ? '?' + remaining : '')) + '">' + esc(t('Clear filters')) + '</a>' : '';
   const options = block.states.map(({ id, label }) => '<option value="' + id + '"' + (filters.state === id ? ' selected' : '') +
     '>' + esc(t(label)) + '</option>').join('');
+  const group = filters.states?.length > 1 ? '<option value="' + esc(filters.state) + '" selected>' +
+    esc(t('Selected statuses') + ' (' + number(filters.states.length) + ')') + '</option>' : '';
+  const groupId = queueAnchor(block) + '-statuses';
+  const groupHelp = group ? '<p class="workflow-result-count" id="' + groupId + '">' + esc(t('Showing statuses') + ': ' +
+    filters.states.map(id => t(block.states.find(state => state.id === id).label)).join(', ')) + '</p>' : '';
   return '<div class="workflow-filter-panel"><form class="workflow-filters" id="' + queueAnchor(block) + '" tabindex="-1" ' +
     'method="get" action="' + esc(path) + '" aria-label="' + esc(t('Filter requests')) + '">' + inputs +
     '<label>' + esc(t('Search requests')) + ' <input type="search" name="' + searchKey(block) + '" maxlength="100" value="' + esc(filters.term) + '"></label>' +
-    '<label>' + esc(t('Status')) + ' <select name="' + stateKey(block) + '"><option value="">' + esc(t(block.queuePriority ? 'Priority statuses' : 'All statuses')) + '</option>' +
-    (block.queuePriority ? '<option value="*"' + (filters.all ? ' selected' : '') + '>' + esc(t('All statuses')) + '</option>' : '') + options + '</select></label>' +
+    '<label>' + esc(t('Status')) + ' <select name="' + stateKey(block) + '"' +
+    (group ? ' aria-describedby="' + groupId + '"' : '') + '><option value="">' + esc(t(block.queuePriority ? 'Priority statuses' : 'All statuses')) + '</option>' +
+    (block.queuePriority ? '<option value="*"' + (filters.all ? ' selected' : '') + '>' + esc(t('All statuses')) + '</option>' : '') + group + options + '</select></label>' +
     (block.deadline ? '<label>' + esc(t('Deadline')) + ' <select name="' + deadlineKey(block) + '">' +
       '<option value="">' + esc(t('All deadlines')) + '</option>' +
       '<option value="overdue"' + (filters.deadline === 'overdue' ? ' selected' : '') + '>' + esc(t('Overdue')) + '</option>' +
       (block.deadline.escalationHours ? '<option value="escalation"' + (filters.deadline === 'escalation' ? ' selected' : '') +
         '>' + esc(t('Needs escalation')) + '</option>' : '') + '</select></label>' : '') +
-    '<button type="submit">' + esc(t('Apply filters')) + '</button>' + clear + '</form>' +
+    '<button type="submit">' + esc(t('Apply filters')) + '</button>' + clear + '</form>' + groupHelp +
     '<p class="workflow-result-count">' + esc(number(count) + ' ' + t(count === 1 ? 'matching request' : 'matching requests')) + '</p></div>';
 }
 

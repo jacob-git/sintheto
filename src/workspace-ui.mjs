@@ -157,6 +157,9 @@ export const appCss = `
 .ops-metrics>div{min-width:0;padding:.85rem 1rem;border:1px solid var(--sin-border);border-radius:var(--sin-radius);background:var(--sin-surface)}
 .ops-metrics dt{color:var(--sin-muted);font-size:.82rem;font-weight:635}
 .ops-metrics dd{margin:.18rem 0 0;font-size:clamp(1.45rem,3.4vw,2.2rem);letter-spacing:-.05em;font-weight:740;line-height:1.1;overflow-wrap:anywhere}
+.ops-metrics .ops-metric-link{margin:.32rem 0 -.22rem;font-size:.82rem;line-height:1.3;letter-spacing:0;font-weight:650}
+.ops-metric-link a{display:inline-flex;align-items:center;gap:.25rem;min-height:2.75rem;text-underline-offset:.19em}
+
 [data-table-mount]{min-width:0;--pd-surface:var(--sin-surface);--pd-border:var(--sin-border);--pd-text:var(--sin-text);--pd-accent:var(--sin-accent)}
 /* The pinned table pack puts its toolbar first under the root. */
 [data-table-mount] .pt-table-root>div:first-child{flex-wrap:wrap}

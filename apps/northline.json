@@ -20,10 +20,10 @@
             { "page": "register", "label": "Browse the register" }
           ],
           "metrics": [
-            { "label": "Requests in register" },
-            { "label": "Awaiting a decision", "states": ["standard-review", "escalated-review"] },
-            { "label": "Escalated review", "states": ["escalated-review"] },
-            { "label": "Approved spend", "states": ["approved"], "sum": "amount", "currency": "USD" }
+            { "label": "Requests in register", "queue": "requests" },
+            { "label": "Awaiting a decision", "states": ["standard-review", "escalated-review"], "queue": "requests" },
+            { "label": "Escalated review", "states": ["escalated-review"], "queue": "requests" },
+            { "label": "Approved spend", "states": ["approved"], "sum": "amount", "currency": "USD", "queue": "requests" }
           ]
         },
         {

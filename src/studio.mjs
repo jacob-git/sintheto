@@ -286,7 +286,7 @@ function starterPage(id, starter, revision, replacing, actor, local, error, subm
       screens + '</nav><iframe title="' + esc(name) + ' app screens" name="' + frame + '" sandbox="" src="' + esc(start) + '"></iframe>' +
     '<div class="starter-release"><section class="card"><h2>Who it is for</h2><p>' + esc(audience) + '</p></section>' +
     '<section class="card"><h2>What to customize</h2><p>' + esc(setup) + '</p></section>' +
-    '<section class="card"><h2>Release notes</h2><p>' + esc(notes) + ' First catalog release.</p></section>' +
+    '<section class="card"><h2>Release notes</h2><p>' + esc(notes) + (version === '1.0.0' ? ' First catalog release.' : '') + '</p></section>' +
     '<details class="card"><summary>Capabilities and connectors</summary><p>' + capabilities.map(type => '<code>' + esc(type) + '</code>').join(', ') +
       '</p><p>' + (connectors.length ? 'Uses: ' + esc(connectors.join(', ')) : 'No external connectors required.') +
     '</p></details></div></main></body></html>' };
@@ -653,7 +653,7 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
         return { status: 200, headers: {
           'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; frame-ancestors 'self'; base-uri 'none'"
         }, body: render(definition, selected, workspace.registry, readRecords, record, {
-          actor, preview: true, appPrefix: route + '/starter-view/' + id, renderedAt: now,
+          actor, preview: true, appPrefix: route + '/starter-view/' + id, renderedAt: now, query: url.searchParams,
           entities: entityCollection(definition), readEntity: entity => activeEntityRows(rows('entity', entity))
         }, theme) };
       }

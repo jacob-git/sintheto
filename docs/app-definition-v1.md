@@ -253,6 +253,13 @@ option. An `operations-overview` may use `entitySource` instead of workflow
 `source` to count records. Entity metrics can include
 `where: { "field": "volunteer", "presence": "missing" }` or `"present"`.
 
+A workflow metric can set `queue` to the page that contains its source
+workflow with `queueFilters: true`. This adds a **View records** link to
+the same records counted or summed by that metric. For a filtered metric,
+the link applies its `states` (up to 12); for an unfiltered metric, it
+includes all statuses even if the queue normally opens on priorities only.
+The queue still enforces its usual record-level permissions.
+
 ### Copying a related set into an empty group
 
 Use an `entity-copy` block to start a new project checklist, service roster,
