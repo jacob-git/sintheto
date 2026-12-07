@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import test from 'node:test';
+import themeSpecs from '../examples/flagship-themes.json' with { type: 'json' };
 import { createStudioServer } from '../src/studio.mjs';
 
 const studio = '/__sintheto/studio';
@@ -34,6 +35,7 @@ test('Studio starter previews render all bundled starters without changing the a
   assert.match(more, /For:<\/strong> Team leads and onboarding owners/);
   const links = [...gallery.matchAll(/href="([^"]+\/starters\/[^"]+)" aria-label="Preview /g)].map(match => match[1]);
   assert.equal(links.length, 8);
+  const accents = new Set();
   for (const link of links) {
     const { html, csp } = await get(link);
     assert.match(csp, /frame-src 'self'/);
@@ -45,9 +47,16 @@ test('Studio starter previews render all bundled starters without changing the a
     const view = await get(frame);
     assert.match(view.csp, /form-action 'none'/);
     assert.match(view.html, /Draft preview/);
+    const appId = frame.split('/').at(-1);
+    const { accent, navigationSurface } = themeSpecs[appId].tokens;
+    assert.ok(view.html.includes('--sin-accent:' + accent));
+    assert.ok(view.html.includes('--sin-navigation-surface:' + navigationSurface));
+    accents.add(accent);
+
     const screens = [...html.matchAll(/target="starter-screen" href="([^"]+)"/g)].map(m => m[1]);
     for (const screen of screens) await get(screen);
   }
+  assert.equal(accents.size, 8);
   const register = await get(studio + '/starter-view/purchase-approvals/northline/register');
   const detail = register.html.match(/href="([^"]*\/starter-view\/purchase-approvals\/northline\/[^/"]+\/[^/"]+)"/)[1];
   await get(detail);

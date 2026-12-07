@@ -59,6 +59,7 @@ test('Admin Operations enforces request ownership and review permission in both 
   assert.match((await get(app, mia)).html, /Visible requests<\/dt><dd>2<\/dd>/);
   const queue = await get(app + '/queue', mia);
   assert.match(queue.html, /Read-only shipment dashboard access/);
+  assert.match(queue.html, /data-density="compact"[^>]+--sin-accent:#79510c/);
   assert.doesNotMatch(queue.html, /name="next"|Reserve the training workspace/);
   assert.doesNotMatch((await get(app + '/history', mia)).html, /Reserve the training workspace/);
   assert.equal((await get(app + '/request/' + taylorId, mia)).status, 404);

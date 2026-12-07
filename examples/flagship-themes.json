@@ -96,6 +96,22 @@
       "radius": 18
     }
   },
+  "admin-operations": {
+    "density": "compact",
+    "tokens": {
+      "canvas": "#f8f4e8",
+      "navigationSurface": "#f1e7ce",
+      "text": "#302715",
+      "muted": "#5e5137",
+      "border": "#e2d5b8",
+      "inputBorder": "#827252",
+      "accent": "#79510c",
+      "accentSurface": "#f6e7bb",
+      "accentText": "#5f3b06",
+      "focus": "#79510c",
+      "radius": 10
+    }
+  },
   "resource-hub": {
     "typography": "humanist",
     "tokens": {
