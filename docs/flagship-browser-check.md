@@ -36,3 +36,21 @@ writes PNGs of the overview, recovery, review queue, empty state, register,
 record history, and Facilities board before and after return. It does not
 publish or expose the demo. See the [showcase walkthrough](showcase.md) for
 the same actions without browser automation.
+
+## Keyboard and a second language
+
+On December 7, 2026, Chromium 131.0.6778.0 completed the Volunteer Signups
+workflow at 1280 × 720 in the default theme and 390 × 844 in the Midnight theme.
+Using only keyboard navigation and input: follow the Spanish skip link, submit
+a blank name, recover focus at the invalid field with its translated error,
+then submit, confirm, and check in a fictional volunteer. An English browser
+session saw the same record and final status. Neither viewport overflowed; the
+mobile-width capture showed a visible focus ring and readable help text. This
+does not cover Safari, physical touch interaction, or screen readers.
+
+```sh
+driver=$(mktemp -d)
+npm --prefix "$driver" install --no-audit --no-fund playwright@1.49.1 @sparticuz/chromium@131.0.1
+node scripts/check-keyboard-locales-browser.mjs "$driver/evidence" "$driver" desktop
+node scripts/check-keyboard-locales-browser.mjs "$driver/evidence" "$driver" phone
+```

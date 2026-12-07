@@ -418,12 +418,25 @@ test('one volunteer workflow renders in Spanish and English and shares records a
   assert.match(html, /<label for="field-signups">Nombre y tarea<\/label> <input id="field-signups"/);
   assert.match(html, /<button type="submit">Enviar<\/button>/);
   assert.match(html, /Aún no hay inscripciones/);
+  const invalid = await fetch(running.url + '/volunteers/signups', { method: 'POST', redirect: 'manual',
+    headers: { origin: running.url, 'accept-language': 'es-MX' }, body: new URLSearchParams({ text: '   ' }) });
+  assert.equal(invalid.status, 422);
+  assert.equal(invalid.headers.get('content-language'), 'es');
+  const recovery = await invalid.text();
+  assert.match(recovery, /name="text" required aria-invalid="true" aria-describedby="field-signups-error"/);
+  assert.match(recovery, /Escribe entre 1 y 200 caracteres/);
   assert.equal((await post(running.url, '/volunteers/signups', { text: 'Evening setup' })).status, 303);
   const roster = await (await spanish()).text();
   assert.match(roster, /Evening setup<\/strong><span class="record-state">En lista de espera/);
   assert.match(roster, /name="next" value="confirmed">Confirmada/);
   const id = requestId(roster, 'volunteers', 'signups');
   assert.equal((await post(running.url, '/volunteers/signups/' + id, workflowFields(roster, '/volunteers/signups/' + id, { current: 'waitlisted', next: 'confirmed' }))).status, 303);
+  const decisionRoute = '/volunteers/signups/' + id;
+  const stale = await fetch(running.url + decisionRoute, { method: 'POST', redirect: 'manual',
+    headers: { origin: running.url, 'accept-language': 'es-MX' },
+    body: new URLSearchParams(workflowFields(roster, decisionRoute, { current: 'waitlisted', next: 'confirmed' })) });
+  assert.equal(stale.status, 409);
+  assert.match(await stale.text(), /No se guardó la decisión[\s\S]*Estado actual: Confirmada[\s\S]*Abrir la lista actual/);
   const english = await fetch(route, { headers: { 'accept-language': 'es;q=0, fr' } });
   assert.equal(english.headers.get('content-language'), 'en');
   assert.match(await english.text(), /Evening setup<\/strong><span class="record-state">Confirmed/);
