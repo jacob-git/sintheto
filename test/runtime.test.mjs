@@ -182,7 +182,7 @@ test('typed entity forms apply defaults and resolve references to existing recor
   assert.match(browse.html, /class="browse-detail-pattern"/);
   assert.match(browse.html, /aria-label="View record Camera"/);
   const selected = await get(url, '/inventory/browse?selection%3Aequipment-item=' + item);
-  assert.match(selected.html.split('<div class="browse-detail-panel">')[1], /<dt>Equipment name<\/dt><dd>Camera<\/dd>/);
+  assert.match(selected.html.split('<div class="browse-detail-panel">')[1], /<dt>Equipment name<\/dt><dd>Camera<\/dd>[\s\S]*<dd>Yes<\/dd>/);
 });
 
 test('the JSON directory searches, filters, sorts, paginates, looks up, and updates typed records', async t => {
@@ -209,6 +209,8 @@ test('the JSON directory searches, filters, sorts, paginates, looks up, and upda
   assert.match(initial, /8 matching records/);
   assert.match(initial, /Page 1 of 3/);
   assert.match(initial, /Ada Lane/);
+  assert.match(initial, /<td>Yes<\/td>/);
+  assert.match(initial, /<td>No<\/td>/);
   assert.doesNotMatch(initial, /Hana Monroe/);
   const p2 = (await get(url, '/directory?entries.page=2')).html;
   assert.match(p2, /Page 2 of 3/);

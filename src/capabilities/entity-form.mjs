@@ -35,6 +35,7 @@ export function renderEntityFields(entity, context, values = {}) {
 
 export function entityDisplayText(field, value, { entities, readEntity }) {
   if (value === undefined) return field.type === 'reference' && !field.required ? 'Unassigned' : '';
+  if (field.type === 'boolean') return value ? 'Yes' : 'No';
   if (field.type !== 'reference') return String(value);
   const related = readEntity(field.target).find(parent => parent.id === value);
   return related ? String(recordLabel(related, entities.get(field.target))) : 'Unavailable record';

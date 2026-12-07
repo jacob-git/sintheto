@@ -225,6 +225,10 @@ for the related records and, for optional relationships, an Unassigned
 option. An `operations-overview` may use `entitySource` instead of workflow
 `source` to count records. Entity metrics can include
 `where: { "field": "volunteer", "presence": "missing" }` or `"present"`.
+Any metric can declare optional `"page": "<page-id>"` targeting a regular app
+page so readers can drill straight from a count or currency total into the
+matching filtered workflow queue, held availability board, or unassigned entity
+list. See [Work surfaces and states](work-surfaces.md).
 
 An `entity-form` or `form` block can declare `copyChildren` to copy related
 child records when creating a new parent record (such as copying serving slots

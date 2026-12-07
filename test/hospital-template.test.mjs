@@ -37,7 +37,12 @@ test('hospital facilities ties one active repair to asset availability and requi
 
   assert.match(await get(studio), /Hospital Facilities Desk template/);
   assert.equal((await post(studio + '/template', { template: 'hospital-facilities', revision: 0 })).status, 303);
-  assert.match(await get(app), /Open repair orders<\/dt><dd>2<\/dd>/);
+  const overviewHtml = await get(app);
+  assert.match(overviewHtml, /Open repair orders<\/dt><dd>2<\/dd>/);
+  assert.match(overviewHtml, /href="\/hospital-facilities\/equipment\?availability-board\.availability=held"[^>]*aria-label="Open repair orders: 2 · View records"/);
+  assert.match(overviewHtml, /href="\/hospital-facilities\/queue\?repairs\.state=release-review"[^>]*aria-label="Awaiting release review: 1 · View records"/);
+  assert.match(await get(app + '/queue?repairs.state=release-review'), /1 matching request/);
+  assert.match(await get(app + '/equipment?availability-board.availability=held'), /2 matching records/);
   assert.match(await get(app + '/queue'), /<select id="field-repairs\.asset" name="asset" required>/);
   assert.match(await get(board), /TC-104[\s\S]*<td>Available<\/td>/);
   assert.match(await get(board), /entity-mobile-cards/);
@@ -71,8 +76,10 @@ test('hospital facilities ties one active repair to asset availability and requi
   assert.equal((await decide({ current: 'release-review', next: 'released', approved: 'yes' })).status, 303);
   assert.match(await get(board + '&availability-board.availability=ready'), /<td>Available<\/td>/);
   assert.match(await get(item), /Status: Returned to service/);
-  assert.match(await get(app), /Open repair orders<\/dt><dd>2<\/dd>/);
-  assert.match(await get(app), /Returns recorded<\/dt><dd>2<\/dd>/);
+  const overviewAfter = await get(app);
+  assert.match(overviewAfter, /Open repair orders<\/dt><dd>2<\/dd>/);
+  assert.match(overviewAfter, /Returns recorded<\/dt><dd>2<\/dd>/);
+  assert.match(overviewAfter, /href="\/hospital-facilities\/queue\?repairs\.state=released"[^>]*aria-label="Returns recorded: 2 · View records"/);
   assert.equal((await post(app + '/repairs', { ...report, text: 'TC-104: A new fault on a later shift' })).status, 303);
 
   const exported = await get(studio + '/export');
@@ -90,6 +97,15 @@ test('availability must point to an exclusive workflow on the same registered en
   board.availability.source = source.id;
   source.referenceFields[0].target = 'unknown';
   assert.throws(() => validate(draft, registry), /same entity|declared entity/);
+});
+
+test('metric drill-down targets must reference a regular non-record page', async () => {
+  const registry = createBuiltinRegistry();
+  const draft = (await loadStarter('hospital-facilities')).definition;
+  draft.pages[0].blocks[0].metrics[0].page = 'work-order';
+  assert.throws(() => validate(draft, registry), /metric link requires a regular app page/);
+  draft.pages[0].blocks[0].metrics[0].page = 'missing-page';
+  assert.throws(() => validate(draft, registry), /metric link requires a regular app page/);
 });
 
 test('Facilities keeps an orphaned work order visible and refuses release until its equipment record exists', async t => {

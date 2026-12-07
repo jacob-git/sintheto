@@ -37,6 +37,7 @@ test('ministry starter schedules a service, fills the roster, and exposes a read
   assert.match(home, /data-typography="humanist" data-density="comfortable"[^>]+--sin-accent:#8b2c54/);
   assert.match(home, /Open slots<\/dt><dd>2<\/dd>/);
   assert.match(home, /Covered slots<\/dt><dd>3<\/dd>/);
+  assert.match(home, /href="\/ministry-hub\/roster\?rota\.filter-volunteer=__unassigned"[^>]*aria-label="Open slots: 2 · View records"/);
 
   const params = '?rota.filter-service=' + morning + '&rota.filter-volunteer=__unassigned';
   const roster = await get(app + '/roster' + params);

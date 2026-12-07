@@ -42,6 +42,7 @@ export function render(app, current, registry, readRecords, record, entityAccess
     workflowDefinition: id => workflows.get(id),
     recordSource: current.recordSource,
     appId: app.id, appPrefix, pageId: current.id, readRecords, record, registry, ...dataAccess,
+    pageBlocks: id => appPages(app).find(p => p.id === id)?.blocks ?? [],
     pageState: createPageState({ appId: app.id, appPrefix, page: current, query: entityAccess?.query ?? new URLSearchParams(), readEntity: entityAccess?.readEntity }),
     renderBlocks: blocks => blocks.map(block => {
       const target = formIssue && ((block.type === 'workflow' || block.type === 'entity-list') && block.id === formIssue.blockId ||

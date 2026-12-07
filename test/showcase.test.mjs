@@ -91,6 +91,10 @@ test('one showcase serves four curated workspaces with independent fixtures and 
   assert.match(overview, /Awaiting a decision<\/dt><dd>14<\/dd>/);
   assert.match(overview, /Escalated review<\/dt><dd>4<\/dd>/);
   assert.match(overview, /Approved spend<\/dt><dd>\$17,005\.00<\/dd>/);
+  assert.match(overview, /href="\/northline\/register"[^>]*aria-label="Requests in register: 24 · View records"/);
+  assert.match(overview, /href="\/northline\/requests\?spend\.state=escalated-review"[^>]*aria-label="Escalated review: 4 · View records"/);
+  assert.match(await get('/northline/requests?spend.state=escalated-review'), /4 matching requests/);
+  assert.match(await get('/northline/requests?spend.state=approved'), /Vehicle safety inspection kits/);
   const register = await get('/northline/register');
   assert.match(register, /workflow-register-table/);
   assert.match(register, /workflow-register-cards/);

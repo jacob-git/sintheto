@@ -1588,6 +1588,9 @@
                   "GBP"
                 ]
               },
+              "page": {
+                "$ref": "#/$defs/id"
+              },
               "where": {
                 "type": "object",
                 "additionalProperties": false,

@@ -30,10 +30,10 @@
             { "page": "history", "label": "Open work order register" }
           ],
           "metrics": [
-            { "label": "Open repair orders", "states": ["reported", "triaged", "in-repair", "release-review"] },
-            { "label": "Awaiting release review", "states": ["release-review"] },
-            { "label": "In repair", "states": ["in-repair"] },
-            { "label": "Returns recorded", "states": ["released"] }
+            { "label": "Open repair orders", "states": ["reported", "triaged", "in-repair", "release-review"], "page": "equipment" },
+            { "label": "Awaiting release review", "states": ["release-review"], "page": "queue" },
+            { "label": "In repair", "states": ["in-repair"], "page": "queue" },
+            { "label": "Returns recorded", "states": ["released"], "page": "queue" }
           ]
         },
         {

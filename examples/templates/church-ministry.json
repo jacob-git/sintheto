@@ -49,9 +49,9 @@
             { "page": "assignments", "label": "Find an assignment" }
           ],
           "metrics": [
-            { "label": "Serving slots across all services" },
-            { "label": "Open slots", "where": { "field": "volunteer", "presence": "missing" } },
-            { "label": "Covered slots", "where": { "field": "volunteer", "presence": "present" } }
+            { "label": "Serving slots across all services", "page": "roster" },
+            { "label": "Open slots", "where": { "field": "volunteer", "presence": "missing" }, "page": "roster" },
+            { "label": "Covered slots", "where": { "field": "volunteer", "presence": "present" }, "page": "roster" }
           ]
         },
         {

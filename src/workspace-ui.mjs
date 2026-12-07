@@ -93,7 +93,7 @@ export const appCss = `
 .entity-table{max-width:100%;overflow:auto;margin:.9rem 0;border:1px solid var(--sin-border);border-radius:.75rem}
 .app-body table{width:100%;border-collapse:collapse;font-size:.9rem;text-align:start}
 .app-body caption{text-align:start;padding:.67rem .8rem;color:var(--sin-muted);font-size:.8rem;font-weight:620}
-.app-body :is(th,td){padding:var(--app-cell-padding,.67rem) .75rem;text-align:start;border-bottom:1px solid var(--sin-border);overflow-wrap:anywhere}
+.app-body :is(th,td){padding:var(--app-cell-padding,.67rem) .75rem;text-align:start;border-bottom:1px solid var(--sin-border);overflow-wrap:break-word}
 .app-body th{background:var(--sin-accent-surface);color:var(--sin-accent-text);font-size:.8rem;font-weight:700}
 .app-body tbody tr:last-child td{border-bottom:0}
 .entity-table tr[data-selected]{background:var(--sin-accent-surface)}
@@ -146,8 +146,14 @@ export const appCss = `
 .app-body .ops-actions a:hover{text-decoration:underline}
 .ops-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.7rem;margin:.85rem 0 0}
 .ops-metrics>div{min-width:0;padding:.85rem 1rem;border:1px solid var(--sin-border);border-radius:var(--sin-radius);background:var(--sin-surface)}
+.ops-metrics>div.ops-metric-linked{position:relative}
+.ops-metrics>div.ops-metric-linked:hover,.ops-metrics>div.ops-metric-linked:has(:focus-visible){border-color:var(--sin-accent);background:var(--sin-accent-surface)}
 .ops-metrics dt{color:var(--sin-muted);font-size:.82rem;font-weight:635}
 .ops-metrics dd{margin:.18rem 0 0;font-size:clamp(1.45rem,3.4vw,2.2rem);letter-spacing:-.05em;font-weight:740;line-height:1.1;overflow-wrap:anywhere}
+.ops-metrics .ops-metric-action{margin:.35rem 0 0;font-size:.8rem;font-weight:650;letter-spacing:0}
+.app-body .ops-metric-link{text-decoration:none}
+.ops-metric-link::after{content:"";position:absolute;inset:0;border-radius:var(--sin-radius)}
+.ops-metric-link:hover{text-decoration:underline}
 [data-table-mount]{min-width:0;--pd-surface:var(--sin-surface);--pd-border:var(--sin-border);--pd-text:var(--sin-text);--pd-accent:var(--sin-accent)}
 /* The pinned table pack puts its toolbar first under the root. */
 [data-table-mount] .pt-table-root>div:first-child{flex-wrap:wrap}
