@@ -3,14 +3,21 @@ import { constants, closeSync, fstatSync, mkdirSync, openSync, readSync, renameS
 import { isDeepStrictEqual } from 'node:util';
 import { join } from 'node:path';
 import { validate } from './definition.mjs';
-import { shape, text } from './validation.mjs';
+import { id as checkId, shape, text } from './validation.mjs';
 
 const maxDrafts = 30;
 const maxDefinitionBytes = 128 * 1024;
 const maxPriorRevisions = 4;
 const maxStoreBytes = maxDrafts * ((1 + maxPriorRevisions) * (maxDefinitionBytes + 1024));
 const keyPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
-const metadata = ({ id, name, revision, updatedAt }) => ({ id, name, revision, updatedAt });
+function checkStarter(starter) {
+  shape(starter, ['id', 'version', 'preset'], 'Starter provenance');
+  checkId(starter.id, 'Starter ID');
+  if (typeof starter.version !== 'string' || !/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(starter.version) ||
+      !['sample', 'empty'].includes(starter.preset)) throw new Error('Invalid starter release or fixture preset.');
+  return { id: starter.id, version: starter.version, preset: starter.preset };
+}
+const metadata = ({ id, name, revision, updatedAt, starter }) => ({ id, name, revision, updatedAt, ...(starter ? { starter } : {}) });
 const snapshot = ({ revision, updatedAt, definition }) => ({ revision, updatedAt, definition });
 const timeline = entry => (entry.history ?? []).map(({ revision, updatedAt, definition }) =>
   ({ revision, updatedAt, title: definition.title }));
@@ -52,7 +59,8 @@ export function createStudioDraftStore(directory, registry) {
             Buffer.byteLength(JSON.stringify(draft.definition)) > maxDefinitionBytes) throw new Error('Invalid saved blueprint.');
       };
       for (const draft of store.drafts) {
-        shape(draft, ['id', 'name', 'revision', 'updatedAt', 'definition', 'history'], 'Saved draft');
+        shape(draft, ['id', 'name', 'revision', 'updatedAt', 'definition', 'history', 'starter'], 'Saved draft');
+        if (Object.hasOwn(draft, 'starter')) checkStarter(draft.starter);
         if (typeof draft.id !== 'string' || !keyPattern.test(draft.id) || seen.has(draft.id)) throw new Error('Invalid saved draft.');
         seen.add(draft.id);
         text(draft.name, 'Draft name', 100);
@@ -89,14 +97,16 @@ export function createStudioDraftStore(directory, registry) {
       try { unlinkSync(temp); } catch (error) { if (error.code !== 'ENOENT') throw error; }
     }
   };
-  function persist(drafts, index, definition, name, restoring = false) {
+  function persist(drafts, index, definition, name, restoring = false, source) {
     const prior = drafts[index];
     const checked = copyDefinition(definition, registry);
+    const starter = prior?.starter ?? (source === undefined ? undefined : checkStarter(source));
     if (prior && checked.id !== prior.definition.id) throw new Error('A saved draft cannot change its app ID.');
     if (prior && !restoring && isDeepStrictEqual(checked, prior.definition)) return metadata(prior);
     const revision = (prior?.revision ?? 0) + 1;
     if (!Number.isSafeInteger(revision)) throw new Error('Create a copy to continue saving this draft.');
     const entry = { id: prior?.id ?? randomUUID(), name, revision, updatedAt: new Date().toISOString(), definition: checked,
+      ...(starter ? { starter } : {}),
       ...(prior ? { history: [snapshot(prior), ...(prior.history ?? [])].slice(0, maxPriorRevisions) } : {}) };
     if (prior) drafts[index] = entry;
     else drafts.push(entry);
@@ -125,13 +135,13 @@ export function createStudioDraftStore(directory, registry) {
       const draft = read().find(item => item.id === key);
       return draft ? { ...metadata(draft), definition: copyDefinition(draft.definition, registry) } : null;
     },
-    save(definition, { name, active } = {}) {
+    save(definition, { name, active, starter } = {}) {
       const drafts = read();
       const index = active ? requireCurrent(drafts, active) : -1;
       if (index === -1 && drafts.length >= maxDrafts) throw new Error('This local workspace supports up to 30 saved drafts.');
       const label = drafts[index]?.name ?? name?.trim();
       text(label, 'Draft name', 100);
-      return persist(drafts, index, definition, label);
+      return persist(drafts, index, definition, label, false, starter);
     },
     inspect(active, revision) {
       const drafts = read();

@@ -78,6 +78,9 @@ const css = `
   .revisions{margin:.65rem 0 0;padding:0;list-style:none}
   .revision{display:flex;align-items:center;justify-content:space-between;gap:.65rem;flex-wrap:wrap;padding:.55rem 0;border-top:1px solid var(--sin-border)}
   .revision span{overflow-wrap:anywhere}
+  .starter-setup{margin-bottom:1.4rem}
+  .starter-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:0 1rem}
+  .starter-setup .actions{margin-bottom:.4rem}
   .starter-release{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.8rem;margin-block:1rem 1.4rem}
   .starter-release h2{font-size:1.15rem}
   .starter-release p{margin:0}
@@ -113,7 +116,7 @@ function demoChoices(draft) {
 }
 const previewActor = (draft, actor) => demoChoices(draft).some(choice => choice.id === actor?.id) ? actor : null;
 
-function studioPage(starterCards, draft, revision, error, goal = '', actor = null, provider = false, local = null, showcase = false, recovery = [], importState) {
+function studioPage(starterCards, draft, revision, error, goal = '', actor = null, provider = false, local = null, showcase = false, recovery = [], importState, starterSource, starterWithoutFixtures) {
   const version = '<input type="hidden" name="revision" value="' + revision + '">';
   const { content, workflow } = editableBlocks(draft);
   const editFields = (content ? '<label for="headline">Home headline</label><input id="headline" name="headline" required maxlength="200" value="' +
@@ -145,6 +148,10 @@ function studioPage(starterCards, draft, revision, error, goal = '', actor = nul
   const canPreview = !draft?.access || canReadApp(draft, previewActor(draft, actor));
   const openPreview = canPreview ?
     '<a class="button" href="' + (showcase ? studioPreviewPath : previewPath) + '">Open preview</a>' : '';
+  const starterLabel = starterSource ? '<p class="hint">Based on <a href="' + route + '/starters/' + esc(starterSource.id) +
+    '">' + esc(starterSource.id) + '</a> v' + esc(starterSource.version) + ' · ' +
+    (starterSource.preset === 'empty' ? 'Empty preview baseline' : starterWithoutFixtures ?
+      'Original sample records are not bundled in this release' : 'Fictional sample baseline') + '</p>' : '';
   const storageNotice = local?.active ? 'You can reopen the saved draft later.' :
     local ? 'Name and save this draft to keep it.' : 'Export it first to keep a copy.';
   const history = local?.history ?? [];
@@ -190,7 +197,7 @@ function studioPage(starterCards, draft, revision, error, goal = '', actor = nul
     '<label for="file">Blueprint file</label><input id="file" name="blueprint" type="file" accept=".json,application/json" required>' +
     '<button class="secondary" type="submit">Import draft</button></form></details></section>' +
     '<section class="card"><p class="card-title">Current draft</p>' +
-    (draft ? '<h2' + (local?.active ? ' id="studio-draft-title"' : '') + '>' + esc(draft.title) + '</h2><div class="actions">' + openPreview +
+    (draft ? '<h2' + (local?.active ? ' id="studio-draft-title"' : '') + '>' + esc(draft.title) + '</h2>' + starterLabel + '<div class="actions">' + openPreview +
       '<a class="button secondary" href="' + structurePath + '">Edit structure</a>' +
       '<a class="button secondary" href="' + route + '/export">Export blueprint</a></div>' + roles +
       '<form method="post" action="' + route + '/edit"' + (local?.active ?
@@ -228,9 +235,12 @@ function studioPage(starterCards, draft, revision, error, goal = '', actor = nul
       savedList + gallerySection + drafts) + '</main>' + (local?.active ? '<script type="module" src="' + route + '/editor.js"></script>' : '') + '</body></html>';
 }
 
-function starterPage(id, starter, revision, replacing, actor) {
+function starterPage(id, starter, revision, replacing, actor, local, error, submitted) {
   const { definition, name, detail, audience, setup, notes, version, capabilities, connectors, fixtures } = starter;
   const prefix = route + '/starter-view/' + id;
+  const preset = submitted?.get('preset') ?? (fixtures.length ? 'sample' : 'empty');
+  const { content } = editableBlocks(definition);
+  const get = (key, fallback, max) => esc((submitted?.get(key) ?? fallback).slice(0, max));
   const start = pagePath(definition.id, 'home', undefined, prefix);
   const frame = 'starter-screen';
   const screens = appPages(definition).filter(page => !page.recordSource).map(page =>
@@ -243,8 +253,19 @@ function starterPage(id, starter, revision, replacing, actor) {
     '<a class="brand" href="' + route + '#starter-title">' + sinthetoMark + 'Studio templates</a></div></header>' +
     '<main class="revision-review"><header class="intro"><p class="card-title">STARTER · VERSION ' + esc(version) + '</p>' +
     '<h1>' + esc(name) + '</h1><p>' + esc(detail) + '</p></header>' +
-    '<form method="post" action="' + route + '/template">' +
+    '<form method="post" class="card starter-setup" action="' + route + '/template">' +
+      '<h2>Set up your copy</h2>' + (error ? '<p role="alert" class="error">' + esc(error) + '</p>' : '') +
       '<input type="hidden" name="revision" value="' + esc(revision) + '"><input type="hidden" name="template" value="' + id + '">' +
+      '<input type="hidden" name="starterVersion" value="' + esc(version) + '">' +
+      '<div class="starter-fields"><div><label for="starter-title-input">App title</label><input id="starter-title-input" name="title" required maxlength="200" value="' +
+      get('title', definition.title, 200) + '"></div>' +
+      (content ? '<div><label for="starter-headline">Home headline</label><input id="starter-headline" name="headline" required maxlength="200" value="' +
+        get('headline', content.heading, 200) + '"></div>' : '') +
+      '<div><label for="starter-preset">Preview records</label><select id="starter-preset" name="preset">' +
+      (fixtures.length ? '<option value="sample"' + (preset === 'sample' ? ' selected' : '') + '>Fictional sample records</option>' : '') +
+      '<option value="empty"' + (preset === 'empty' ? ' selected' : '') + '>Start without records</option></select></div>' +
+      (local ? '<div><label for="starter-copy-name">Save as a named draft (optional)</label><input id="starter-copy-name" name="name" maxlength="100" value="' +
+        get('name', '', 100) + '" placeholder="Leave blank to open without saving"></div>' : '') + '</div>' +
       '<div class="actions"><button>Use this template</button><a class="button secondary" href="' + blueprints + '/' + id + '">View blueprint</a></div>' +
       (replacing ? '<p class="hint">Using this template replaces the open draft. Save a copy or export it first to keep your edits.</p>' : '') +
     '</form><h2>Browse the screens</h2><p class="hint">Read-only preview. Forms, filters, and actions are disabled. ' +
@@ -432,6 +453,7 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
   const demos = server ? createDemoIdentity({ cookieName: 'sin_showcase_demo', path: route }) : createDemoIdentity();
   let revision = 0;
   let starterFixtures = [];
+  let starterSource;
   let active = null;
   let structureChange = null;
   let pendingImport = null;
@@ -456,7 +478,7 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
       const cards = await (gallery ??= loadStarterCards());
       return { status, body: studioPage(cards, workspace.current(), editorVersion(), error, goal,
         demos.actor(req), Boolean(model), localState(), Boolean(server), recovery,
-        { pending: importCurrent(), retry: action === '/import' && status >= 400 }), autosave: Boolean(active) };
+        { pending: importCurrent(), retry: action === '/import' && status >= 400 }, starterSource, starterFixtures === null), autosave: Boolean(active) };
     };
     const guideScreen = (status, warning) => {
       if (pendingGuide?.version !== structureVersion()) pendingGuide = null;
@@ -554,7 +576,7 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
         const actor = demoChoices(definition).find(choice =>
           canReadApp(definition, choice) && choice.roles.includes('reviewer')) ?? null;
         if (!canReadApp(definition, actor)) return { status: 404, body: 'Starter preview not available.' };
-        if (selection) return starterPage(id, starter, editorVersion(), Boolean(workspace.currentId()), actor);
+        if (selection) return starterPage(id, starter, editorVersion(), Boolean(workspace.currentId()), actor, Boolean(savedDrafts));
         const [, , appId, pageId = 'home', routeRecord] = starterFrame;
         const selected = appId === definition.id && appPages(definition).find(page => page.id === pageId);
         if (!selected || Boolean(selected.recordSource) !== Boolean(routeRecord)) return { status: 404, body: 'Starter screen not found.' };
@@ -612,6 +634,7 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
             const { definition, fixtures } = state.proposal;
             workspace.replace(definition, undefined, fixtures);
             starterFixtures = fixtures;
+            starterSource = undefined;
             active = null;
             pendingGuide = null;
             pendingImport = null;
@@ -683,7 +706,10 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
         }
         const isEdit = Boolean(flow.request.base) && !flow.starter;
         const nextHead = isEdit && active ? savedDrafts.save(flow.candidate, { active }) : null;
-        if (!isEdit) starterFixtures = flow.starter?.fixtures ?? [];
+        if (!isEdit) {
+          starterFixtures = flow.starter?.fixtures ?? [];
+          starterSource = undefined;
+        }
         workspace.replace(flow.candidate, flow.request.base ?? undefined, starterFixtures);
         active = nextHead;
         structureChange = null;
@@ -726,6 +752,7 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
         workspace.replace(definition, previous?.id === definition.id ? previous : undefined);
         pendingImport = null;
         starterFixtures = [];
+        starterSource = undefined;
         active = null;
         structureChange = null;
         revision++;
@@ -750,10 +777,20 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
       }
       if (storageActions.includes(action)) {
         if (action === '/open-draft') {
-          const entry = savedDrafts.open(form.get('draftId'));
+          const draftId = form.get('draftId');
+          const entry = savedDrafts.open(draftId);
           if (!entry) return screen(404, 'Saved draft not found.');
-          workspace.replace(entry.definition);
-          starterFixtures = [];
+          let fixtures = entry.starter ? null : [];
+          if (entry.starter?.preset === 'sample') {
+            const release = await loadStarterDelivery(entry.starter.id, workspace.registry);
+            if (release?.version === entry.starter.version) fixtures = release.fixtures;
+            if (editorVersion() !== version || savedDrafts.open(draftId)?.revision !== entry.revision) {
+              return screen(409, 'The draft changed. Reopen it from the latest list.');
+            }
+          }
+          workspace.replace(entry.definition, undefined, fixtures);
+          starterFixtures = fixtures;
+          starterSource = entry.starter;
           const { definition, ...head } = entry;
           active = head;
         } else if (action === '/restore-revision') {
@@ -768,7 +805,7 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
         } else {
           if (!previous) return screen(404, 'Create or import a draft first.');
           if (action === '/save' && !active) return screen(409, 'Save this as a new draft first.');
-          active = savedDrafts.save(previous, action === '/save' ? { active } : { name: form.get('name') });
+          active = savedDrafts.save(previous, action === '/save' ? { active } : { name: form.get('name'), starter: starterSource });
         }
         structureChange = null;
         revision++;
@@ -811,9 +848,39 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
         candidate = editDraft(structuredClone(previous), form);
         fixtures = starterFixtures;
       } else if (action === '/template') {
-        const starter = await loadStarter(form.get('template'));
+        const starterId = form.get('template');
+        const starter = await loadStarterDelivery(starterId, workspace.registry);
         if (!starter) return screen(422, 'Choose a template from the gallery.');
-        ({ definition: candidate, fixtures } = starter);
+        const { definition, version: releaseVersion } = starter;
+        const configured = form.has('starterVersion');
+        const preset = configured ? form.get('preset') : (starter.fixtures.length ? 'sample' : 'empty');
+        const name = form.get('name')?.trim();
+        const actor = demoChoices(definition).find(choice =>
+          canReadApp(definition, choice) && choice.roles.includes('reviewer')) ?? null;
+        const invalid = (status, error) => ({ ...starterPage(starterId, starter, editorVersion(), Boolean(previous),
+          actor, Boolean(savedDrafts), error, form), status });
+        if (editorVersion() !== version) return screen(409, 'This draft changed in another tab. Review the current draft before editing again.');
+        if (configured && form.get('starterVersion') !== releaseVersion) return invalid(409, 'The starter changed. Review this release before creating a copy.');
+        if (!['sample', 'empty'].includes(preset) || (preset === 'sample' && !starter.fixtures.length)) {
+          return invalid(422, 'Choose an available record preset.');
+        }
+        if (name && !savedDrafts) return invalid(422, 'Named copies require Studio with a local draft directory.');
+        const source = { id: starterId, version: releaseVersion, preset };
+        try {
+          candidate = configured ? editDraft(structuredClone(definition), new URLSearchParams(
+            [...form].filter(([key]) => key === 'title' || key === 'headline'))) : definition;
+          validate(candidate, workspace.registry);
+          const head = name ? savedDrafts.save(candidate, { name, starter: source }) : null;
+          fixtures = preset === 'empty' ? null : starter.fixtures;
+          workspace.replace(candidate, undefined, fixtures);
+          starterFixtures = fixtures;
+          starterSource = source;
+          active = head;
+          structureChange = null;
+          pendingImport = null;
+          revision++;
+          return { status: 303, body: 'Starter copy ready.', headers: { location: route } };
+        } catch (error) { return invalid(422, error.message); }
       } else {
         const upload = form.get('blueprint');
         if (!(upload instanceof File) || upload.size > maxBlueprintBytes) throw new Error('Choose a blueprint JSON file up to 128 KiB.');
@@ -839,6 +906,7 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
       }
       workspace.replace(candidate, previous && candidate?.id === previous.id ? previous : undefined, fixtures);
       starterFixtures = fixtures;
+      if (action !== '/edit') starterSource = undefined;
       active = nextHead;
       structureChange = null;
       revision++;

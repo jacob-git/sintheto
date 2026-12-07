@@ -188,3 +188,58 @@ test('reviewing a retained revision renders its pages and explains changes witho
   saved.save({ ...next, title: 'Changed by another Studio instance' }, { active: { ...head, revision: 2 } });
   assert.equal((await fetch(studio.base + href)).status, 409);
 });
+
+test('setup creates separate named starter copies with pinned sample and empty baselines', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'sintheto-starter-copy-'));
+  let studio = await start(root, 'drafts');
+  t.after(async () => { await studio.close(); await rm(root, { recursive: true, force: true }); });
+  const fields = { template: 'purchase-approvals', starterVersion: '1.0.0' };
+  const configure = async (name, preset) => studio.post('/template', {
+    ...fields, name, title: name, headline: name + ' welcome', preset
+  });
+  assert.equal((await configure('Lab Procurement', 'sample')).status, 303);
+  assert.equal((await studio.current()).title, 'Lab Procurement');
+  assert.match(await studio.screen(), /purchase-approvals<\/a> v1\.0\.0 · Fictional sample baseline/);
+  const register = async () => (await fetch(studio.base + '/northline/register')).text();
+  assert.match(await register(), /Counter microphones/);
+  const purchase = await fetch(studio.base + '/northline/spend', {
+    method: 'POST', headers: { origin: studio.base }, redirect: 'manual',
+    body: new URLSearchParams({ text: 'Disposable lab test request', team: 'Technology', supplier: 'Example', amount: '10' })
+  });
+  assert.equal(purchase.status, 303);
+  assert.match(await register(), /Disposable lab test request/);
+
+  assert.equal((await configure('Office Procurement', 'empty')).status, 303);
+  assert.doesNotMatch(await register(), /Counter microphones|Disposable lab|Sample request \(preview only\)/);
+  assert.match(await (await fetch(studio.base + '/__sintheto/preview')).text(), /starts without records/);
+  assert.equal((await studio.post('/edit', { title: 'Office Procurement Revised' })).status, 303);
+  assert.doesNotMatch(await register(), /Counter microphones|Sample request \(preview only\)/);
+  const versionConflict = await studio.post('/template', {
+    ...fields, starterVersion: '0.1.0', name: 'Stale', title: 'Stale', preset: 'empty'
+  });
+  assert.equal(versionConflict.status, 409);
+  const invalid = await studio.post('/template', { ...fields, name: 'Invalid', title: '', preset: 'empty' });
+  assert.equal(invalid.status, 422);
+  assert.match(await invalid.text(), /App title must be a non-empty string/);
+  assert.equal((await studio.current()).title, 'Office Procurement Revised');
+
+  const bytes = await readFile(join(root, 'drafts', 'studio-drafts.json'), 'utf8');
+  const [lab, office] = JSON.parse(bytes).drafts;
+  assert.notEqual(lab.id, office.id);
+  assert.deepEqual(lab.starter, { id: 'purchase-approvals', version: '1.0.0', preset: 'sample' });
+  assert.equal(office.starter.preset, 'empty');
+  assert.doesNotMatch(bytes, /Counter microphones|Disposable lab test request/);
+
+  await studio.close();
+  studio = await start(root, 'drafts');
+  assert.equal((await studio.post('/open-draft', { draftId: lab.id })).status, 303);
+  assert.equal((await studio.current()).title, 'Lab Procurement');
+  assert.match(await (await fetch(studio.base + '/northline')).text(), /Lab Procurement welcome/);
+  assert.match(await register(), /Counter microphones/);
+  assert.doesNotMatch(await register(), /Disposable lab test request/);
+  assert.equal((await studio.post('/open-draft', { draftId: office.id })).status, 303);
+  const exported = await studio.current();
+  assert.equal(exported.title, 'Office Procurement Revised');
+  assert.equal(Object.hasOwn(exported, 'starter'), false);
+  assert.doesNotMatch(await register(), /Counter microphones|Sample request \(preview only\)/);
+});

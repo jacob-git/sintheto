@@ -167,7 +167,7 @@ summary{font-weight:690;cursor:pointer}.diff{padding:0;list-style:none}
 .values{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.75rem}
 .values pre{margin:.25rem 0;padding:.6rem;border-radius:.4rem;background:var(--sin-canvas);white-space:pre-wrap;overflow-wrap:anywhere}
 `;
-function review(app, diff, mode, studio, appPrefix, skippedSamples, targetReport, rehearsal, summary) {
+function review(app, diff, mode, studio, appPrefix, skippedSamples, targetReport, rehearsal, summary, startsEmpty) {
   const phone = mode === 'phone';
   const link = (value, title, current) =>
     '<a href="?device=' + value + '"' + (current ? ' aria-current="true"' : '') + '>' + title + '</a>';
@@ -188,7 +188,9 @@ function review(app, diff, mode, studio, appPrefix, skippedSamples, targetReport
     '<title>Draft review | ' + esc(app.title) + '</title><style>' + css + '</style></head><body>' +
     '<header class="review-bar"><div><span class="review-brand">' + sinthetoMark + 'Draft preview</span>' +
     (studio ? '<a href="' + studioPath + '">Back to Studio</a>' : '') + '</div></header><main>' +
-    '<div class="review-heading"><div><h1>' + esc(app.title) + '</h1><p>Try the app with sample data. Changes are discarded when the preview server stops.</p></div>' +
+    '<div class="review-heading"><div><h1>' + esc(app.title) + '</h1><p>' + (startsEmpty ?
+      'This preview starts without records. Add fictional data to test the app.' : 'Try the app with sample data.') +
+    ' Preview records are not saved with the draft.</p></div>' +
     '<nav aria-label="Preview width">' + link('desktop', 'Desktop', !phone) + link('phone', 'Phone', phone) + '</nav></div>' +
     targetNotes + '<div class="preview-stage"><iframe class="' + (phone ? 'phone' : 'desktop') + '" title="' + (phone ? 'Phone' : 'Desktop') +
     ' app preview" sandbox="allow-forms allow-same-origin" src="' + esc(pagePath(app.id, 'home', undefined, appPrefix)) + '"></iframe></div>' + sampleNotes + rehearsal + summary +
@@ -210,6 +212,7 @@ export function createPreviewWorkspace({ target, rehearseIntegrations = false, a
   let current;
   let diff;
   let skippedSamples = [];
+  let startsEmpty = false;
   let targetReport;
   let rehearsal = '';
   let summary = '';
@@ -224,8 +227,10 @@ export function createPreviewWorkspace({ target, rehearseIntegrations = false, a
       rehearsal = rehearsalNotes(app, registry, targetReport);
       summary = appReview(before, app, registry);
       storage.reset();
-      for (const fixture of fixtures) storage.save(fixture.scope, app.id, fixture.collection, fixture.rows);
-      skippedSamples = seedSampleRecords(app, registry, storage, fixtures);
+      for (const fixture of fixtures ?? []) storage.save(fixture.scope, app.id, fixture.collection, fixture.rows);
+      // A null fixture preset means intentionally empty, not synthetic rehearsal rows.
+      startsEmpty = fixtures === null;
+      skippedSamples = startsEmpty ? [] : seedSampleRecords(app, registry, storage, fixtures);
       current = app;
       diff = comparison;
       definitions = { apps: new Map([[app.id, app]]), errors: [] };
@@ -238,7 +243,7 @@ export function createPreviewWorkspace({ target, rehearseIntegrations = false, a
         registry, storage, getDefinitions: () => definitions, studioRoutes, authenticate, appPrefix, appThemes,
         reviewPath: server ? studioPreviewPath : previewPath,
         previewReview: (mode, actor) => current && canReadApp(current, actor) ?
-          review(current, diff, mode, Boolean(studioRoutes), appPrefix, skippedSamples, targetReport, rehearsal, summary) : null
+          review(current, diff, mode, Boolean(studioRoutes), appPrefix, skippedSamples, targetReport, rehearsal, summary, startsEmpty) : null
       };
       return server ? attachAppRuntime(server, options) : createAppServer(options);
     }

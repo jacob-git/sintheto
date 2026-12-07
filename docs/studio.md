@@ -18,6 +18,16 @@ open draft, so save or export existing work first. Each preview also lists its
 starter version (separate from the blueprint format version), release notes,
 capabilities, and the organization-specific values to replace.
 
+In the setup panel, give the app its own title and home headline, and choose
+fictional sample records or an empty preview. With `--draft-dir ./drafts`,
+enter a different **Save as a named draft** value for each copy you want to
+keep. Switch between them under **Saved drafts**. A saved copy keeps its
+blueprint and remembers the source starter version and record preset.
+Preview edits to records are disposable. Reopening a sample copy reseeds its
+original bundled fixture version if available, otherwise it opens empty.
+No fixture rows or entered preview records are saved to the draft file or
+copied into the exported JSON.
+
 From then on, the workflow runs in the browser:
 
 1. **Create draft.** Enter a prompt such as
