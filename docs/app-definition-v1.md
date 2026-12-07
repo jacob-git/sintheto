@@ -228,6 +228,42 @@ option. An `operations-overview` may use `entitySource` instead of workflow
 `source` to count records. Entity metrics can include
 `where: { "field": "volunteer", "presence": "missing" }` or `"present"`.
 
+### Copying a related set into an empty group
+
+Use an `entity-copy` block to start a new project checklist, service roster,
+or similar group from a previous one. The destination parent already exists.
+Choose a required reference in the child entity as `groupBy`:
+
+```json
+{
+  "type": "entity-copy",
+  "id": "copy-roster",
+  "heading": "Copy a previous roster",
+  "entity": "slots",
+  "groupBy": "service",
+  "copyFields": ["role", "arrival", "meeting"],
+  "fromLabel": "Previous service",
+  "toLabel": "New service",
+  "submitLabel": "Copy serving slots"
+}
+```
+
+Only listed stored scalar fields are copied. Other relationships, notes
+unless explicitly listed, and calculated values are not carried over.
+Declared defaults apply to omitted fields. Parent records and the source
+rows remain unchanged; the new rows get new IDs. Active source rows are
+copied in one write after checking types, required fields, uniqueness, and
+capacity. The destination must have no active or archived rows. A repeated
+submission or failed validation does not append partial or duplicate
+records. Each copy supports up to 100 rows within the local collection
+limit. Clock labels are copied as written, not shifted by the difference
+in start times.
+
+The [Church Ministry Hub starter](../examples/templates/church-ministry.json)
+copies serving roles, arrival times and meeting locations, but deliberately
+does not copy volunteer assignments or notes. Its volunteer view is a
+shared read-only preview, not a personal account or reminder service.
+
 ### Calculated entity fields
 
 Add a read-only number to an entity by naming two stored number fields on

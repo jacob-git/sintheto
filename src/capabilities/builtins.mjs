@@ -1,3 +1,4 @@
+import { entityCopyCapability } from './entity-copy.mjs';
 import { createCapabilityRegistry } from '../registry.mjs';
 import { browseDetailCapability, contentPageCapability, formPatternCapability } from './screen-patterns.mjs';
 import { textCapability } from './text.mjs';
@@ -21,6 +22,7 @@ export function createBuiltinRegistry() {
     .register('workflow', builtin(workflowCapability))
     .register('workflow-intake', builtin(workflowIntakeCapability))
     .register('entity-form', builtin(entityFormCapability))
+    .register('entity-copy', builtin(entityCopyCapability))
     .register('entity-list', builtin(entityListCapability))
     .register('entity-detail', builtin(entityDetailCapability))
     .register('layout', builtin(layoutCapability))

@@ -438,6 +438,9 @@
           "$ref": "#/$defs/entityFormBlock"
         },
         {
+          "$ref": "#/$defs/entityCopyBlock"
+        },
+        {
           "$ref": "#/$defs/entityListBlock"
         },
         {
@@ -854,6 +857,26 @@
         "heading",
         "entity"
       ]
+    },
+    "entityCopyBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "entity-copy" },
+        "id": { "$ref": "#/$defs/id" },
+        "entity": { "$ref": "#/$defs/id" },
+        "groupBy": { "$ref": "#/$defs/id" },
+        "copyFields": {
+          "type": "array", "minItems": 1, "maxItems": 100, "uniqueItems": true,
+          "items": { "$ref": "#/$defs/id" }
+        },
+        "heading": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "\\S" },
+        "fromLabel": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "\\S" },
+        "toLabel": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "\\S" },
+        "submitLabel": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "\\S" },
+        "description": { "type": "string", "minLength": 1, "maxLength": 500, "pattern": "\\S" }
+      },
+      "required": ["type", "id", "entity", "groupBy", "copyFields", "heading", "fromLabel", "toLabel", "submitLabel"]
     },
     "entityListBlock": {
       "type": "object",

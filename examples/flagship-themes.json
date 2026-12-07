@@ -78,5 +78,22 @@
       "focus": "#3d6029",
       "radius": 10
     }
+  },
+  "ministry-hub": {
+    "typography": "humanist",
+    "density": "comfortable",
+    "tokens": {
+      "canvas": "#f7f1f5",
+      "navigationSurface": "#efdfeb",
+      "text": "#382536",
+      "muted": "#654c61",
+      "border": "#e4d2df",
+      "inputBorder": "#8a6b83",
+      "accent": "#7d355a",
+      "accentSurface": "#efdae6",
+      "accentText": "#662849",
+      "focus": "#7d355a",
+      "radius": 18
+    }
   }
 }

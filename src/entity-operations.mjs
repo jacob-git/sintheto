@@ -1,13 +1,15 @@
 import { totalCalculatedRows } from './entity-calculation.mjs';
 import { moneyMinorUnits, totalMoneyRows } from './money.mjs';
 import { randomUUID } from 'node:crypto';
-import { isArchived, readEntityForm } from './entities.mjs';
+import { isArchived, readEntityForm, validEntityValue } from './entities.mjs';
+import { referenceInputLimit } from './form-limits.mjs';
 import { fingerprint } from './fingerprint.mjs';
 
 export const entityRevisionField = '_sintheto_revision';
 export const entityRevision = row => fingerprint(row);
 
 const limit = 1000;
+export const copyBatchLimit = 100;
 export const missingReference = Symbol('unassigned reference');
 function uniqueConflict(entity, rows, values, except) {
   for (const key of entity.unique ?? []) {
@@ -64,7 +66,57 @@ export function createEntityOperations({ entities, readEntity, readAllEntityRows
     definition(entityId);
     return readEntity(entityId).find(row => row.id === recordId);
   }
-  return { create, update, lookup };
+  function copyRelated(entityId, groupBy, from, to, copyFields) {
+    const entity = definition(entityId);
+    const group = entity.fields.find(field => field.id === groupBy);
+    if (!from || !to || from === to || from.length > referenceInputLimit || to.length > referenceInputLimit) {
+      return { status: 422, message: 'Choose two different active records.' };
+    }
+    const parents = readEntity(group.target);
+    if (!parents.some(row => row.id === from) || !parents.some(row => row.id === to)) {
+      return { status: 422, message: 'Choose two different active records.' };
+    }
+    const entireCollection = readAllEntityRows(entityId);
+    if (entireCollection.some(row => !row?.values || typeof row.values !== 'object' || Array.isArray(row.values))) {
+      return { status: 422, message: 'The collection contains invalid records. No records were copied.' };
+    }
+    if (entireCollection.some(row => row.values[groupBy] === to)) {
+      return { status: 409, message: 'This destination already has records. No records were copied.' };
+    }
+    const source = entireCollection.filter(row => !isArchived(row) && row.values[groupBy] === from);
+    if (!source.length || source.length > copyBatchLimit) {
+      return { status: 422, message: 'Choose a source with 1 to ' + copyBatchLimit + ' active records.' };
+    }
+    if (entireCollection.length + source.length > limit) {
+      return { status: 409, message: 'The copy would exceed the collection limit. No records were copied.' };
+    }
+    const fields = entity.fields.filter(field => copyFields.includes(field.id));
+    const defaults = entity.fields.filter(field => field.id !== groupBy && Object.hasOwn(field, 'default'))
+      .map(field => [field.id, field.default]);
+    const staged = [...entireCollection];
+    for (const row of source) {
+      const values = { ...Object.fromEntries(defaults), [groupBy]: to };
+      for (const field of fields) {
+        if (!Object.hasOwn(row.values, field.id)) {
+          if (field.required && !Object.hasOwn(field, 'default')) {
+            return { status: 422, message: 'Source is missing a required value for ' + field.label + '. No records were copied.' };
+          }
+          continue;
+        }
+        const value = row.values[field.id];
+        if (!validEntityValue(field.type, value, field)) {
+          return { status: 422, message: 'Source contains an invalid value for ' + field.label + '. No records were copied.' };
+        }
+        values[field.id] = value;
+      }
+      const conflict = uniqueConflict(entity, staged, values);
+      if (conflict) return conflict;
+      staged.push({ id: randomUUID(), values });
+    }
+    saveEntity(entityId, staged);
+    return { copied: source.length };
+  }
+  return { create, update, lookup, copyRelated };
 }
 
 const normalize = value => String(value ?? '').toLowerCase();

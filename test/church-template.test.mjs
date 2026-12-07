@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import test from 'node:test';
+import { createBuiltinRegistry } from '../src/capabilities/builtins.mjs';
+import { validate } from '../src/definition.mjs';
+import { createEntityOperations } from '../src/entity-operations.mjs';
+import { activeEntityRows, entityCollection } from '../src/entities.mjs';
+import { createMemoryStorage } from '../src/preview.mjs';
+import { loadStarter } from '../src/starter-templates.mjs';
 import { createStudioServer } from '../src/studio.mjs';
 
 const studio = '/__sintheto/studio';
@@ -74,7 +80,67 @@ test('ministry starter schedules a service, fills the roster, and exposes a read
   assert.equal((await post(app + '/add-service', { name: 'Invalid hour', date: '2026-12-20', start: '24:30', location: 'Chapel' })).status, 422);
   assert.equal((await post(app + '/add-service', { name: 'Dec 20 · Sunday morning', date: '2026-12-20', start: '09:30', location: 'Main sanctuary' })).status, 303);
   assert.match(await get(app + '/plan'), /Dec 20 · Sunday morning/);
+  assert.equal((await post(app + '/add-service', { name: 'Duplicate morning service', date: '2026-12-20', start: '09:30', location: 'Annex' })).status, 409);
+  const copyHtml = await get(app + '/plan');
+  assert.match(copyHtml, /Dec 13 · Sunday morning \(3\)/);
+  const [, next] = copyHtml.match(/<option value="([a-f0-9-]{36})">Dec 20 · Sunday morning<\/option>/);
+  const copy = await post(app + '/copy-roster', { from: morning, to: next });
+  assert.equal(copy.status, 303);
+  assert.equal(copy.location, app + '/plan#copy-roster');
+  const replay = await post(app + '/copy-roster', { from: morning, to: next });
+  assert.equal(replay.status, 409);
+  assert.match(replay.html, /No records were copied/);
+  assert.equal((await post(app + '/copy-roster', { from: morning, to: morning })).status, 422);
+  const nextGaps = app + '/roster?rota.filter-service=' + next + '&rota.filter-volunteer=__unassigned';
+  const copied = await get(nextGaps);
+  assert.match(copied, /3 matching records/);
+  assert.match(copied, /Greeter · east doors|West lobby welcome desk/);
+  assert.match(copied, /<td>Dec 20 · Sunday morning<\/td><td>Unassigned<\/td><td>09:00<\/td>/);
+  assert.doesNotMatch(copied, /Pick up the name tags/);
+  const copiedLink = copied.match(/href="([^"]+rota\.record=([a-f0-9-]{36}))"[^>]+aria-label="View record Greeter · east doors"/);
+  assert.ok(copiedLink);
+  const [, editHref, newSlot] = copiedLink;
+  const selectedCopy = await get(editHref.replaceAll('&amp;', '&'));
+  assert.doesNotMatch(selectedCopy, /Pick up the welcome cards before doors open/);
+  const [, revisionCopy] = selectedCopy.match(/name="_sintheto_revision" value="([a-f0-9]{64})"/);
+  assert.equal((await post(app + '/rota/' + newSlot, { _sintheto_revision: revisionCopy, role: 'Greeter · east doors',
+    service: next, volunteer: jordan, arrival: '08:55', meeting: 'East lobby welcome desk' })).status, 303);
+  assert.match(await get(nextGaps), /2 matching records/);
+  const assignmentPath = app + '/assignments?my-rota.filter-service=' + next + '&my-rota.filter-volunteer=' + jordan;
+  const nextAssignment = await get(assignmentPath + '&selection%3Aassignment=' + newSlot);
+  assert.match(nextAssignment, /08:55/);
+  assert.match(nextAssignment, /East lobby welcome desk/);
+  assert.match(nextAssignment, /entity-mobile-cards/);
+  assert.match(await get(app + '/roster?rota.filter-service=' + morning), /3 matching records/);
   const exported = await get(studio + '/export');
   assert.equal(JSON.parse(exported).entities.length, 3);
   assert.doesNotMatch(exported, /Jordan Lee|Taylor Quinn|Pick up the name tags/);
+});
+
+test('copy batches validate the blueprint, do not partially write, and reserve archived destinations', async () => {
+  const { definition, fixtures } = await loadStarter('church-ministry');
+  const registry = createBuiltinRegistry();
+  const app = validate(definition, registry);
+  const block = app.pages.find(page => page.id === 'plan').blocks.find(block => block.type === 'entity-copy');
+  const storage = createMemoryStorage();
+  for (const fixture of fixtures) storage.save(fixture.scope, app.id, fixture.collection, fixture.rows);
+  const existing = storage.read('entity', app.id, 'slots');
+  const to = '40000000-0000-4000-8000-000000000003';
+  storage.save('entity', app.id, 'services', [...storage.read('entity', app.id, 'services'), { id: to, values: { name: 'Future service' } }]);
+  const ops = createEntityOperations({ entities: entityCollection(app), readEntity: id => activeEntityRows(storage.read('entity', app.id, id)),
+    readAllEntityRows: id => storage.read('entity', app.id, id), saveEntity: (id, rows) => storage.save('entity', app.id, id, rows) });
+  const copy = () => ops.copyRelated(block.entity, block.groupBy, morning, to, block.copyFields);
+  const corrupt = existing.map((row, index) => index === 1 ? { ...row, values: { ...row.values, arrival: 'wrong' } } : row);
+  storage.save('entity', app.id, 'slots', corrupt);
+  assert.equal(copy().status, 422);
+  assert.deepEqual(storage.read('entity', app.id, 'slots'), corrupt);
+  const archived = { ...existing[0], id: '42000000-0000-4000-8000-000000000099',
+    archivedAt: '2026-12-07T12:00:00.000Z', values: { ...existing[0].values, service: to } };
+  storage.save('entity', app.id, 'slots', [...existing, archived]);
+  assert.equal(copy().status, 409);
+  assert.deepEqual(storage.read('entity', app.id, 'slots'), [...existing, archived]);
+  block.copyFields.push('volunteer');
+  assert.throws(() => validate(definition, registry), /not references or calculations/);
+  block.copyFields = ['role', 'arrival'];
+  assert.throws(() => validate(definition, registry), /include the required field meeting/);
 });

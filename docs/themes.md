@@ -7,7 +7,7 @@ node src/cli.mjs serve ./apps --theme midnight
 node src/cli.mjs serve ./apps --theme-file examples/midnight-theme.json
 ```
 
-Open the Equipment Requests app to see the example's workflow-specific styling. The showcase uses the palettes in [flagship-themes.json](../examples/flagship-themes.json) for its four demos. The same palette catalog styles Studio app previews, including the Asset Register starter. Studio controls keep the default violet palette. With no flags, `serve` applies those palettes to recognized bundled examples and uses the light theme for other apps. Either CLI flag applies its theme to every app in that run.
+Open the Equipment Requests app to see the example's workflow-specific styling. The showcase uses the palettes in [flagship-themes.json](../examples/flagship-themes.json) for its four demos. The same palette catalog styles Studio app previews, including Asset Register and Church Ministry Hub. Studio controls keep the default violet palette. With no flags, `serve` applies those palettes to recognized bundled examples and uses the light theme for other apps. Either CLI flag applies its theme to every app in that run.
 
 Embedded hosts can pass a preset or theme object as `theme` in `createAppServer`. To set a theme for an individual app, pass `appThemes` keyed by app ID, such as `{ northline: { density: 'compact' } }`. Apps without an entry use the host's `theme`.
 
