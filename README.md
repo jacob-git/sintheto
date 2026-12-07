@@ -166,3 +166,10 @@ Small capability examples are available in `apps/` and `examples/` for developer
 Studio includes working starters for purchase approvals, service desk, customer onboarding,
 asset register, team resources, church ministry scheduling, hospital facilities, and admin operations. Change the layout independently of the
 app's data and workflow. See the [starter gallery](docs/studio.md#starter-gallery-and-app-layouts).
+
+## Documentation and onboarding
+
+- **Author onboarding**: [Author quickstart](docs/getting-started-author.md), [Studio guide](docs/studio.md), [app definition v1](docs/app-definition-v1.md), [work surfaces](docs/work-surfaces.md), and [themes](docs/themes.md).
+- **Operator onboarding**: [Operator quickstart](docs/getting-started-operator.md), [self-hosting](docs/self-hosting.md), [publish and rollback](docs/releases.md), [storage & coordinated workers](docs/storage.md), and [host sessions](docs/host-sessions.md).
+- **Integrations & packs**: [Connectors, connections, mapping, delivery & sync](docs/connectors.md) and [supported compatibility matrix](docs/compatibility.md).
+- **Operations & governance**: [Workspace administration](docs/workspace-admin.md), [operations runbook](docs/operations-runbook.md), [operational limits](docs/operational-limits.md), [data & security policy](docs/data-security-policy.md), and [support & issue reporting](docs/support.md).
