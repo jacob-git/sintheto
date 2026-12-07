@@ -5,7 +5,7 @@ export { createCapabilityRegistry } from './registry.mjs';
 export { loadApps, validate as validateBlueprint } from './definition.mjs';
 export { createFileStorage } from './storage.mjs';
 export { maintainEntityRecord } from './entity-lifecycle.mjs';
-export { applyEntityCsv, previewEntityCsv } from './entity-csv.mjs';
+export { applyEntityCsv, exportEntityCsv, previewEntityCsv } from './entity-csv.mjs';
 export { approveRelease, checkRelease, releaseDefinitions, releaseStatus, stageRelease } from './releases.mjs';
 export { createStudioServer } from './studio.mjs';
 export { createTenantServer } from './tenant.mjs';

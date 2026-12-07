@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { planEntityCsv, previewEntityCsv } from '../src/entity-csv.mjs';
+import { exportEntityCsv, planEntityCsv, previewEntityCsv } from '../src/entity-csv.mjs';
 import { createBuiltinRegistry } from '../src/capabilities/builtins.mjs';
 import { validate } from '../src/definition.mjs';
 import { createFileStorage } from '../src/storage.mjs';
@@ -131,4 +131,51 @@ test('CSV apply requires an exact preview, defaults to all-or-nothing and preser
   assert.equal(applied.status, 0, applied.stderr);
   assert.equal(JSON.parse(applied.stdout).imported, 1);
   assert.deepEqual(storage.read('entity', app.id, 'equipment').map(row => row.values.tag), ['RESERVED', 'A', 'D']);
+});
+
+test('typed CSV export preserves active values and refuses overwrites and formula-like text by default', async t => {
+  const app = fixture();
+  const root = await mkdtemp(join(tmpdir(), 'sintheto-csv-export-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const path = join(root, 'records'), blueprint = join(root, 'app.json'), file = join(root, 'export.csv');
+  const storage = createFileStorage(path);
+  const site = { id: 'yard', values: { name: 'Fictional yard' } };
+  const values = { tag: 'A', name: 'Crate, "large"\r\n日本語', site: 'yard',
+    count: -12.5, available: false, inspected: '2024-02-29', shift: '09:30' };
+  const first = { id: 'hidden-id', revision: 'hidden-revision', values };
+  const archived = { id: 'old', archivedAt: new Date(0).toISOString(),
+    values: { tag: 'NO-EXPORT', name: '=1+1', site: 'yard' } };
+  storage.save('entity', app.id, 'equipment', [first, archived]);
+  storage.save('entity', app.id, 'sites', [site]);
+  await writeFile(blueprint, JSON.stringify(app));
+  const args = ['src/cli.mjs', 'entity-export', blueprint, 'equipment', '--data-dir', path];
+  const cli = (...flags) => spawnSync(process.execPath, [...args, ...flags], { encoding: 'utf8' });
+  const result = cli('--output', file);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), { app: app.id, entity: 'equipment', rows: 1, rawForImport: false });
+  const exported = await readFile(file, 'utf8');
+  assert.match(exported, /^"tag","name","site","count","available","inspected","shift"\r\n/);
+  assert.doesNotMatch(exported, /hidden-id|hidden-revision|NO-EXPORT/);
+  if (process.platform !== 'win32') assert.equal((await stat(file)).mode & 0o777, 0o600);
+  const dest = { read: (_kind, _app, id) => id === 'sites' ? [site] : [] };
+  assert.deepEqual(planEntityCsv({ app, entityId: 'equipment', csv: exported, storage: dest }).accepted, [values]);
+  const repeated = cli('--output', file);
+  assert.notEqual(repeated.status, 0);
+  assert.match(repeated.stderr, /not overwritten/);
+  assert.equal(await readFile(file, 'utf8'), exported);
+  assert.deepEqual(storage.read('entity', app.id, 'equipment'), [first, archived]);
+
+  for (const risky of ['=1+1', '  ＋1', '\ttext', '\u200b@text', '-1']) {
+    const changed = { ...first, values: { ...values, name: risky } };
+    storage.save('entity', app.id, 'equipment', [changed, archived]);
+    assert.throws(() => exportEntityCsv({ app, entityId: 'equipment', storage }), /formula-like text.*name/);
+    assert.deepEqual(storage.read('entity', app.id, 'equipment'), [changed, archived]);
+  }
+  const raw = join(root, 'raw.csv');
+  assert.notEqual(cli('--output', raw).status, 0);
+  await assert.rejects(stat(raw), { code: 'ENOENT' });
+  const rawResult = cli('--output', raw, '--raw-for-import');
+  assert.equal(rawResult.status, 0, rawResult.stderr);
+  const reimported = planEntityCsv({ app, entityId: 'equipment', csv: await readFile(raw, 'utf8'), storage: dest });
+  assert.deepEqual(reimported.accepted, [{ ...values, name: '-1' }]);
 });

@@ -165,4 +165,28 @@ The import appends new records with generated IDs in one atomic collection
 write; it never updates existing records or restores archived ones.
 References must already exist, so import referenced collections first.
 This is not a concurrent write protocol and does not replace a backup.
-Typed export is not yet available.
+
+
+## Export typed records
+
+Run against a stopped local store and a validated app definition:
+
+    sintheto entity-export apps/hospital-facilities.json equipment --data-dir ./records --output equipment.csv
+
+The export writes declared columns in definition order, with quoted UTF-8
+values. Numbers, booleans, dates and times use the import format. References
+keep their target IDs. Absent fields are blank; when you import again,
+the target definition can supply defaults. Archived rows, record IDs, and
+revision metadata are not exported. For a full-fidelity copy that you can
+restore, use a storage snapshot instead.
+
+The command writes a new owner-only file, never overwrites an existing
+file, and does not modify the store. It uses the same 1,000-row, 100-column
+and 2 MiB limits as import. Check who can access the destination before
+exporting data.
+
+By default, export refuses formula-like text rather than silently rewriting
+it. CSV quoting does not disable formulas, and spreadsheet programs may
+also coerce dates, identifiers, and numbers. Use `--raw-for-import` only
+for trusted machine-to-machine transfer when the original cell text must
+be preserved. Do not open those raw exports in a spreadsheet.

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { activeEntityRows, readEntityForm } from './entities.mjs';
+import { activeEntityRows, readEntityForm, validEntityValue } from './entities.mjs';
 import { fingerprint } from './fingerprint.mjs';
+import { referenceInputLimit } from './form-limits.mjs';
 
 export const maxEntityCsvBytes = 2 * 1024 * 1024;
 const maxRecords = 1000;
@@ -68,7 +69,7 @@ function entityRows(storage, appId, entityId) {
   const values = storage.read('entity', appId, entityId);
   if (!Array.isArray(values) || values.length > 50_000 || values.some(row =>
     !row || typeof row.id !== 'string' || !row.values || typeof row.values !== 'object' || Array.isArray(row.values))) {
-    throw new Error('Cannot preview CSV against an invalid entity collection.');
+    throw new Error('Cannot process CSV against an invalid entity collection.');
   }
   return values;
 }
@@ -142,4 +143,48 @@ export function applyEntityCsv({ expectedDigest, acceptValid = false, ...options
   const rows = accepted.map(values => ({ id: randomUUID(), values }));
   options.storage.save('entity', options.app.id, options.entityId, [...existing, ...rows]);
   return { ...report, imported: rows.length, blocked: false };
+}
+
+const quoteCsv = value => '"' + value.replaceAll('"', '""') + '"';
+
+// Quoting preserves CSV structure but does not disable spreadsheet formulas.
+const startsLikeFormula = text => /^[\t\r\n]/.test(text) ||
+  /^[=+@-]/.test(text.normalize('NFKC').replace(/^[\p{White_Space}\p{Cc}\p{Cf}]+/u, ''));
+
+export function exportEntityCsv({ app, entityId, storage, rawForImport = false }) {
+  const entity = app.entities?.find(candidate => candidate.id === entityId);
+  if (!entity) throw new Error('Choose a declared entity.');
+  if (typeof rawForImport !== 'boolean') throw new TypeError('Choose a valid CSV export mode.');
+  const fields = entity.fields;
+  const rows = activeEntityRows(entityRows(storage, app.id, entityId));
+  if (fields.length > maxColumns || rows.length > maxRecords) {
+    throw new Error('CSV supports at most 100 columns and 1,000 data records.');
+  }
+  const header = fields.map(field => quoteCsv(field.id)).join(',') + '\r\n';
+  const lines = [header];
+  let bytes = Buffer.byteLength(header);
+  for (const [index, row] of rows.entries()) {
+    const cells = fields.map(field => {
+      const at = ' in CSV record ' + (index + 1) + ', field ' + field.id + '.';
+      if (!Object.hasOwn(row.values, field.id)) {
+        if (field.required && !Object.hasOwn(field, 'default')) throw new Error('Missing required value' + at);
+        return '""';
+      }
+      const value = row.values[field.id];
+      const valid = field.type === 'reference'
+        ? typeof value === 'string' && value.trim().length > 0 && value.length <= referenceInputLimit
+        : validEntityValue(field.type, value);
+      if (!valid || (typeof value === 'string' && value.includes('\0'))) throw new Error('Invalid stored value' + at);
+      const cell = String(value);
+      if (!rawForImport && typeof value === 'string' && startsLikeFormula(cell)) {
+        throw new Error('Spreadsheet formula-like text' + at + ' Use --raw-for-import only for machine import.');
+      }
+      return quoteCsv(cell);
+    });
+    const line = cells.join(',') + '\r\n';
+    bytes += Buffer.byteLength(line);
+    if (bytes > maxEntityCsvBytes) throw new Error('CSV must be at most 2 MiB.');
+    lines.push(line);
+  }
+  return { csv: lines.join(''), rows: rows.length };
 }

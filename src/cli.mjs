@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-import { resolve } from 'node:path';
-import { readFile, realpath, stat } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { dirname, join, resolve } from 'node:path';
+import { link, readFile, realpath, stat, unlink, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { backupStorage, migrateStorage, restoreStorage, MigrationVerificationError } from './storage-snapshot.mjs';
 import { createAppServer } from './server.mjs';
@@ -17,7 +18,7 @@ import { loadApps, validate } from './definition.mjs';
 import { fingerprint } from './fingerprint.mjs';
 import { createFileStorage } from './storage.mjs';
 import { entityMaintenanceLimits, maintainEntityRecord } from './entity-lifecycle.mjs';
-import { applyEntityCsv, maxEntityCsvBytes, previewEntityCsv } from './entity-csv.mjs';
+import { applyEntityCsv, exportEntityCsv, maxEntityCsvBytes, previewEntityCsv } from './entity-csv.mjs';
 import { approveRelease, checkRelease, publishRelease, releaseDefinitions, releaseStatus, rollbackRelease, stageRelease, ReleaseDataError } from './releases.mjs';
 import { createBuiltinRegistry } from './capabilities/builtins.mjs';
 import { mockCatalogPack } from './packs/mock-catalog.mjs';
@@ -25,17 +26,19 @@ import { registerPallattuDeck } from './capabilities/pallattu-deck.mjs';
 import { registerPallattuChart } from './capabilities/pallattu-chart.mjs';
 import { registerPallattuTable } from './capabilities/pallattu-table.mjs';
 
-const usage = 'Usage: sintheto serve [apps-directory] [--port 3000] [--data-dir ./.sintheto] [--theme midnight | --theme-file theme.json]\n       sintheto serve --release-dir <directory> [--data-dir ./.sintheto]\n       sintheto check-release <draft-directory> --release-dir <directory> --data-dir <directory>\n       sintheto publish <draft-directory> --release-dir <directory>\n       sintheto stage <draft-directory> --release-dir <directory>\n       sintheto stage-rollback <release-id> --release-dir <directory>\n       sintheto approve <review-id> --release-dir <directory>\n       sintheto releases --release-dir <directory>\n       sintheto rollback <release-id> --release-dir <directory>\n       sintheto validate [apps-directory]\n       sintheto catalog [pack flags]\n       sintheto preview <draft.json> [--base existing.json] [--port 3001]\n       sintheto studio [--port 3002] [--draft-dir ./drafts]\n       sintheto showcase [--port 3000] [--draft-dir ./drafts]\n       Add --target-catalog <file> [--target-roles <file>] to preview, studio, or showcase for a release target check.\n       Add --rehearse-integrations to preview, studio, or showcase for fictional demo-catalog cases.\n       sintheto draft <goal> [--base existing.json]\n       sintheto author-request <goal> [--base existing.json]\n       sintheto author-apply <response.json> [--base existing.json]\n       Add --pallattu-table to enable the optional Pallattu table pack.\n       Add --mock-catalog to enable the local mock connector.\n       Add --pallattu-charts to enable the optional chart pack.\n       Add --pallattu-deck to enable the optional view-only dashboard pack.\n       sintheto backup <snapshot.json> [--data-dir ./.sintheto]\n       sintheto restore <snapshot.json> --data-dir <new-directory>\n       sintheto migrate <snapshot.json> --plan <plan.json> [--target-apps <directory>] (--dry-run | --output <new-snapshot.json> [--expect-digest <digest>])\n       sintheto entity-archive <app.json> <entity-id> <record-id> --data-dir <directory> (--dry-run | --expect-digest <digest>)\n       sintheto entity-restore <app.json> <entity-id> <record-id> --data-dir <directory> (--dry-run | --expect-digest <digest>)\n       sintheto entity-import <app.json> <entity-id> <records.csv> --data-dir <directory> (--dry-run | --expect-digest <digest> [--accept-valid])';
+const usage = 'Usage: sintheto serve [apps-directory] [--port 3000] [--data-dir ./.sintheto] [--theme midnight | --theme-file theme.json]\n       sintheto serve --release-dir <directory> [--data-dir ./.sintheto]\n       sintheto check-release <draft-directory> --release-dir <directory> --data-dir <directory>\n       sintheto publish <draft-directory> --release-dir <directory>\n       sintheto stage <draft-directory> --release-dir <directory>\n       sintheto stage-rollback <release-id> --release-dir <directory>\n       sintheto approve <review-id> --release-dir <directory>\n       sintheto releases --release-dir <directory>\n       sintheto rollback <release-id> --release-dir <directory>\n       sintheto validate [apps-directory]\n       sintheto catalog [pack flags]\n       sintheto preview <draft.json> [--base existing.json] [--port 3001]\n       sintheto studio [--port 3002] [--draft-dir ./drafts]\n       sintheto showcase [--port 3000] [--draft-dir ./drafts]\n       Add --target-catalog <file> [--target-roles <file>] to preview, studio, or showcase for a release target check.\n       Add --rehearse-integrations to preview, studio, or showcase for fictional demo-catalog cases.\n       sintheto draft <goal> [--base existing.json]\n       sintheto author-request <goal> [--base existing.json]\n       sintheto author-apply <response.json> [--base existing.json]\n       Add --pallattu-table to enable the optional Pallattu table pack.\n       Add --mock-catalog to enable the local mock connector.\n       Add --pallattu-charts to enable the optional chart pack.\n       Add --pallattu-deck to enable the optional view-only dashboard pack.\n       sintheto backup <snapshot.json> [--data-dir ./.sintheto]\n       sintheto restore <snapshot.json> --data-dir <new-directory>\n       sintheto migrate <snapshot.json> --plan <plan.json> [--target-apps <directory>] (--dry-run | --output <new-snapshot.json> [--expect-digest <digest>])\n       sintheto entity-archive <app.json> <entity-id> <record-id> --data-dir <directory> (--dry-run | --expect-digest <digest>)\n       sintheto entity-restore <app.json> <entity-id> <record-id> --data-dir <directory> (--dry-run | --expect-digest <digest>)\n       sintheto entity-import <app.json> <entity-id> <records.csv> --data-dir <directory> (--dry-run | --expect-digest <digest> [--accept-valid])\n       sintheto entity-export <app.json> <entity-id> --data-dir <directory> --output <records.csv> [--raw-for-import]';
 async function run() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { 'accept-valid': { type: 'boolean' }, 'dry-run': { type: 'boolean' }, 'target-apps': { type: 'string' }, 'expect-digest': { type: 'string' }, base: { type: 'string' }, theme: { type: 'string' }, 'theme-file': { type: 'string' }, plan: { type: 'string' }, output: { type: 'string' }, port: { type: 'string' }, 'data-dir': { type: 'string' }, 'draft-dir': { type: 'string' }, 'target-catalog': { type: 'string' }, 'target-roles': { type: 'string' }, 'rehearse-integrations': { type: 'boolean' }, 'release-dir': { type: 'string' }, help: { type: 'boolean', short: 'h' }, 'pallattu-table': { type: 'boolean' }, 'pallattu-charts': { type: 'boolean' }, 'pallattu-deck': { type: 'boolean' }, 'mock-catalog': { type: 'boolean' } }
+    options: { 'raw-for-import': { type: 'boolean' }, 'accept-valid': { type: 'boolean' }, 'dry-run': { type: 'boolean' }, 'target-apps': { type: 'string' }, 'expect-digest': { type: 'string' }, base: { type: 'string' }, theme: { type: 'string' }, 'theme-file': { type: 'string' }, plan: { type: 'string' }, output: { type: 'string' }, port: { type: 'string' }, 'data-dir': { type: 'string' }, 'draft-dir': { type: 'string' }, 'target-catalog': { type: 'string' }, 'target-roles': { type: 'string' }, 'rehearse-integrations': { type: 'boolean' }, 'release-dir': { type: 'string' }, help: { type: 'boolean', short: 'h' }, 'pallattu-table': { type: 'boolean' }, 'pallattu-charts': { type: 'boolean' }, 'pallattu-deck': { type: 'boolean' }, 'mock-catalog': { type: 'boolean' } }
   });
   if (values.help) { console.log(usage); return; }
   const [command, input] = positionals;
   const entityMaintenance = ['entity-archive', 'entity-restore'].includes(command);
   const csvImport = command === 'entity-import';
-  if (!csvImport && values['accept-valid'] !== undefined ||
+  const csvExport = command === 'entity-export';
+  if (!csvExport && values['raw-for-import'] !== undefined ||
+    !csvImport && values['accept-valid'] !== undefined ||
     command !== 'migrate' && values['target-apps'] !== undefined ||
     command !== 'migrate' && !entityMaintenance && !csvImport && ['dry-run', 'expect-digest'].some(key => values[key] !== undefined)) throw new Error(usage);
   if (values['draft-dir'] !== undefined && (!['studio', 'showcase'].includes(command) || !values['draft-dir'].trim())) throw new Error(usage);
@@ -117,6 +120,29 @@ async function run() {
     server.listen(parsePort('3001'), '127.0.0.1', () => {
       console.log('Sintheto draft preview: http://127.0.0.1:' + server.address().port + '/__sintheto/preview');
     });
+    return;
+  }
+  if (csvExport) {
+    if (positionals.length !== 3 || !values['data-dir']?.trim() || !values.output?.trim() ||
+      Object.keys(values).some(key => !['data-dir', 'output', 'raw-for-import'].includes(key))) throw new Error(usage);
+    const path = await realpath(resolve(values['data-dir']));
+    if (!(await stat(path)).isDirectory()) throw new Error('Choose an existing entity storage directory.');
+    const app = validate(JSON.parse(await readInput(input)), createBuiltinRegistry());
+    const storage = createFileStorage(path, { ...entityMaintenanceLimits, readOnly: true });
+    const entityId = positionals[2], rawForImport = values['raw-for-import'] ?? false;
+    const { csv, rows } = exportEntityCsv({ app, entityId, storage, rawForImport });
+    const output = resolve(values.output);
+    const temp = join(dirname(output), '.sintheto-csv-' + randomUUID() + '.tmp');
+    try {
+      await writeFile(temp, csv, { flag: 'wx', mode: 0o600 });
+      await link(temp, output);
+    } catch (error) {
+      if (error.code === 'EEXIST') throw new Error('Choose a new CSV output file; existing files are not overwritten.');
+      throw error;
+    } finally {
+      try { await unlink(temp); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    }
+    console.log(JSON.stringify({ app: app.id, entity: entityId, rows, rawForImport }, null, 2));
     return;
   }
   if (csvImport) {
