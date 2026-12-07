@@ -81,3 +81,54 @@ test('entity CSV preview uses typed form rules, rejects duplicates and hides fie
   assert.match(invalidEncoding.stderr, /UTF-8|utf-8/i);
   assert.deepEqual(storage.read('entity', app.id, 'equipment'), stored);
 });
+
+test('CSV apply requires an exact preview, defaults to all-or-nothing and preserves archived rows', async t => {
+  const app = fixture();
+  const root = await mkdtemp(join(tmpdir(), 'sintheto-csv-apply-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const path = join(root, 'records'), blueprint = join(root, 'app.json'), file = join(root, 'equipment.csv');
+  const storage = createFileStorage(path);
+  const stored = [{ id: 'old', archivedAt: new Date(0).toISOString(), values: { tag: 'RESERVED', site: 'yard' } }];
+  const sites = [{ id: 'yard', values: { name: 'Fictional yard' } }];
+  storage.save('entity', app.id, 'equipment', stored);
+  storage.save('entity', app.id, 'sites', sites);
+  const mixed = 'tag,site,count\nA,yard,1.5\nRESERVED,yard,4\nBAD,missing,3\n';
+  await Promise.all([writeFile(blueprint, JSON.stringify(app)), writeFile(file, mixed)]);
+  const args = ['src/cli.mjs', 'entity-import', blueprint, 'equipment', file, '--data-dir', path];
+  const cli = (...flags) => spawnSync(process.execPath, [...args, ...flags], { encoding: 'utf8' });
+  const dry = cli('--dry-run');
+  assert.equal(dry.status, 1, dry.stderr);
+  const { digest, examples } = JSON.parse(dry.stdout);
+  assert.equal(cli('--dry-run', '--accept-valid').status, 1);
+  assert.equal(cli('--dry-run', '--expect-digest', digest).status, 1);
+  const blocked = cli('--expect-digest', digest);
+  assert.equal(blocked.status, 1, blocked.stderr);
+  assert.deepEqual(JSON.parse(blocked.stdout), { ...JSON.parse(dry.stdout), imported: 0, blocked: true });
+  assert.deepEqual(storage.read('entity', app.id, 'equipment'), stored);
+
+  await writeFile(file, mixed.replace(',1.5', ',2.5'));
+  assert.match(cli('--expect-digest', digest, '--accept-valid').stderr, /changed.*dry run/);
+  await writeFile(file, mixed);
+  storage.save('entity', app.id, 'sites', [{ ...sites[0], archivedAt: new Date(0).toISOString() }]);
+  assert.match(cli('--expect-digest', digest, '--accept-valid').stderr, /changed.*dry run/);
+  assert.deepEqual(storage.read('entity', app.id, 'equipment'), stored);
+  storage.save('entity', app.id, 'sites', sites);
+
+  const partial = cli('--expect-digest', digest, '--accept-valid');
+  assert.equal(partial.status, 0, partial.stderr);
+  assert.deepEqual(JSON.parse(partial.stdout), { ...JSON.parse(dry.stdout), examples, imported: 1, blocked: false });
+  const [archived, imported] = storage.read('entity', app.id, 'equipment');
+  assert.deepEqual(archived, stored[0]);
+  assert.match(imported.id, /^[0-9a-f-]{36}$/);
+  assert.deepEqual(imported.values, { tag: 'A', site: 'yard', count: 1.5, available: false });
+  assert.match(cli('--expect-digest', digest, '--accept-valid').stderr, /changed.*dry run/);
+  assert.deepEqual(storage.read('entity', app.id, 'equipment'), [archived, imported]);
+
+  await writeFile(file, 'tag,site,count\nD,yard,0\n');
+  const clean = cli('--dry-run');
+  assert.equal(clean.status, 0, clean.stderr);
+  const applied = cli('--expect-digest', JSON.parse(clean.stdout).digest);
+  assert.equal(applied.status, 0, applied.stderr);
+  assert.equal(JSON.parse(applied.stdout).imported, 1);
+  assert.deepEqual(storage.read('entity', app.id, 'equipment').map(row => row.values.tag), ['RESERVED', 'A', 'D']);
+});

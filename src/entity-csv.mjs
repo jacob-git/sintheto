@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { activeEntityRows, readEntityForm } from './entities.mjs';
 import { fingerprint } from './fingerprint.mjs';
 
@@ -72,8 +73,7 @@ function entityRows(storage, appId, entityId) {
   return values;
 }
 
-// Preview with exactly the same value parser as entity forms. A future
-// apply uses the private plan, not field values from the public report.
+// Preview and apply use the same typed parser and private plan.
 export function planEntityCsv({ app, entityId, csv, storage, scope }) {
   const entity = app.entities?.find(candidate => candidate.id === entityId);
   if (!entity) throw new Error('Choose a declared entity.');
@@ -122,4 +122,24 @@ export function planEntityCsv({ app, entityId, csv, storage, scope }) {
 
 export function previewEntityCsv(options) {
   return planEntityCsv(options).report;
+}
+
+// Offline only: the caller must stop other writers and provide the same
+// canonical store scope used for the preview. The single save is atomic
+// for the file adapter, not a transaction across concurrent writers.
+export function applyEntityCsv({ expectedDigest, acceptValid = false, ...options }) {
+  if (typeof options.scope !== 'string' || !options.scope.trim() ||
+    typeof expectedDigest !== 'string' || !/^[a-f0-9]{64}$/.test(expectedDigest) ||
+    typeof acceptValid !== 'boolean') {
+    throw new TypeError('CSV apply requires the preview digest and the same store scope.');
+  }
+  const { report, existing, accepted } = planEntityCsv(options);
+  if (expectedDigest !== report.digest) {
+    throw new Error('The CSV, entity data, or definition changed. Run the dry run again.');
+  }
+  const blocked = report.rejected > 0 && !acceptValid;
+  if (blocked || !accepted.length) return { ...report, imported: 0, blocked };
+  const rows = accepted.map(values => ({ id: randomUUID(), values }));
+  options.storage.save('entity', options.app.id, options.entityId, [...existing, ...rows]);
+  return { ...report, imported: rows.length, blocked: false };
 }

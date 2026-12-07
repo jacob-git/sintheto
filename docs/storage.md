@@ -130,7 +130,7 @@ Use the same preview and digest flow with `entity-restore` to recover the
 record. Restore checks outgoing references and unique keys before returning
 the record to active views. Both operations rotate the record's edit revision.
 
-## Preview a typed entity CSV
+## Preview and apply a typed entity CSV
 
 The preview does not write any records:
 
@@ -145,5 +145,24 @@ Unique keys also account for archived records and earlier accepted rows.
 
 The preview returns totals, a digest, and up to 30 rejected line numbers
 and issue codes without echoing CSV field values. Rejected rows produce
-exit status 1; the report remains available on standard output. Apply
-and export are not yet available.
+exit status 1; the report remains available on standard output.
+
+Take a backup and stop the runtime and any other writers before previewing
+and applying. Use the active definition, the same file, and the same
+storage directory for both steps:
+
+    sintheto entity-import apps/hospital-facilities.json equipment equipment.csv --data-dir ./records --expect-digest <digest>
+
+Apply revalidates against the current collection and the active reference
+targets. A changed file, definition, store, or dependency invalidates the
+digest. No records are written if any row is rejected. To explicitly
+import only the accepted rows from a reviewed report, use
+`--expect-digest <digest> --accept-valid`. The apply report includes
+`imported`, `blocked`, and the rejected-row examples; a successful
+partial import exits zero. A report with no accepted rows never writes.
+
+The import appends new records with generated IDs in one atomic collection
+write; it never updates existing records or restores archived ones.
+References must already exist, so import referenced collections first.
+This is not a concurrent write protocol and does not replace a backup.
+Typed export is not yet available.
