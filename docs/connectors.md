@@ -45,3 +45,13 @@ Authors configure external-to-entity mappings declaratively and preview them in 
 - **Declared source & destination schemas**: `validateConnectorMapping` checks that mapped source fields and `matchOn.sourceField` exist on the connector operation (`rows` or `result`), destination fields and `matchOn.targetField` exist as editable non-computed fields on the blueprint entity, conversions belong to `mappingConversions` (`none`, `trim`, `number`, `boolean`, `date`, `lowercase`, `uppercase`), and no duplicate target fields are mapped.
 - **Representative preview & pre-publish validation**: `previewConnectorMapping` runs conversions, applies field defaults when empty, validates entity types and currency scales, computes derived fields, and classifies each row as `create`, `update`, `skip`, `duplicate`, or `rejected`. Publishing stays blocked (`ok: false`) whenever `rejected > 0` or `duplicate > 0`.
 - **Reconciliation**: rejected rows (for instance invalid numbers or missing required values) and duplicate rows (either matching an existing record on `matchOn.targetField` under `onDuplicate: 'flag'` or repeating within the batch) can be skipped, switched to `update`, or repaired inline with field overrides before publishing.
+
+## Reliable external delivery
+
+Durable outbound side effects use `createDeliveryQueue` in [delivery-jobs.mjs](../src/delivery-jobs.mjs):
+
+- **Persistent job IDs & idempotency**: `enqueue` persists a stable `jobId` indexed by `idempotencyKey` before any network call is attempted, returning `{ duplicate: true }` on repeat triggers so duplicate dispatches do not multiply.
+- **Rate limits & outages**: `temporary-failure` errors honor provider `retryAfterMs` (`Retry-After`) at the connector/connection scope and exponential backoff per job, leaving jobs in `retry-wait` across restarts until the provider recovers. Permanent failures stop automatic retries cleanly.
+- **Provider guarantees & uncertain deliveries**:
+  - *Idempotent providers* (`idempotentProvider: true`): safely support operator `replay(jobId)` with the identical `jobId` and `idempotencyKey` after an `uncertain` lost response or socket drop, reconciling to the provider's canonical `externalId`.
+  - *Non-idempotent providers* (`idempotentProvider: false`): `uncertain` deliveries pause with recovery guidance so an operator inspects the external system and closes the loop via `reconcile(jobId, { externalId, actor, note })` without risking double creation.

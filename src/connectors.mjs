@@ -11,7 +11,7 @@ const errorKinds = new Set([
 ]);
 
 export class ConnectorError extends Error {
-  constructor(kind, message, { code, status, retryable } = {}) {
+  constructor(kind, message, { code, status, retryable, retryAfterMs, uncertain } = {}) {
     if (!errorKinds.has(kind)) throw new Error('Unsupported connector error kind: ' + kind);
     super(message);
     this.name = 'ConnectorError';
@@ -19,6 +19,8 @@ export class ConnectorError extends Error {
     this.retryable = retryable ?? (kind === 'temporary-failure');
     this.code = code ?? kind;
     this.status = status ?? null;
+    this.retryAfterMs = retryAfterMs ?? null;
+    this.uncertain = Boolean(uncertain);
   }
 }
 
