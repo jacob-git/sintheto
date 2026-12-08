@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { userInfo } from 'node:os';
 import { appPages, walkBlocks } from './application.mjs';
 import { exportCatalog } from './catalog.mjs';
+import { checkedActor } from './access.mjs';
 import { loadApps, validate } from './definition.mjs';
 import { fingerprint } from './fingerprint.mjs';
 import { assessReleaseData } from './release-data.mjs';
@@ -39,10 +40,16 @@ function runtimePin(registry) {
   };
 }
 
-function recordOperation(ledger, type, release, review) {
+const activationType = type => type === 'publish' || type === 'rollback';
+const checksPassed = (previous, dataChecked) => ['Blueprint validation', 'Runtime capability pin',
+  ...(previous ? ['Managed data contract compatibility'] : []), ...(dataChecked ? ['Record storage compatibility'] : [])];
+
+function recordOperation(ledger, type, release, review, storage) {
   const entries = ledger.operations ??= [];
   if (entries.length >= maxOperations) throw new Error('Release audit reached its 1000-operation limit.');
-  entries.push({ type, release, previous: ledger.active, operator: review?.approver?.username ?? review?.preparedBy?.username ?? userInfo().username, at: new Date().toISOString(), ...(review ? { review } : {}) });
+  entries.push({ type, release, previous: ledger.active, operator: review?.approver?.username ?? review?.preparedBy?.username ?? userInfo().username, at: new Date().toISOString(),
+    ...(activationType(type) ? { activation: randomUUID(), checks: checksPassed(ledger.active, Boolean(storage)) } : {}),
+    ...(review ? { review } : {}) });
 }
 
 function describeRelease(definition) {
@@ -89,6 +96,15 @@ async function openLedger(directory, allowMissing = false, snapshot) {
     }
     if (ledger.operations !== undefined && (!Array.isArray(ledger.operations) || ledger.operations.length > maxOperations)) {
       throw new Error('Invalid release operation history.');
+    }
+    const activations = (ledger.operations ?? []).filter(entry => entry?.activation !== undefined);
+    if (new Set(activations.map(entry => entry.activation)).size !== activations.length || activations.some(entry =>
+      !activationType(entry.type) || typeof entry.activation !== 'string' || !reviewPattern.test(entry.activation) ||
+      !ledger.releases.some(snapshot => snapshot?.id === entry.release) ||
+      !Array.isArray(entry.checks) || entry.checks.length < 2 || entry.checks.length > 4 ||
+      !entry.checks.every((check, i) => check === checksPassed(entry.previous, entry.checks.includes('Record storage compatibility'))[i]) ||
+      entry.checks.length !== checksPassed(entry.previous, entry.checks.includes('Record storage compatibility')).length)) {
+      throw new Error('Invalid release activation history.');
     }
     if (!ledger.releases.every(snapshotValid)) throw new Error('Release history failed its fingerprint check.');
     if (ledger.recordStore !== undefined && (!ledger.dataCheckRequired || typeof ledger.recordStore !== 'string' ||
@@ -222,13 +238,13 @@ export async function checkRelease({ drafts, directory, registry, storage }) {
   return inspectTarget(ledger, await prepareSnapshot(drafts, registry, pin), pin, registry, storage);
 }
 
-function activate(ledger, target, type, review) {
+function activate(ledger, target, type, review, storage) {
   if (ledger.active === target.id) return false;
   if (!ledger.releases.some(entry => entry.id === target.id)) {
     if (ledger.releases.length === maxReleases) throw new Error('Release history reached its 50-version limit.');
     ledger.releases.push(target);
   }
-  recordOperation(ledger, type, target.id, review);
+  recordOperation(ledger, type, target.id, review, storage);
   ledger.active = target.id;
   return true;
 }
@@ -240,7 +256,7 @@ export async function publishRelease({ drafts, directory, registry, storage }) {
     const target = await prepareSnapshot(drafts, registry, pin);
     const [wasRequired, wasBound] = [ledger.dataCheckRequired, ledger.recordStore];
     checkTarget(ledger, target, pin, registry, storage);
-    return activate(ledger, target, 'publish') || wasRequired !== ledger.dataCheckRequired || wasBound !== ledger.recordStore;
+    return activate(ledger, target, 'publish', undefined, storage) || wasRequired !== ledger.dataCheckRequired || wasBound !== ledger.recordStore;
   });
 }
 
@@ -280,7 +296,7 @@ export async function approveRelease({ reviewId, directory, registry, storage, r
     if (pending.preparedBy.uid === approver.uid) throw new Error('A different host account must approve this release.');
     checkTarget(ledger, pending.target, pin, registry, storage);
     const review = { id: pending.id, preparedBy: pending.preparedBy, preparedAt: pending.preparedAt, approver };
-    if (!activate(ledger, pending.target, pending.type, review)) throw new Error('The reviewed release is already active.');
+    if (!activate(ledger, pending.target, pending.type, review, storage)) throw new Error('The reviewed release is already active.');
     delete ledger.pending;
     return true;
   });
@@ -295,7 +311,7 @@ export async function rollbackRelease({ id, directory, registry, storage }) {
     if (!target) throw new Error('Release ID was not found.');
     checkTarget(ledger, target, pin, registry, storage);
     if (ledger.active === id) return Boolean(storage);
-    recordOperation(ledger, 'rollback', id);
+    recordOperation(ledger, 'rollback', id, undefined, storage);
     ledger.active = id;
     return true;
   });
@@ -303,7 +319,7 @@ export async function rollbackRelease({ id, directory, registry, storage }) {
 
 function reviewSummary({ id, type, target, previous, preparedBy, preparedAt, dataChecked }) {
   return { id, type, release: target.id, previous, preparedBy, preparedAt,
-    checks: ['Blueprint validation', 'Runtime capability pin', ...(previous ? ['Managed data contract compatibility'] : []), ...(dataChecked ? ['Record storage compatibility'] : [])],
+    checks: checksPassed(previous, dataChecked),
     summary: target.definitions.map(describeRelease) };
 }
 export async function releaseStatus(directory) {
@@ -327,8 +343,36 @@ export function releaseDefinitions({ directory, registry, cache = true, recordSt
     }
     const release = activeRelease(ledger);
     if (!release) throw new Error('No release is published. Approve the staged release first.');
-    return { apps: checkedApps(release, pin, registry), errors: [], releaseId: release.id };
+    const active = (ledger.operations ?? []).findLast(entry => activationType(entry?.type));
+    const activationId = active?.release === release.id ? active.activation : undefined;
+    return { apps: checkedApps(release, pin, registry), errors: [], releaseId: release.id, activationId };
   };
   const snapshot = cache ? { build, revision: null, definitions: null } : null;
   return snapshot ? () => openLedger(directory, false, snapshot) : async () => build(await openLedger(directory));
+}
+
+// A trace correlates trusted host audit evidence. It does not authenticate the
+// event or claim the action was atomic with its separate audit record.
+export async function traceReleaseAction(directory, event) {
+  const { type, eventId, at, actor, app, action, release, definition, activation } = event ?? {};
+  const slug = /^[a-z][a-z0-9-]{0,47}$/;
+  if (type !== 'action.completed' || typeof eventId !== 'string' || !reviewPattern.test(eventId) ||
+      typeof at !== 'string' || !Number.isFinite(Date.parse(at)) ||
+      (actor !== null && !checkedActor({ id: actor, roles: [] })) ||
+      typeof app !== 'string' || !slug.test(app) || typeof action !== 'string' || !slug.test(action) ||
+      typeof release !== 'string' || !digestPattern.test(release) ||
+      typeof definition !== 'string' || !digestPattern.test(definition) ||
+      (activation != null && (typeof activation !== 'string' || !reviewPattern.test(activation)))) {
+    throw new Error('Expected one managed action audit event.');
+  }
+  const ledger = await openLedger(directory);
+  const snapshot = ledger.releases.find(entry => entry.id === release);
+  const blueprint = snapshot?.definitions.find(entry => entry.id === app);
+  if (!blueprint || fingerprint(blueprint) !== definition) {
+    throw new Error('The event does not match a retained blueprint fingerprint.');
+  }
+  const deployment = activation == null ? null : ledger.operations?.find(entry => entry?.activation === activation);
+  if (activation != null && deployment?.release !== release) throw new Error('The event does not match a retained release activation.');
+  return { event: { type, eventId, at, actor, app, action, release, definition, activation: activation ?? null },
+    deployment, summary: describeRelease(blueprint), pin: snapshot.pin };
 }

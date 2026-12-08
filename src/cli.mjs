@@ -5,7 +5,7 @@ import { link, readFile, realpath, stat, unlink, writeFile } from 'node:fs/promi
 import { parseArgs } from 'node:util';
 import { backupStorage, migrateStorage, restoreStorage, MigrationVerificationError } from './storage-snapshot.mjs';
 import { createAppServer } from './server.mjs';
-import { createLocalAudit } from './audit.mjs';
+import { createLocalAudit, readLocalAuditEvent } from './audit.mjs';
 import { acceptAuthoringResponse, authorBlueprint, createAuthoringRequest } from './authoring.mjs';
 import { createStudioServer, mountShowcaseStudio } from './studio.mjs';
 import { loadStarter, showcaseStarters } from './starter-templates.mjs';
@@ -19,14 +19,14 @@ import { fingerprint } from './fingerprint.mjs';
 import { createFileStorage } from './storage.mjs';
 import { entityMaintenanceLimits, maintainEntityRecord } from './entity-lifecycle.mjs';
 import { applyEntityCsv, exportEntityCsv, maxEntityCsvBytes, previewEntityCsv } from './entity-csv.mjs';
-import { approveRelease, checkRelease, publishRelease, releaseDefinitions, releaseStatus, rollbackRelease, stageRelease, ReleaseDataError } from './releases.mjs';
+import { approveRelease, checkRelease, publishRelease, releaseDefinitions, releaseStatus, rollbackRelease, stageRelease, traceReleaseAction, ReleaseDataError } from './releases.mjs';
 import { createBuiltinRegistry } from './capabilities/builtins.mjs';
 import { mockCatalogPack } from './packs/mock-catalog.mjs';
 import { registerPallattuDeck } from './capabilities/pallattu-deck.mjs';
 import { registerPallattuChart } from './capabilities/pallattu-chart.mjs';
 import { registerPallattuTable } from './capabilities/pallattu-table.mjs';
 
-const usage = 'Usage: sintheto serve [apps-directory] [--port 3000] [--data-dir ./.sintheto] [--theme midnight | --theme-file theme.json]\n       sintheto serve --release-dir <directory> [--data-dir ./.sintheto]\n       sintheto check-release <draft-directory> --release-dir <directory> --data-dir <directory>\n       sintheto publish <draft-directory> --release-dir <directory>\n       sintheto stage <draft-directory> --release-dir <directory>\n       sintheto stage-rollback <release-id> --release-dir <directory>\n       sintheto approve <review-id> --release-dir <directory>\n       sintheto releases --release-dir <directory>\n       sintheto rollback <release-id> --release-dir <directory>\n       sintheto validate [apps-directory]\n       sintheto catalog [pack flags]\n       sintheto preview <draft.json> [--base existing.json] [--port 3001]\n       sintheto studio [--port 3002] [--draft-dir ./drafts]\n       sintheto showcase [--port 3000] [--draft-dir ./drafts]\n       Add --target-catalog <file> [--target-roles <file>] to preview, studio, or showcase for a release target check.\n       Add --rehearse-integrations to preview, studio, or showcase for fictional demo-catalog cases.\n       sintheto draft <goal> [--base existing.json]\n       sintheto author-request <goal> [--base existing.json]\n       sintheto author-apply <response.json> [--base existing.json]\n       Add --pallattu-table to enable the optional Pallattu table pack.\n       Add --mock-catalog to enable the local mock connector.\n       Add --pallattu-charts to enable the optional chart pack.\n       Add --pallattu-deck to enable the optional view-only dashboard pack.\n       sintheto backup <snapshot.json> [--data-dir ./.sintheto]\n       sintheto restore <snapshot.json> --data-dir <new-directory>\n       sintheto migrate <snapshot.json> --plan <plan.json> [--target-apps <directory>] (--dry-run | --output <new-snapshot.json> [--expect-digest <digest>])\n       sintheto entity-archive <app.json> <entity-id> <record-id> --data-dir <directory> (--dry-run | --expect-digest <digest>)\n       sintheto entity-restore <app.json> <entity-id> <record-id> --data-dir <directory> (--dry-run | --expect-digest <digest>)\n       sintheto entity-import <app.json> <entity-id> <records.csv> --data-dir <directory> (--dry-run | --expect-digest <digest> [--accept-valid])\n       sintheto entity-export <app.json> <entity-id> --data-dir <directory> --output <records.csv> [--raw-for-import]';
+const usage = 'Usage: sintheto serve [apps-directory] [--port 3000] [--data-dir ./.sintheto] [--theme midnight | --theme-file theme.json]\n       sintheto serve --release-dir <directory> [--data-dir ./.sintheto]\n       sintheto check-release <draft-directory> --release-dir <directory> --data-dir <directory>\n       sintheto publish <draft-directory> --release-dir <directory>\n       sintheto stage <draft-directory> --release-dir <directory>\n       sintheto stage-rollback <release-id> --release-dir <directory>\n       sintheto approve <review-id> --release-dir <directory>\n       sintheto releases --release-dir <directory>\n       sintheto trace-action <event-id> --release-dir <directory> --data-dir <directory>\n       sintheto rollback <release-id> --release-dir <directory>\n       sintheto validate [apps-directory]\n       sintheto catalog [pack flags]\n       sintheto preview <draft.json> [--base existing.json] [--port 3001]\n       sintheto studio [--port 3002] [--draft-dir ./drafts]\n       sintheto showcase [--port 3000] [--draft-dir ./drafts]\n       Add --target-catalog <file> [--target-roles <file>] to preview, studio, or showcase for a release target check.\n       Add --rehearse-integrations to preview, studio, or showcase for fictional demo-catalog cases.\n       sintheto draft <goal> [--base existing.json]\n       sintheto author-request <goal> [--base existing.json]\n       sintheto author-apply <response.json> [--base existing.json]\n       Add --pallattu-table to enable the optional Pallattu table pack.\n       Add --mock-catalog to enable the local mock connector.\n       Add --pallattu-charts to enable the optional chart pack.\n       Add --pallattu-deck to enable the optional view-only dashboard pack.\n       sintheto backup <snapshot.json> [--data-dir ./.sintheto]\n       sintheto restore <snapshot.json> --data-dir <new-directory>\n       sintheto migrate <snapshot.json> --plan <plan.json> [--target-apps <directory>] (--dry-run | --output <new-snapshot.json> [--expect-digest <digest>])\n       sintheto entity-archive <app.json> <entity-id> <record-id> --data-dir <directory> (--dry-run | --expect-digest <digest>)\n       sintheto entity-restore <app.json> <entity-id> <record-id> --data-dir <directory> (--dry-run | --expect-digest <digest>)\n       sintheto entity-import <app.json> <entity-id> <records.csv> --data-dir <directory> (--dry-run | --expect-digest <digest> [--accept-valid])\n       sintheto entity-export <app.json> <entity-id> --data-dir <directory> --output <records.csv> [--raw-for-import]';
 async function run() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
@@ -47,6 +47,13 @@ async function run() {
   const preview = command === 'preview';
   const releaseCommand = ['publish', 'releases', 'rollback', 'stage', 'stage-rollback', 'approve', 'check-release'].includes(command);
   const releaseDir = values['release-dir'] === undefined ? undefined : resolve(values['release-dir']);
+  if (command === 'trace-action') {
+    if (!releaseDir || !values['data-dir']?.trim() || positionals.length !== 2 ||
+        Object.keys(values).some(key => !['release-dir', 'data-dir'].includes(key))) throw new Error(usage);
+    const event = await readLocalAuditEvent(resolve(values['data-dir']), input);
+    console.log(JSON.stringify(await traceReleaseAction(releaseDir, event), null, 2));
+    return;
+  }
   if (releaseCommand) {
     const allowed = ['release-dir', ...(command === 'releases' ? [] : ['data-dir', 'mock-catalog', 'pallattu-table', 'pallattu-charts', 'pallattu-deck'])];
     if (!releaseDir || positionals.length !== (command === 'releases' ? 1 : 2) ||

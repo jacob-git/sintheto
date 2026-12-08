@@ -94,6 +94,24 @@ Verified user IDs are included when a host identity resolver is
 configured. Anonymous actions have a null actor. Form bodies, cookies,
 credentials, and record contents are not logged.
 
+Each new activation has an ID distinct from its release fingerprint.
+Rolling back to the same blueprint therefore records a new deployment.
+Find an `eventId` in the local action log, then trace that single action:
+
+```sh
+node src/cli.mjs trace-action <event-id> --release-dir ./releases --data-dir ./records
+```
+
+The report joins the action to the exact activation, including who
+prepared and approved it in reviewed mode, the checks performed at
+activation, the capability pin, and the matching blueprint's access and
+connector references. It returns no form payloads, record contents, or
+blueprint body. The command reads a log segment of up to 16 MiB; for a
+retained segment, use a private directory containing a copy named
+`actions.audit.jsonl`. Keep the matching release ledger. Older actions
+have no event ID, and a runtime using an older activation without an ID
+does not infer a deployment from timestamps or the release fingerprint.
+
 This is local operational history, not a compliance-grade audit trail.
 Workflow timer and background effects, true blueprint authorship,
 tamper-evident retention, and atomicity between storage and action audit

@@ -223,3 +223,71 @@ test('CLI staging records the effective account and denies self-approval or tamp
   await writeFile(ledgerPath, JSON.stringify(broken));
   assert.match(run('releases', ...w.flags).stderr, /Invalid pending release review/);
 });
+
+test('action trace identifies the exact reviewed activation even when rollback repeats a release digest', async t => {
+  const { createAppServer, createBuiltinRegistry, createFileStorage, approveRelease,
+    releaseDefinitions, releaseStatus, stageRelease, traceReleaseAction } = await import('../src/index.mjs');
+  const { createLocalAudit } = await import('../src/audit.mjs');
+  const w = await workspace(t);
+  const registry = createBuiltinRegistry();
+  const storage = createFileStorage(w.data);
+  const opts = { directory: w.directory, registry, storage };
+  const prepare = () => ({ uid: 800, username: 'preparer' });
+  const approve = () => ({ uid: 801, username: 'approver' });
+  async function deploy(input) {
+    const staged = await stageRelease({ ...opts, ...input, resolveOperator: prepare });
+    await approveRelease({ ...opts, reviewId: staged.id, resolveOperator: approve });
+    return staged;
+  }
+  const first = await deploy({ drafts: w.drafts });
+  const getDefinitions = releaseDefinitions(opts);
+  const original = await getDefinitions();
+  const log = createLocalAudit(w.data);
+  const received = [];
+  const server = createAppServer({ registry, storage, getDefinitions, requireIdentity: true,
+    authenticate: req => req.headers.cookie === 'session=FictionalSessionSecret' ? { id: 'verified-fixture-actor', roles: ['member'] } : null,
+    writeAudit: event => { log(event); received.push(event); } });
+  const ready = once(server, 'listening');
+  server.listen(0, '127.0.0.1');
+  await ready;
+  t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
+  const host = 'http://127.0.0.1:' + server.address().port;
+  const submit = async text => {
+    const res = await fetch(host + '/release-desk/requests', {
+      method: 'POST', redirect: 'manual', body: new URLSearchParams({ text }),
+      headers: { origin: host, cookie: 'session=FictionalSessionSecret' }
+    });
+    assert.equal(res.status, 303);
+  };
+  await submit('First confidential fixture value');
+  await w.writeDraft({ ...blueprint, title: 'Second reviewed content revision' });
+  await deploy({ drafts: w.drafts });
+  const rollback = await deploy({ rollbackId: first.release });
+  await submit('Second confidential fixture value');
+
+  assert.equal(received.length, 2);
+  assert.equal(received[0].activation, original.activationId);
+  assert.notEqual(received[1].activation, original.activationId);
+  assert.equal(received[0].release, received[1].release);
+  assert.equal(received[0].definition, received[1].definition);
+  assert.notEqual(received[0].eventId, received[1].eventId);
+  const ledger = await releaseStatus(w.directory);
+  for (const [i, expected] of [[0, first], [1, rollback]]) {
+    const event = received[i];
+    const result = JSON.parse(cli('trace-action', event.eventId, ...w.flags, '--data-dir', w.data));
+    assert.equal(result.event.actor, 'verified-fixture-actor');
+    assert.equal(result.deployment.activation, event.activation);
+    assert.equal(result.deployment.review.id, expected.id);
+    assert.deepEqual(result.deployment.review.preparedBy, prepare());
+    assert.deepEqual(result.deployment.review.approver, approve());
+    assert.deepEqual(result.deployment.checks, expected.checks);
+    assert.deepEqual(result.summary, ledger.releases[0].summary[0]);
+    assert.doesNotMatch(JSON.stringify(result), /confidential fixture|FictionalSessionSecret|Submit an equipment request/);
+  }
+  assert.equal((await traceReleaseAction(w.directory, { ...received[0], activation: null })).deployment, null);
+  await assert.rejects(traceReleaseAction(w.directory, { ...received[0], definition: 'f'.repeat(64) }), /blueprint fingerprint/);
+  await assert.rejects(traceReleaseAction(w.directory, { ...received[0], activation: '11111111-1111-1111-1111-111111111111' }), /release activation/);
+  assert.match(run('trace-action', '11111111-1111-1111-1111-111111111111', ...w.flags, '--data-dir', w.data).stderr, /not found/);
+  log(received[0]);
+  assert.match(run('trace-action', received[0].eventId, ...w.flags, '--data-dir', w.data).stderr, /not unique/);
+});

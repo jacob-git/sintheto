@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { createActionConfirmations } from './action-confirmation.mjs';
 import { canReadApp, canWriteApp, checkedActor, filterWorkflowRecords } from './access.mjs';
 import { createServer } from 'node:http';
@@ -308,7 +309,7 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
       if (writeAudit) {
         try {
           await writeAudit({
-            type: 'action.completed', at: new Date(now()).toISOString(), actor: actor?.id ?? null,
+            type: 'action.completed', eventId: randomUUID(), activation: definitions.activationId ?? null, at: new Date(now()).toISOString(), actor: actor?.id ?? null,
             app: app.id, action: block.id, release: definitions.releaseId ?? null, definition: fingerprint(app)
           });
         } catch { console.error('Sintheto: could not write action audit event.'); }
