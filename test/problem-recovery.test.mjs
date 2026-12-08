@@ -38,8 +38,11 @@ test('failed split intake links to its queue without claiming the save failed or
   assert.equal(response.headers.get('cache-control'), 'no-store');
   assert.equal(response.headers.get('location'), null);
   assert.equal(response.headers.get('set-cookie'), null);
+  const correlationId = response.headers.get('x-correlation-id');
+  assert.ok(correlationId);
   const html = await response.text();
   assert.match(html, /<h1 id="problem-heading">Request could not be completed<\/h1>/);
+  assert.ok(html.includes('Support reference: <code>' + correlationId + '</code>'));
   assert.match(html, /could not confirm this change[\s\S]*Check whether your change was saved/);
   const [, path] = html.match(/href="(\/northline\/[^"]+)">Open the queue<\/a>/);
   assert.doesNotMatch(html, /synthetic storage detail|Synthetic request|<form/);

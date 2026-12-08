@@ -35,13 +35,14 @@ const problemTitles = new Map([
   [401, 'Sign-in required'], [403, 'Permission required'], [404, 'Not found'], [409, 'Something changed'],
   [413, 'Form too large'], [429, 'Workspace busy'], [500, 'Request could not be completed'], [507, 'Workspace limit reached']
 ]);
-function sendProblem(res, status, message, extra, locale, recovery) {
+function sendProblem(res, status, message, extra, locale, recovery, reference) {
   const active = locale ?? localize({});
   const title = problemTitles.get(status) ?? 'Request not accepted';
   const { href = '/', label = active.msg('chrome.allApps'), note, theme } = recovery ?? {};
   respond(res, status, page(title, '<section class="app-problem" aria-labelledby="problem-heading">' +
     '<p class="problem-code">HTTP ' + status + '</p><h1 id="problem-heading">' + esc(title) + '</h1><p>' + esc(message) + '</p>' +
-    (note ? '<p>' + esc(note) + '</p>' : '') + '<a href="' + esc(href) + '">' + esc(label) +
+    (note ? '<p>' + esc(note) + '</p>' : '') +
+    (reference ? '<p>Support reference: <code>' + esc(reference) + '</code></p>' : '') + '<a href="' + esc(href) + '">' + esc(label) +
     '</a></section>', [], theme, active), extra);
 }
 function redirect(res, location, extra) {
@@ -97,7 +98,6 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
   } : assets.size ? {
     'content-security-policy': headers['content-security-policy'].replace("style-src 'unsafe-inline'", "style-src 'self' 'unsafe-inline'") + "; script-src 'self'"
   } : {};
-  const problem = (res, status, message, recovery) => sendProblem(res, status, message, previewReview ? appHeaders : {}, undefined, recovery);
   const sharedDefinitions = new Map(sharedBlueprints.map(app => [app.id, fingerprint(app)]));
   const shared = app => sharedDefinitions.has(app.id) && sharedDefinitions.get(app.id) === fingerprint(app);
   const scriptHeaders = { 'content-security-policy': headers['content-security-policy'] + "; script-src 'self'" };
@@ -112,6 +112,9 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
       ? rawCorrelation.trim()
       : randomUUID();
     res.setHeader('x-correlation-id', correlationId);
+    const problem = (res, status, message, recovery) => sendProblem(
+      res, status, message, previewReview ? appHeaders : {}, undefined, recovery, status >= 500 ? correlationId : undefined
+    );
     if (onDiagnostic) {
       const started = performance.now();
       res.once('close', () => report({
