@@ -67,6 +67,7 @@ test('managed CLI serves only published blueprints and preserves live records ac
       method: 'POST', redirect: 'manual', body: new URLSearchParams({ text }), headers: { origin: base }
     });
     assert.equal(response.status, 303);
+    assert.equal(response.headers.get('x-sintheto-request-id'), null);
   };
   await submit('Tripod before release');
   const draft = structuredClone(blueprint);
@@ -246,7 +247,7 @@ test('action trace identifies the exact reviewed activation even when rollback r
   const received = [];
   const server = createAppServer({ registry, storage, getDefinitions, requireIdentity: true,
     authenticate: req => req.headers.cookie === 'session=FictionalSessionSecret' ? { id: 'verified-fixture-actor', roles: ['member'] } : null,
-    writeAudit: event => { log(event); received.push(event); } });
+    onDiagnostic() {}, writeAudit: event => { log(event); received.push(event); } });
   const ready = once(server, 'listening');
   server.listen(0, '127.0.0.1');
   await ready;
@@ -258,6 +259,7 @@ test('action trace identifies the exact reviewed activation even when rollback r
       headers: { origin: host, cookie: 'session=FictionalSessionSecret' }
     });
     assert.equal(res.status, 303);
+    assert.equal(res.headers.get('x-sintheto-request-id'), received.at(-1).requestId);
   };
   await submit('First confidential fixture value');
   await w.writeDraft({ ...blueprint, title: 'Second reviewed content revision' });
@@ -276,6 +278,7 @@ test('action trace identifies the exact reviewed activation even when rollback r
     const event = received[i];
     const result = JSON.parse(cli('trace-action', event.eventId, ...w.flags, '--data-dir', w.data));
     assert.equal(result.event.actor, 'verified-fixture-actor');
+    assert.equal(result.event.requestId, event.requestId);
     assert.equal(result.deployment.activation, event.activation);
     assert.equal(result.deployment.review.id, expected.id);
     assert.deepEqual(result.deployment.review.preparedBy, prepare());

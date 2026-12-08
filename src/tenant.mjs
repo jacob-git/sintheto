@@ -67,7 +67,7 @@ export function createTenantServer({ root, tenantId, authenticate, configure, tr
   const registry = createBuiltinRegistry();
   const options = configure?.(registry, tenantId) ?? {};
   if (typeof options.then === 'function') throw new TypeError('Tenant configure must complete synchronously');
-  const { assets, renderers, theme, connectorGrants = {}, limits = {} } = options;
+  const { assets, renderers, theme, connectorGrants = {}, limits = {}, onDiagnostic } = options;
   const maxFiles = positiveLimit(limits.apps ?? 50, 'apps', 500);
   const maxRows = positiveLimit(limits.rowsPerCollection ?? 1000, 'rowsPerCollection', 50_000);
   const maxBytes = positiveLimit(limits.bytesPerCollection ?? 1024 * 1024, 'bytesPerCollection', 16 * 1024 * 1024);
@@ -79,7 +79,7 @@ export function createTenantServer({ root, tenantId, authenticate, configure, tr
   return createAppServer({
     directory, registry, assets, renderers, theme, registryForApp, maxRequests, storage,
     getDefinitions: () => loadApps(directory, registry, { registryForApp, maxFiles }),
-    requireIdentity: true, trackOperation,
+    requireIdentity: true, trackOperation, onDiagnostic,
     authenticate: async req => {
       const membership = await authenticate(req, tenantId);
       if (membership?.tenantId !== tenantId) return null;

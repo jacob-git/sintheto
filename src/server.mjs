@@ -34,12 +34,13 @@ const problemTitles = new Map([
   [401, 'Sign-in required'], [403, 'Permission required'], [404, 'Not found'], [409, 'Something changed'],
   [413, 'Form too large'], [429, 'Workspace busy'], [500, 'Request could not be completed'], [507, 'Workspace limit reached']
 ]);
-function sendProblem(res, status, message, extra, recovery) {
+function sendProblem(res, status, message, extra, recovery, reference) {
   const title = problemTitles.get(status) ?? 'Request not accepted';
   const { href = '/', label = 'All apps', note, theme } = recovery ?? {};
   respond(res, status, page(title, '<section class="app-problem" aria-labelledby="problem-heading">' +
     '<p class="problem-code">HTTP ' + status + '</p><h1 id="problem-heading">' + esc(title) + '</h1><p>' + esc(message) + '</p>' +
-    (note ? '<p>' + esc(note) + '</p>' : '') + '<a href="' + esc(href) + '">' + esc(label) +
+    (note ? '<p>' + esc(note) + '</p>' : '') +
+    (reference ? '<p>Support reference: <code>' + esc(reference) + '</code></p>' : '') + '<a href="' + esc(href) + '">' + esc(label) +
     '</a></section>', [], theme), extra);
 }
 function redirect(res, location, extra) {
@@ -69,16 +70,16 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
   if (trackOperation !== undefined && typeof trackOperation !== 'function') throw new TypeError('trackOperation must be a function');
   if (onDiagnostic !== undefined && typeof onDiagnostic !== 'function') throw new TypeError('onDiagnostic must be a function');
   const report = event => {
-    try { Promise.resolve(onDiagnostic(Object.freeze(event))).catch(() => {}); }
+    try { Promise.resolve(onDiagnostic(Object.freeze({ ...event, at: new Date().toISOString() }))).catch(() => {}); }
     catch { /* An optional observer must not change runtime behavior. */ }
   };
-  const definitionsFor = async source => {
+  const definitionsFor = async (source, trace) => {
     try {
       const result = await getDefinitions();
-      if (onDiagnostic && result.errors?.length) report({ type: 'definitions.skipped', source, count: result.errors.length });
+      if (onDiagnostic && result.errors?.length) report({ type: 'definitions.skipped', source, ...trace, count: result.errors.length });
       return result;
     } catch (error) {
-      if (onDiagnostic) report({ type: 'definitions.unavailable', source,
+      if (onDiagnostic) report({ type: 'definitions.unavailable', source, ...trace,
         failure: error instanceof DefinitionLimitError ? 'capacity' : 'load' });
       throw error;
     }
@@ -94,7 +95,6 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
   } : assets.size ? {
     'content-security-policy': headers['content-security-policy'].replace("style-src 'unsafe-inline'", "style-src 'self' 'unsafe-inline'") + "; script-src 'self'"
   } : {};
-  const problem = (res, status, message, recovery) => sendProblem(res, status, message, previewReview ? appHeaders : {}, recovery);
   const sharedDefinitions = new Map(sharedBlueprints.map(app => [app.id, fingerprint(app)]));
   const shared = app => sharedDefinitions.has(app.id) && sharedDefinitions.get(app.id) === fingerprint(app);
   const scriptHeaders = { 'content-security-policy': headers['content-security-policy'] + "; script-src 'self'" };
@@ -104,12 +104,17 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
   let pending = 0;
   const handleRequest = async (req, res) => {
     let observedApp, observedAction, safeGet, actionReturn, checkChange;
+    const requestId = onDiagnostic ? randomUUID() : undefined;
+    const trace = requestId ? { requestId } : undefined;
+    const problem = (res, status, message, recovery) => sendProblem(res, status, message,
+      previewReview ? appHeaders : {}, recovery, status >= 500 ? requestId : undefined);
+    const requestEvent = event => report({ ...event, requestId, app: observedApp ?? null, action: observedAction ?? null });
     if (onDiagnostic) {
+      res.setHeader('x-sintheto-request-id', requestId);
       const started = performance.now();
-      res.once('close', () => report({
+      res.once('close', () => requestEvent({
         type: 'http.request', method: ['GET', 'POST'].includes(req.method) ? req.method : 'OTHER',
-        status: res.writableFinished ? res.statusCode : null, elapsedMs: performance.now() - started,
-        app: observedApp ?? null, action: observedAction ?? null
+        status: res.writableFinished ? res.statusCode : null, elapsedMs: performance.now() - started
       }));
     }
     if (pending >= maxRequests) return problem(res, 429, 'This workspace is busy. Try again.');
@@ -171,7 +176,7 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
       }
       if (appPrefix && !draftRoute) return problem(res, 404, 'Page not found.');
       const segments = url.pathname.slice(appPrefix.length).split('/').filter(Boolean);
-      const definitions = await definitionsFor('request');
+      const definitions = await definitionsFor('request', trace);
       if (req.method === 'GET' && !segments.length) {
         const visible = new Map([...definitions.apps].filter(([, app]) => canReadApp(app, actor)));
         const blueprints = new Map([...visible.values()].filter(shared).map(app => [app.id, blueprintsPath + '/' + app.id]));
@@ -274,7 +279,7 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
         res.setHeader('connection', 'close');
         return problem(res, 413, 'This form exceeds the ' + limit + ' byte submission limit. Return to the form and shorten long text or remove repeated fields, then try again.', actionReturn);
       }
-      if (previewReview && definitions !== await definitionsFor('request')) {
+      if (previewReview && definitions !== await definitionsFor('request', trace)) {
         return problem(res, 409, 'The active draft changed. Open the preview again.', { ...actionReturn, href: reviewPath, label: 'Reopen the preview' });
       }
       // Split intake cannot confirm a save; if persistence throws, go to the
@@ -292,9 +297,7 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
         saveRecords: rows => storage.save('workflow', appId, blockId, rows)
       });
       if (result?.status) {
-        if (onDiagnostic && block.type === 'workflow') report({
-          type: 'workflow.rejected', app: app.id, action: block.id, status: result.status
-        });
+        if (onDiagnostic && block.type === 'workflow') requestEvent({ type: 'workflow.rejected', status: result.status });
         if (block.type === 'workflow' && [409, 422].includes(result.status)) {
           return renderPage(result.status, intakePage ?? page, undefined, { blockId, recordId: actionSegments[0], data, error: result });
         }
@@ -307,12 +310,16 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
         return problem(res, result.status, result.message, actionReturn);
       }
       if (writeAudit) {
+        const eventId = randomUUID();
         try {
           await writeAudit({
-            type: 'action.completed', eventId: randomUUID(), activation: definitions.activationId ?? null, at: new Date(now()).toISOString(), actor: actor?.id ?? null,
+            type: 'action.completed', eventId, ...(trace ?? {}), activation: definitions.activationId ?? null, at: new Date(now()).toISOString(), actor: actor?.id ?? null,
             app: app.id, action: block.id, release: definitions.releaseId ?? null, definition: fingerprint(app)
           });
-        } catch { console.error('Sintheto: could not write action audit event.'); }
+        } catch {
+          if (onDiagnostic) requestEvent({ type: 'action.audit-failed', eventId });
+          console.error('Sintheto: could not write action audit event.');
+        }
       }
       const anchor = result?.focus ? '#' + encodeURIComponent(result.focus) : '';
       const location = intakePage && result?.createdRecord ?
@@ -323,7 +330,9 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
       });
       return redirect(res, location, { ...(previewReview ? appHeaders : {}), ...(cookie ? { 'set-cookie': cookie } : {}) });
     } catch (error) {
-      if ((error instanceof CollectionLimitError || error instanceof DefinitionLimitError) && !res.headersSent) {
+      const capacity = error instanceof CollectionLimitError || error instanceof DefinitionLimitError;
+      if (onDiagnostic) requestEvent({ type: 'http.failure', failure: capacity ? 'capacity' : checkChange ? 'mutation-uncertain' : 'load' });
+      if (capacity && !res.headersSent) {
         return problem(res, 507, error.message, actionReturn ?? safeGet);
       }
       console.error('Sintheto:', onDiagnostic ? 'Request failed.' : error.message);
@@ -341,9 +350,10 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
     if (stopped || scanning) return;
     scanning = true;
     let observedApp, observedAction, finish;
+    const trace = onDiagnostic ? { scanId: randomUUID() } : undefined;
     try {
       finish = trackOperation?.('scan');
-      const { apps } = await definitionsFor('worker');
+      const { apps } = await definitionsFor('worker', trace);
       if (stopped) return;
       const time = now();
       for (const app of apps.values()) {
@@ -365,7 +375,11 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
               writeReceipt: receipt => {
                 try { return deliverReceipt(receipt, () => storage.writeReceipt(app.id, block.id, receipt)); }
                 catch (error) {
-                  if (onDiagnostic) report({ type: 'workflow.receipt-failed', app: app.id, action: block.id });
+                  if (onDiagnostic) {
+                    const jobId = block.type === 'workflow' && typeof receipt?.id === 'string' &&
+                      /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(receipt.id) ? receipt.id : null;
+                    report({ type: 'workflow.receipt-failed', ...trace, app: app.id, action: block.id, jobId });
+                  }
                   throw error;
                 }
               }
@@ -378,7 +392,7 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
         }
       }
     } catch (error) {
-      if (onDiagnostic && observedAction) report({ type: 'workflow.worker-failed', app: observedApp, action: observedAction });
+      if (onDiagnostic && observedAction) report({ type: 'workflow.worker-failed', ...trace, app: observedApp, action: observedAction });
       if (!(error instanceof DefinitionLimitError)) console.error('Sintheto workflow worker:', onDiagnostic ? 'Scan failed.' : error.message);
     } finally { scanning = false; finish?.(); }
   }

@@ -354,7 +354,7 @@ export function releaseDefinitions({ directory, registry, cache = true, recordSt
 // A trace correlates trusted host audit evidence. It does not authenticate the
 // event or claim the action was atomic with its separate audit record.
 export async function traceReleaseAction(directory, event) {
-  const { type, eventId, at, actor, app, action, release, definition, activation } = event ?? {};
+  const { type, eventId, at, actor, app, action, release, definition, activation, requestId } = event ?? {};
   const slug = /^[a-z][a-z0-9-]{0,47}$/;
   if (type !== 'action.completed' || typeof eventId !== 'string' || !reviewPattern.test(eventId) ||
       typeof at !== 'string' || !Number.isFinite(Date.parse(at)) ||
@@ -373,6 +373,7 @@ export async function traceReleaseAction(directory, event) {
   }
   const deployment = activation == null ? null : ledger.operations?.find(entry => entry?.activation === activation);
   if (activation != null && deployment?.release !== release) throw new Error('The event does not match a retained release activation.');
-  return { event: { type, eventId, at, actor, app, action, release, definition, activation: activation ?? null },
+  return { event: { type, eventId, at, actor, app, action, release, definition, activation: activation ?? null,
+    ...(typeof requestId === 'string' && reviewPattern.test(requestId) ? { requestId } : {}) },
     deployment, summary: describeRelease(blueprint), pin: snapshot.pin };
 }
