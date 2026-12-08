@@ -20,3 +20,4 @@ export { createWorkspaceAdmin } from './workspace-admin.mjs';
 export { createIncidentMonitor } from './observability.mjs';
 export { dataGovernancePolicy, deleteSubjectData, exportSubjectData, rotateConnectionSecret } from './data-governance.mjs';
 export { createOllamaModelConnection, createOpenAIModelConnection } from './studio-model-adapters.mjs';
+export { createOidcHostAuth, verifySignedIdToken } from './idp.mjs';

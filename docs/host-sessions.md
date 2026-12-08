@@ -57,3 +57,64 @@ Repository tests issue sessions from synthetic verified identities and
 check expiry, rotation, revocation, and protected HTTP routes. No live
 identity provider was used. The Studio role switcher is a separate local
 demo and cannot issue real host sessions.
+
+## Production OIDC identity-provider integration
+
+When your host authenticates users through an external OpenID Connect (OIDC)
+identity provider (IdP), `@pallattu/sintheto` provides `createOidcHostAuth`
+and `verifySignedIdToken` built exclusively on Node's `node:crypto` module
+with zero third-party runtime dependencies:
+
+```js
+import { createAppServer, createHostSessions, createOidcHostAuth } from '@pallattu/sintheto';
+
+const sessions = createHostSessions({ ttlSeconds: 1800 });
+const oidc = createOidcHostAuth({
+  issuer: 'https://idp.example.com',
+  clientId: process.env.OIDC_CLIENT_ID,
+  clientSecret: process.env.OIDC_CLIENT_SECRET,
+  redirectUri: 'https://apps.example.com/auth/callback',
+  authorizeEndpoint: 'https://idp.example.com/oauth2/authorize',
+  tokenEndpoint: 'https://idp.example.com/oauth2/token',
+  jwks: async () => fetchJwksFromIdp(), // JWKS with RS256 or ES256 public keys
+  roleClaim: 'groups',
+  roleMap: {
+    'idp-spend-reviewers': 'reviewer',
+    'idp-spend-requesters': 'requester'
+  },
+  sessions
+});
+
+const appServer = createAppServer({
+  directory: './blueprints',
+  dataDirectory: './records',
+  authenticate: oidc.authenticate
+});
+```
+
+### Login, callback, logout, and revocation flow
+
+1. **Login (`GET /auth/login`)**: Call `oidc.startLogin({ returnTo })` (only
+   application-relative paths starting with a single `/` are accepted). Set
+   `stateCookie` on the response and redirect the browser to `authorizationUrl`,
+   which includes PKCE `S256` (`code_challenge`), `state`, and `nonce`.
+2. **Callback (`GET /auth/callback`)**: Call
+   `await oidc.handleCallback({ code, state, request })`. The helper verifies
+   `state` against the single-use `__Host-` state cookie, exchanges the
+   authorization code with `code_verifier`, verifies the `RS256` or `ES256`
+   signature and `iss`, `aud`, `nonce`, `exp`, `nbf`, and `iat` claims on the
+   ID token, maps IdP groups strictly via `roleMap` (rejecting users with no
+   mapped role), rotates any existing session cookie, and returns `{ setCookie, clearStateCookie, returnTo }`.
+3. **Logout (`POST /auth/logout`)**: Call `oidc.handleLogout({ request })` and
+   send `clearCookie` to immediately invalidate the server session and clear
+   the browser cookie.
+4. **Role/access removal**: Call `oidc.revokeUser(actorId)` from a backchannel
+   webhook or workspace admin handler to immediately revoke all active
+   sessions for that user.
+
+Automated tests in `test/idp-integration.test.mjs` verify the full PKCE
+authorization code exchange, `RS256`/`ES256` JWKS verification, claim and
+signature rejection, replay protection, role mapping, session rotation,
+logout, and `revokeUser` against an ephemeral OIDC HTTP server and protected
+`createAppServer` routes. Studio's fictional identity switcher stays isolated
+from `createOidcHostAuth` and cannot mint real host sessions.
