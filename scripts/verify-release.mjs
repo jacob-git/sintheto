@@ -12,6 +12,8 @@ function parseArgs(argv) {
   const opts = {
     skipTests: false,
     withBrowser: false,
+    browserDriver: null,
+    browserOutput: null,
     appsDir: './apps',
     output: null
   };
@@ -19,9 +21,19 @@ function parseArgs(argv) {
     const arg = argv[i];
     if (arg === '--skip-tests') opts.skipTests = true;
     else if (arg === '--with-browser') opts.withBrowser = true;
+    else if (arg === '--browser-driver' || arg === '--browser-output') {
+      const value = argv[++i];
+      if (!value || value.startsWith('--')) throw new Error(arg + ' needs a directory.');
+      const key = arg === '--browser-driver' ? 'browserDriver' : 'browserOutput';
+      if (opts[key] !== null) throw new Error(arg + ' can only be used once.');
+      opts[key] = resolve(value);
+    }
     else if (arg === '--apps-dir') opts.appsDir = argv[++i];
     else if (arg === '--output') opts.output = argv[++i];
     else throw new Error('Unknown verify-release option: ' + arg);
+  }
+  if (!opts.withBrowser && (opts.browserDriver || opts.browserOutput)) {
+    throw new Error('Browser directories require --with-browser.');
   }
   return opts;
 }
@@ -42,7 +54,7 @@ function runCheck(name, fn) {
 }
 
 function readGitCommit() {
-  try { return execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(); }
+  try { return execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); }
   catch { return 'unknown'; }
 }
 
@@ -134,22 +146,38 @@ export function verifyRelease(argv = process.argv.slice(2)) {
 
   if (!opts.skipTests) {
     checks.push(runCheck('runtime-tests', () => {
-      const res = spawnSync('npm', ['test'], { encoding: 'utf8' });
+      const res = spawnSync('npm', ['test'], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
       if (res.status !== 0) {
-        throw new Error((res.stderr || res.stdout || 'Runtime test suite failed').trim().slice(-1000));
+        const output = res.stdout ?? '';
+        const failed = output.split('\n').filter(line => /^(?:✖ |not ok )/.test(line.trim())).slice(-6);
+        throw new Error(res.error?.message || failed.join('\n').slice(-1000) ||
+          (output || res.stderr || 'Runtime test suite failed').trim().slice(-1000));
       }
-      const match = /ℹ pass (\d+)/.exec(res.stdout);
-      return { passed: match ? Number(match[1]) : 'all' };
+      const count = name => Number(new RegExp('^(?:ℹ|#) ' + name + ' (\\d+)\\s*$', 'm').exec(res.stdout)?.[1] ?? NaN);
+      const passed = count('pass'), skipped = count('skipped');
+      if (!Number.isSafeInteger(passed) || !Number.isSafeInteger(skipped)) throw new Error('Test counts were not found.');
+      return { passed, skipped };
     }));
   }
 
   if (opts.withBrowser) {
     checks.push(runCheck('flagship-browser', () => {
-      const res = spawnSync(process.execPath, ['scripts/check-flagships-browser.mjs'], { encoding: 'utf8' });
-      if (res.status !== 0) {
-        throw new Error((res.stderr || res.stdout || 'Browser check failed').trim().slice(-1000));
+      if (!opts.browserDriver || !opts.browserOutput) {
+        throw new Error('Provide --browser-driver <directory> and --browser-output <directory> for this check.');
       }
-      return 'passed';
+      const res = spawnSync(process.execPath, ['scripts/check-flagships-browser.mjs', process.cwd(),
+        opts.browserOutput, opts.browserDriver], { encoding: 'utf8', timeout: 120_000 });
+      if (res.status !== 0) {
+        throw new Error(res.error?.message || (res.stderr || res.stdout || 'Browser check failed').trim().slice(-1500));
+      }
+      const lines = res.stdout.trim().split('\n');
+      const browser = lines.find(line => line.startsWith('Chromium:'))?.slice('Chromium:'.length).trim();
+      const scenarios = ['desktop', 'phone'].flatMap(mode =>
+        ['Northline', 'Facilities'].map(app => mode + ' ' + app + ':'));
+      if (!browser || scenarios.some(scenario => !lines.some(line => line.startsWith(scenario)))) {
+        throw new Error('The browser run did not report all four flagship scenarios.');
+      }
+      return { browser, scenarios: scenarios.length };
     }));
   }
 

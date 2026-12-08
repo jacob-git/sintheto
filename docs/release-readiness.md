@@ -16,6 +16,25 @@ public or to publish a package. Keep the npm manifest private.
   local tarball would contain, then verify only source, approved
   examples, and public-intended docs are included.
 - Run `npm run verify:release` (`node scripts/verify-release.mjs --output release-evidence.json`) to execute the repeatable CI gate covering dependency auditing, app and starter validation, `--mock-catalog` export, backwards-compatibility restore checks against `test/fixtures/release-compat/`, dry-run packaging, and the full runtime test suite (also automated in `.github/workflows/release-verification.yml`).
+
+To also verify Northline and Facilities in desktop and phone-width Chromium,
+install the browser tools in a temporary directory rather than in the
+application package:
+
+```sh
+driver=$(mktemp -d)
+shots=$(mktemp -d)
+npm install --prefix "$driver" --ignore-scripts --no-audit --no-fund \
+  playwright@1.49.1 @sparticuz/chromium@131.0.1
+npm run verify:release -- --with-browser --browser-driver "$driver" \
+  --browser-output "$shots" --output release-evidence.json
+```
+
+The opt-in launch records the Chromium version and all four completed
+scenarios, or exits nonzero if a check fails. Use a compatible Linux host
+for the standalone Chromium build. Phone width does not replace a
+physical phone, Safari, or a screen reader. The default push CI job
+does not install the browser tools.
 - Review the [contributor guide](../CONTRIBUTING.md) and
   [security reporting guidance](../SECURITY.md).
 

@@ -51,3 +51,18 @@ test('repeatable release verification emits traceable evidence and blocks regres
   const validateAppsCheck = brokenEvidence.checks.find(c => c.name === 'validate-apps');
   assert.equal(validateAppsCheck.ok, false);
 });
+
+test('explicit browser verification cannot silently pass without configured test tooling', () => {
+  const verify = (...flags) => spawnSync(process.execPath, [
+    'scripts/verify-release.mjs', '--skip-tests', ...flags
+  ], { encoding: 'utf8' });
+  const missing = verify('--with-browser');
+  assert.equal(missing.status, 1);
+  const report = JSON.parse(missing.stdout);
+  assert.equal(report.ok, false);
+  assert.deepEqual(report.checks.slice(-1).map(({ name, ok }) => ({ name, ok })), [{ name: 'flagship-browser', ok: false }]);
+  assert.match(report.checks.at(-1).detail, /--browser-driver.*--browser-output/);
+  const unused = verify('--browser-output', tmpdir());
+  assert.equal(unused.status, 1);
+  assert.match(unused.stderr, /require --with-browser/);
+});
