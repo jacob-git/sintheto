@@ -22,17 +22,19 @@ import { mockCatalogPack } from './packs/mock-catalog.mjs';
 import { registerPallattuDeck } from './capabilities/pallattu-deck.mjs';
 import { registerPallattuChart } from './capabilities/pallattu-chart.mjs';
 import { registerPallattuTable } from './capabilities/pallattu-table.mjs';
+import { serveMcpStdio } from './mcp.mjs';
 
-const usage = 'Usage: sintheto serve [apps-directory] [--port 3000] [--data-dir ./.sintheto] [--theme midnight | --theme-file theme.json]\n       sintheto serve --release-dir <directory> [--data-dir ./.sintheto]\n       sintheto check-release <draft-directory> --release-dir <directory> --data-dir <directory>\n       sintheto publish <draft-directory> --release-dir <directory>\n       sintheto stage <draft-directory> --release-dir <directory>\n       sintheto stage-rollback <release-id> --release-dir <directory>\n       sintheto approve <review-id> --release-dir <directory>\n       sintheto releases --release-dir <directory>\n       sintheto rollback <release-id> --release-dir <directory>\n       sintheto validate [apps-directory]\n       sintheto catalog [pack flags]\n       sintheto preview <draft.json> [--base existing.json] [--port 3001]\n       sintheto studio [--port 3002] [--draft-dir ./drafts]\n       sintheto showcase [--port 3000] [--draft-dir ./drafts]\n       Add --target-catalog <file> [--target-roles <file>] to preview, studio, or showcase for a release target check.\n       Add --rehearse-integrations to preview, studio, or showcase for fictional demo-catalog cases.\n       sintheto draft <goal> [--base existing.json]\n       sintheto author-request <goal> [--base existing.json]\n       sintheto author-apply <response.json> [--base existing.json]\n       Add --pallattu-table to enable the optional Pallattu table pack.\n       Add --mock-catalog to enable the local mock connector.\n       Add --pallattu-charts to enable the optional chart pack.\n       Add --pallattu-deck to enable the optional view-only dashboard pack.\n       sintheto backup <snapshot.json> [--data-dir ./.sintheto]\n       sintheto restore <snapshot.json> --data-dir <new-directory>\n       sintheto migrate <snapshot.json> --plan <plan.json> [--target-apps <directory>] (--dry-run | --output <new-snapshot.json> [--expect-digest <digest>])';
+const usage = 'Usage: sintheto serve [apps-directory] [--port 3000] [--data-dir ./.sintheto] [--theme midnight | --theme-file theme.json]\n       sintheto serve --release-dir <directory> [--data-dir ./.sintheto]\n       sintheto check-release <draft-directory> --release-dir <directory> --data-dir <directory>\n       sintheto publish <draft-directory> --release-dir <directory>\n       sintheto stage <draft-directory> --release-dir <directory>\n       sintheto stage-rollback <release-id> --release-dir <directory>\n       sintheto approve <review-id> --release-dir <directory>\n       sintheto releases --release-dir <directory>\n       sintheto rollback <release-id> --release-dir <directory>\n       sintheto validate [apps-directory]\n       sintheto catalog [pack flags]\n       sintheto mcp [--apps-dir <directory>] [pack flags]\n       sintheto preview <draft.json> [--base existing.json] [--port 3001]\n       sintheto studio [--port 3002] [--draft-dir ./drafts]\n       sintheto showcase [--port 3000] [--draft-dir ./drafts]\n       Add --target-catalog <file> [--target-roles <file>] to preview, studio, or showcase for a release target check.\n       Add --rehearse-integrations to preview, studio, or showcase for fictional demo-catalog cases.\n       sintheto draft <goal> [--base existing.json]\n       sintheto author-request <goal> [--base existing.json]\n       sintheto author-apply <response.json> [--base existing.json]\n       Add --pallattu-table to enable the optional Pallattu table pack.\n       Add --mock-catalog to enable the local mock connector.\n       Add --pallattu-charts to enable the optional chart pack.\n       Add --pallattu-deck to enable the optional view-only dashboard pack.\n       sintheto backup <snapshot.json> [--data-dir ./.sintheto]\n       sintheto restore <snapshot.json> --data-dir <new-directory>\n       sintheto migrate <snapshot.json> --plan <plan.json> [--target-apps <directory>] (--dry-run | --output <new-snapshot.json> [--expect-digest <digest>])';
 async function run() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { 'dry-run': { type: 'boolean' }, 'target-apps': { type: 'string' }, 'expect-digest': { type: 'string' }, base: { type: 'string' }, theme: { type: 'string' }, 'theme-file': { type: 'string' }, plan: { type: 'string' }, output: { type: 'string' }, port: { type: 'string' }, 'data-dir': { type: 'string' }, 'draft-dir': { type: 'string' }, 'target-catalog': { type: 'string' }, 'target-roles': { type: 'string' }, 'rehearse-integrations': { type: 'boolean' }, 'release-dir': { type: 'string' }, help: { type: 'boolean', short: 'h' }, 'pallattu-table': { type: 'boolean' }, 'pallattu-charts': { type: 'boolean' }, 'pallattu-deck': { type: 'boolean' }, 'mock-catalog': { type: 'boolean' } }
+    options: { 'dry-run': { type: 'boolean' }, 'target-apps': { type: 'string' }, 'expect-digest': { type: 'string' }, base: { type: 'string' }, theme: { type: 'string' }, 'theme-file': { type: 'string' }, plan: { type: 'string' }, output: { type: 'string' }, port: { type: 'string' }, 'data-dir': { type: 'string' }, 'draft-dir': { type: 'string' }, 'apps-dir': { type: 'string' }, 'target-catalog': { type: 'string' }, 'target-roles': { type: 'string' }, 'rehearse-integrations': { type: 'boolean' }, 'release-dir': { type: 'string' }, help: { type: 'boolean', short: 'h' }, 'pallattu-table': { type: 'boolean' }, 'pallattu-charts': { type: 'boolean' }, 'pallattu-deck': { type: 'boolean' }, 'mock-catalog': { type: 'boolean' } }
   });
   if (values.help) { console.log(usage); return; }
   const [command, input] = positionals;
   if (command !== 'migrate' && ['dry-run', 'target-apps', 'expect-digest'].some(key => values[key] !== undefined)) throw new Error(usage);
   if (values['draft-dir'] !== undefined && (!['studio', 'showcase'].includes(command) || !values['draft-dir'].trim())) throw new Error(usage);
+  if (values['apps-dir'] !== undefined && (command !== 'mcp' || !values['apps-dir'].trim())) throw new Error(usage);
   const draftDirectory = values['draft-dir'] === undefined ? undefined : resolve(values['draft-dir']);
   const authoring = ['draft', 'author-request', 'author-apply'].includes(command);
   const preview = command === 'preview';
@@ -100,6 +102,21 @@ async function run() {
     server.listen(parsePort('3002'), '127.0.0.1', () => {
       console.log('Sintheto Studio: http://127.0.0.1:' + server.address().port + '/__sintheto/studio');
     });
+    return;
+  }
+  if (command === 'mcp') {
+    const allowed = ['apps-dir', 'mock-catalog', 'pallattu-table', 'pallattu-charts', 'pallattu-deck'];
+    if (input !== undefined || positionals.length !== 1 || Object.keys(values).some(key => !allowed.includes(key))) throw new Error(usage);
+    const appsDir = values['apps-dir'] === undefined ? undefined : resolve(values['apps-dir']);
+    if (appsDir !== undefined && !(await stat(appsDir).catch(() => null))?.isDirectory()) {
+      throw new Error('Apps directory not found: ' + appsDir);
+    }
+    const registry = createBuiltinRegistry();
+    if (values['mock-catalog']) registry.installPack(mockCatalogPack, ['fixtures:read']);
+    if (values['pallattu-table']) registerPallattuTable(registry);
+    if (values['pallattu-charts']) registerPallattuChart(registry);
+    if (values['pallattu-deck']) registerPallattuDeck(registry);
+    await serveMcpStdio({ registry, appsDir, rehearseIntegrations: Boolean(values['mock-catalog']) });
     return;
   }
   if (preview) {

@@ -22,3 +22,4 @@ export { createIncidentMonitor } from './observability.mjs';
 export { dataGovernancePolicy, deleteSubjectData, exportSubjectData, rotateConnectionSecret } from './data-governance.mjs';
 export { createOllamaModelConnection, createOpenAIModelConnection } from './studio-model-adapters.mjs';
 export { createOidcHostAuth, verifySignedIdToken } from './idp.mjs';
+export { createMcpServer, serveMcpStdio } from './mcp.mjs';

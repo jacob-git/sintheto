@@ -38,4 +38,4 @@ npx sintheto preview ./draft-apps/my-app.json
 1. Open the **Review pending import** link shown on the Studio alert banner (`/__sintheto/studio/repair`).
 2. Read the exact failing blueprint path and suggested fix (such as restoring a missing title, replacing an unavailable capability block, or updating a broken page/entity target ID).
 3. Apply the repair directly on the form and confirm Studio activates the validated blueprint without losing your surrounding pages.
-4. For more authoring options (offline prompts, optional Bring-Your-Own-Model setup, and portable AI handoffs), see the [Studio guide](studio.md) and [app definition reference](app-definition-v1.md).
+4. For more authoring options (offline prompts, optional Bring-Your-Own-Model setup, portable AI handoffs, and the zero-key [MCP server for VS Code & editors](mcp.md)), see the [Studio guide](studio.md) and [app definition reference](app-definition-v1.md).
