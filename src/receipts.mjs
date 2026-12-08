@@ -10,6 +10,26 @@ export class ReceiptLimitError extends Error {
 // The directory itself is the accounting source of truth. Count orphaned
 // scratch files too, so interrupted writes and restarts cannot reset capacity.
 // The host must give this directory one writer process.
+export function measureReceiptUsage(directory) {
+  let entries;
+  try { entries = opendirSync(directory); }
+  catch (error) {
+    if (error.code === 'ENOENT') return Object.freeze({ files: 0, bytes: 0 });
+    throw error;
+  }
+  let files = 0, bytes = 0;
+  try {
+    let entry;
+    while ((entry = entries.readSync()) !== null) {
+      files++;
+      const metadata = lstatSync(join(directory, entry.name));
+      if (!metadata.isFile()) throw new Error('Receipt storage contains a non-file entry');
+      bytes += metadata.size;
+    }
+  } finally { entries.closeSync(); }
+  return Object.freeze({ files, bytes });
+}
+
 function checkCapacity(directory, incomingBytes, maxReceipts, maxReceiptBytes) {
   let count = 1, bytes = incomingBytes;
   const check = () => {

@@ -2,11 +2,25 @@ import { once } from 'node:events';
 import { createTenantServer } from './tenant.mjs';
 
 if (!process.send) throw new Error('A tenant supervisor is required');
+
+function sampleMetrics() {
+  const memory = process.memoryUsage();
+  const cpu = process.cpuUsage();
+  return {
+    rssBytes: memory.rss,
+    heapUsedBytes: memory.heapUsed,
+    cpuUserUs: cpu.user,
+    cpuSystemUs: cpu.system
+  };
+}
+
 process.on('disconnect', () => process.exit(1));
 process.on('message', message => {
-  if (Number.isSafeInteger(message?.ping)) process.send({ pong: message.ping }, error => {
-    if (error) process.exit(1);
-  });
+  if (Number.isSafeInteger(message?.ping)) {
+    process.send({ pong: message.ping, metrics: sampleMetrics() }, error => {
+      if (error) process.exit(1);
+    });
+  }
 });
 
 const [hostModule, root, tenantId, port] = process.argv.slice(2);
@@ -17,6 +31,6 @@ const server = createTenantServer({ ...options, root, tenantId });
 const listening = once(server, 'listening');
 server.listen(Number(port), '127.0.0.1');
 await listening;
-process.send({ port: server.address().port }, error => {
+process.send({ port: server.address().port, metrics: sampleMetrics() }, error => {
   if (error) process.exit(1);
 });

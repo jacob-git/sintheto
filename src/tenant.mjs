@@ -42,11 +42,15 @@ function scopedRegistries(registry, grants) {
   return app => apps.get(app) ?? noConnectors;
 }
 
-function positiveLimit(value, name, max) {
-  if (!Number.isSafeInteger(value) || value < 1 || value > max) {
-    throw new RangeError(name + ' must be an integer from 1 to ' + max);
+function boundedLimit(value, name, min, max) {
+  if (!Number.isSafeInteger(value) || value < min || value > max) {
+    throw new RangeError(name + ' must be an integer from ' + min + ' to ' + max);
   }
   return value;
+}
+
+function positiveLimit(value, name, max) {
+  return boundedLimit(value, name, 1, max);
 }
 
 /**
@@ -67,21 +71,24 @@ export function createTenantServer({ root, tenantId, authenticate, configure }) 
   const registry = createBuiltinRegistry();
   const options = configure?.(registry, tenantId) ?? {};
   if (typeof options.then === 'function') throw new TypeError('Tenant configure must complete synchronously');
-  const { assets, renderers, theme, connectorGrants = {}, limits = {} } = options;
+  const { assets, renderers, theme, connectorGrants = {}, limits = {}, workflow, onDiagnostic } = options;
   const maxFiles = positiveLimit(limits.apps ?? 50, 'apps', 500);
   const maxRows = positiveLimit(limits.rowsPerCollection ?? 1000, 'rowsPerCollection', 50_000);
   const maxBytes = positiveLimit(limits.bytesPerCollection ?? 1024 * 1024, 'bytesPerCollection', 16 * 1024 * 1024);
   const maxRequests = positiveLimit(limits.activeRequests ?? 16, 'activeRequests', 256);
   const maxReceipts = positiveLimit(limits.receipts ?? 2_000, 'receipts', 20_000);
   const maxReceiptBytes = positiveLimit(limits.receiptBytes ?? 8 * 1024 * 1024, 'receiptBytes', 64 * 1024 * 1024);
+  const requestTimeoutMs = boundedLimit(limits.requestTimeoutMs ?? 15_000, 'requestTimeoutMs', 50, 300_000);
+  const workerTimeoutMs = boundedLimit(limits.workerTimeoutMs ?? 15_000, 'workerTimeoutMs', 50, 300_000);
   const registryForApp = scopedRegistries(registry, connectorGrants);
   const storage = createFileStorage(dataDirectory, { maxRows, maxBytes, maxReceipts, maxReceiptBytes });
   return createAppServer({
     directory, registry, assets, renderers, theme, registryForApp, maxRequests, storage,
+    workflow, onDiagnostic, requestTimeoutMs, workerTimeoutMs,
     getDefinitions: () => loadApps(directory, registry, { registryForApp, maxFiles }),
     requireIdentity: true,
-    authenticate: async req => {
-      const membership = await authenticate(req, tenantId);
+    authenticate: async (req, ctx) => {
+      const membership = await authenticate(req, tenantId, ctx);
       if (membership?.tenantId !== tenantId) return null;
       return membership.actor;
     }

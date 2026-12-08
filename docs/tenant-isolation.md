@@ -54,12 +54,27 @@ tenant-wide catalog can still describe what the host installed; the catalog
 is not a grant. Plug-in implementation code itself must be trusted.
 
 Dedicated tenants default to 50 definition files, 1,000 rows and 1 MiB
-per entity or workflow collection, 16 active HTTP requests, and 2,000
-receipt files or 8 MiB of receipt contents across all apps (whichever
-limit is reached first). To override these, return `limits` with `apps`,
-`rowsPerCollection`, `bytesPerCollection`, `activeRequests`, `receipts`,
-or `receiptBytes` from `configure`. The file and collection limits apply
-to background work too. A rejected write leaves existing data intact.
+per entity or workflow collection, 16 active HTTP requests, 15,000 ms
+per HTTP request (`requestTimeoutMs`), 15,000 ms per background tick
+(`workerTimeoutMs`), and 2,000 receipt files or 8 MiB of receipt contents
+across all apps (whichever limit is reached first). To override these,
+return `limits` with `apps`, `rowsPerCollection`, `bytesPerCollection`,
+`activeRequests`, `requestTimeoutMs`, `workerTimeoutMs`, `receipts`, or
+`receiptBytes` from `configure`. The file and collection limits apply to
+background work too. A rejected write leaves existing data intact.
+
+Sintheto passes an `AbortSignal` (`ctx.signal` in `authenticate`, and
+`signal` on capability `action` and `tick` calls) that aborts on
+`requestTimeoutMs`, `workerTimeoutMs`, or early client disconnect. When
+an HTTP request exceeds `requestTimeoutMs`, the server emits an
+`http.timeout` diagnostic (when `onDiagnostic` is set), returns HTTP 504,
+and immediately releases the active-request slot. When a background scan
+tick exceeds `workerTimeoutMs`, it aborts and logs a `timeout` worker
+failure without stalling other blocks or foreground requests.
+
+Hosts can measure current on-disk receipt usage with
+`measureReceiptUsage(directory)`, which scans the receipt directory
+(including orphaned temporary files) and returns `{ files, bytes }`.
 
 When a background job cannot write a new receipt, it follows its
 configured retry policy and is marked failed when attempts run out.
@@ -89,7 +104,11 @@ const runtime = startTenantProcess({
   tenantId: 'acme',
   hostModule: './trusted-tenant-host.mjs',
   startupMs: 10_000,
-  heartbeatMs: 2_000
+  heartbeatMs: 2_000,
+  maxMemoryMb: 256,
+  maxHeapMb: 192,
+  maxCpuMs: 1_000,
+  cpuWindowMs: 5_000
 });
 const { url } = await runtime.ready;
 runtime.exited.then(status => reportTenantStopped('acme', status));
@@ -104,20 +123,28 @@ necessary tenant-scoped values in `env`. Use an explicit host diagnostics
 sink if needed. The supervisor's status reports only the exit reason and
 process status, not tenant records or credentials.
 
-A missed heartbeat stops that child process without stopping other tenants.
+A missed heartbeat (`heartbeat-timeout`), exceeded RSS cap or V8 heap
+limit (`memory-limit`), exceeded CPU budget (`cpu-limit`), or slow startup
+(`startup-timeout`) stops that child process without stopping other
+tenants. Pass `maxMemoryMb` (RSS cap in MiB, also the default V8
+`--max-old-space-size`), optional `maxHeapMb` (`--max-old-space-size`),
+and `maxCpuMs` with optional sliding `cpuWindowMs` to enforce hard CPU
+and memory limits on child processes. Call `runtime.metrics()` to inspect
+the latest snapshot (`{ rssBytes, heapUsedBytes, cpuMs, windowCpuMs, updatedAt }`).
 A synchronous callback stuck in a request or background scan cannot respond
-to its heartbeat. The supervisor also stops children that do not start in
-time. `await runtime.stop()` terminates the child and waits for it to exit;
-this is a forced stop, not a graceful drain. There is no automatic restart.
-Before replacing an exited runtime, the host should inspect the exit reason
-and reconcile interrupted work. A single supervisor prevents two child writers
-for the same tenant path; deployments must still prevent duplicate supervisors
-or a separate embedded writer from using that path.
+to its heartbeat. `await runtime.stop()` terminates the child with reason
+`stopped` and waits for it to exit; this is a forced stop, not a graceful
+drain. There is no automatic restart. Before replacing an exited runtime,
+the host should inspect the exit reason and reconcile interrupted work. A
+single supervisor prevents two child writers for the same tenant path;
+deployments must still prevent duplicate supervisors or a separate embedded
+writer from using that path.
 
-The watchdog is not a CPU or memory quota, a security sandbox, or a per-request
-deadline. An asynchronous operation may hang without blocking the heartbeat.
-A process may exhaust shared resources before the watchdog acts, and a forced
-stop cannot undo an external side effect. Use deployment-level controls for
-hard CPU/memory/disk budgets, a non-shared privilege boundary, and cleanup of
-the whole process group if the supervisor dies. This is not approval for
-multi-tenant hosting with untrusted plug-ins.
+The watchdog enforces Node process-level memory, CPU, and per-operation
+deadlines within a single supervisor, and terminates child processes if
+the parent exits cleanly. It is not an OS privilege or seccomp sandbox,
+and a synchronous loop may consume resources between heartbeat checks
+until the watchdog acts, nor can a forced stop undo an external side
+effect. Use deployment-level container or OS controls for non-shared
+privilege boundaries, hard disk quotas, and multi-tenant hosting with
+untrusted plug-ins.

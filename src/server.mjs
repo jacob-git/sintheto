@@ -29,13 +29,16 @@ const headers = {
   'x-content-type-options': 'nosniff'
 };
 function respond(res, status, body, extra = {}) {
+  if (res.headersSent || res.writableEnded) return;
   res.writeHead(status, { ...headers, ...extra }); res.end(body);
 }
 const problemTitles = new Map([
   [401, 'Sign-in required'], [403, 'Permission required'], [404, 'Not found'], [409, 'Something changed'],
-  [413, 'Form too large'], [429, 'Workspace busy'], [500, 'Request could not be completed'], [507, 'Workspace limit reached']
+  [413, 'Form too large'], [429, 'Workspace busy'], [500, 'Request could not be completed'],
+  [504, 'Request timed out'], [507, 'Workspace limit reached']
 ]);
 function sendProblem(res, status, message, extra, locale, recovery, reference) {
+  if (res.headersSent || res.writableEnded) return;
   const active = locale ?? localize({});
   const title = problemTitles.get(status) ?? 'Request not accepted';
   const { href = '/', label = active.msg('chrome.allApps'), note, theme } = recovery ?? {};
@@ -46,18 +49,59 @@ function sendProblem(res, status, message, extra, locale, recovery, reference) {
     '</a></section>', [], theme, active), extra);
 }
 function redirect(res, location, extra) {
+  if (res.headersSent || res.writableEnded) return;
   res.writeHead(303, { ...headers, ...extra, location }); res.end();
 }
-async function form(req, limit) {
+function abortError(signal) {
+  const reason = signal?.reason;
+  const message = reason instanceof Error ? reason.message : String(reason || 'Operation aborted');
+  const error = new Error(message, reason instanceof Error ? { cause: reason } : undefined);
+  error.name = 'AbortError';
+  return error;
+}
+function raceSignal(promise, signal) {
+  if (signal?.aborted) {
+    Promise.resolve(promise).catch(() => {});
+    return Promise.reject(abortError(signal));
+  }
+  if (!signal) return Promise.resolve(promise);
+  const work = Promise.resolve(promise);
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      work.catch(() => {});
+      reject(abortError(signal));
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    work.then(
+      value => { signal.removeEventListener('abort', onAbort); resolve(value); },
+      error => { signal.removeEventListener('abort', onAbort); reject(error); }
+    );
+  });
+}
+function validateTimeout(value, label) {
+  if (value === Infinity) return value;
+  if (!Number.isSafeInteger(value) || value < 50 || value > 300_000) {
+    throw new RangeError(label + ' must be an integer from 50 to 300000');
+  }
+  return value;
+}
+async function form(req, limit, signal) {
+  if (signal?.aborted) throw abortError(signal);
   if (Number(req.headers['content-length']) > limit) return null;
+  const onAbort = () => req.destroy(abortError(signal));
+  signal?.addEventListener('abort', onAbort, { once: true });
   const chunks = [];
   let bytes = 0;
-  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
-    bytes += chunk.length;
-    if (bytes > limit) return null;
-    chunks.push(chunk);
+  try {
+    for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+      bytes += chunk.length;
+      if (bytes > limit) return null;
+      chunks.push(chunk);
+    }
+    return new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
+  } finally {
+    signal?.removeEventListener('abort', onAbort);
   }
-  return new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
 }
 export function createAppServer(options) {
   const server = createServer();
@@ -68,7 +112,9 @@ export function createAppServer(options) {
 export function attachAppRuntime(server, { directory, dataDirectory, registry = createBuiltinRegistry(), assets = new Map(), workflow = {}, theme, renderers, storage = createFileStorage(dataDirectory),
   registryForApp = () => registry, appThemes = {}, getDefinitions = () => loadApps(directory, registry, { registryForApp }),
   previewReview, reviewPath = previewPath, appPrefix = '', studioRoutes, mountStudio, sharedBlueprints = [],
-  authenticate, requireIdentity = false, maxRequests = Infinity, writeAudit, onDiagnostic }) {
+  authenticate, requireIdentity = false, maxRequests = Infinity, requestTimeoutMs = Infinity, workerTimeoutMs = Infinity, writeAudit, onDiagnostic }) {
+  requestTimeoutMs = validateTimeout(requestTimeoutMs, 'requestTimeoutMs');
+  workerTimeoutMs = validateTimeout(workerTimeoutMs, 'workerTimeoutMs');
   if (onDiagnostic !== undefined && typeof onDiagnostic !== 'function') throw new TypeError('onDiagnostic must be a function');
   const report = event => {
     try { Promise.resolve(onDiagnostic(Object.freeze(event))).catch(() => {}); }
@@ -125,6 +171,28 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
     }
     if (pending >= maxRequests) return problem(res, 429, 'This workspace is busy. Try again.');
     pending++;
+    const controller = new AbortController();
+    let timedOut = false;
+    let timeoutHandle;
+    const onClientClose = () => {
+      if (!res.writableFinished && !controller.signal.aborted) {
+        controller.abort(new Error('client-disconnected'));
+      }
+    };
+    res.once('close', onClientClose);
+    if (requestTimeoutMs !== Infinity) {
+      timeoutHandle = setTimeout(() => {
+        timedOut = true;
+        controller.abort(new Error('request-timeout'));
+        if (onDiagnostic) report({
+          type: 'http.timeout', correlationId, timeoutMs: requestTimeoutMs,
+          app: observedApp ?? null, action: observedAction ?? null
+        });
+        if (!res.headersSent) problem(res, 504, 'This request exceeded the workspace execution limit.', actionReturn ?? safeGet);
+        else if (!res.writableEnded) res.end();
+      }, requestTimeoutMs);
+      timeoutHandle.unref?.();
+    }
     try {
       const host = req.headers.host;
       const port = server.address()?.port;
@@ -138,7 +206,9 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
       const url = new URL(req.url, 'http://' + host);
       if (url.origin !== 'http://' + host) return problem(res, 400, 'Invalid request URL.');
       const isAsset = req.method === 'GET' && assets.has(url.pathname);
-      const actor = authenticate && (!isAsset || requireIdentity) ? checkedActor(await authenticate(req)) : null;
+      const actor = authenticate && (!isAsset || requireIdentity)
+        ? checkedActor(await raceSignal(authenticate(req, { signal: controller.signal }), controller.signal))
+        : null;
       if (requireIdentity && !actor) return problem(res, 401, 'Sign in to this workspace.');
       if (isAsset) {
         const type = url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript';
@@ -180,7 +250,7 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
       }
       if (appPrefix && !draftRoute) return problem(res, 404, 'Page not found.');
       const segments = url.pathname.slice(appPrefix.length).split('/').filter(Boolean);
-      const definitions = await definitionsFor('request', correlationId);
+      const definitions = await raceSignal(definitionsFor('request', correlationId), controller.signal);
       if (req.method === 'GET' && !segments.length) {
         const visible = new Map([...definitions.apps].filter(([, app]) => canReadApp(app, actor)));
         const blueprints = new Map([...visible.values()].filter(shared).map(app => [app.id, blueprintsPath + '/' + app.id]));
@@ -285,19 +355,20 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
         return problem(res, 415, 'Only form submissions are supported.', actionReturn);
       }
       const limit = actionFormLimit(block, actionSegments, entityAccess.entities);
-      const data = await form(req, limit);
+      const data = await form(req, limit, controller.signal);
       if (!data) {
         res.setHeader('connection', 'close');
         return problem(res, 413, 'This form exceeds the ' + limit + ' byte submission limit. Return to the form and shorten long text or remove repeated fields, then try again.', actionReturn);
       }
-      if (previewReview && definitions !== await definitionsFor('request')) {
+      if (previewReview && definitions !== await raceSignal(definitionsFor('request'), controller.signal)) {
         return problem(res, 409, 'The active draft changed. Open the preview again.', { ...actionReturn, href: reviewPath, label: 'Reopen the preview' });
       }
       // Split intake cannot confirm a save; if persistence throws, go to the
       // source queue instead. Do not send another POST or assert it failed.
       checkChange = intakePage ? returnTo(page.id, '', 'Open the queue') : actionReturn;
-      const result = await action(block, {
+      const result = await raceSignal(action(block, {
         now,
+        signal: controller.signal,
         segments: actionSegments,
         data,
         query: url.searchParams,
@@ -305,7 +376,7 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
         saveEntity: (entityId, rows) => { assertEntity(entityId); storage.save('entity', appId, entityId, rows); },
         readRecords: () => storage.read('workflow', appId, blockId),
         saveRecords: rows => storage.save('workflow', appId, blockId, rows)
-      });
+      }), controller.signal);
       if (result?.status) {
         if (onDiagnostic && block.type === 'workflow') report({
           type: 'workflow.rejected', correlationId, app: app.id, action: block.id, status: result.status
@@ -324,11 +395,14 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
       }
       if (writeAudit) {
         try {
-          await writeAudit({
+          await raceSignal(writeAudit({
             type: 'action.completed', correlationId, at: new Date(now()).toISOString(), actor: actor?.id ?? null,
             app: app.id, action: block.id, release: definitions.releaseId ?? null, definition: fingerprint(app)
-          });
-        } catch { console.error('Sintheto: could not write action audit event.'); }
+          }), controller.signal);
+        } catch (auditError) {
+          if (timedOut || (controller.signal.aborted && auditError?.name === 'AbortError')) throw auditError;
+          console.error('Sintheto: could not write action audit event.');
+        }
       }
       const anchor = result?.focus ? '#' + encodeURIComponent(result.focus) : '';
       const location = intakePage && result?.createdRecord ?
@@ -339,6 +413,12 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
       });
       return redirect(res, location, { ...(previewReview ? appHeaders : {}), ...(cookie ? { 'set-cookie': cookie } : {}) });
     } catch (error) {
+      if (timedOut || (controller.signal.aborted && error?.name === 'AbortError')) {
+        if (timedOut && !res.headersSent) {
+          problem(res, 504, 'This request exceeded the workspace execution limit.', actionReturn ?? safeGet);
+        }
+        return;
+      }
       if ((error instanceof CollectionLimitError || error instanceof DefinitionLimitError) && !res.headersSent) {
         return problem(res, 507, error.message, actionReturn ?? safeGet);
       }
@@ -347,12 +427,18 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
         'Sintheto could not load the requested information.', checkChange ? {
         ...checkChange, note: 'Check whether your change was saved before submitting again.'
       } : actionReturn ?? safeGet);
-      else res.end();
-    } finally { pending--; }
+      else if (!res.writableEnded) res.end();
+    } finally {
+      clearTimeout(timeoutHandle);
+      res.off('close', onClientClose);
+      pending--;
+    }
   };
   let interval;
   let scanning = false;
   let stopped = false;
+  let workerAbort = new AbortController();
+  let activeWorkerController = null;
   async function work() {
     if (stopped || scanning) return;
     scanning = true;
@@ -371,20 +457,51 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
         for (const page of appPages(app)) {
           for (const { block, capability } of walkBlocks(page.blocks, appRegistry)) {
             if (!capability.tick) continue;
+            if (stopped) return;
             observedApp = app.id;
             observedAction = block.id;
-            capability.tick(block, {
-              now: time, readEntity,
-              readRecords: () => storage.read('workflow', app.id, block.id),
-              saveRecords: rows => storage.save('workflow', app.id, block.id, rows),
-              writeReceipt: receipt => {
-                try { return deliverReceipt(receipt, () => storage.writeReceipt(app.id, block.id, receipt)); }
-                catch (error) {
-                  if (onDiagnostic) report({ type: 'workflow.receipt-failed', app: app.id, action: block.id });
-                  throw error;
+            const tickController = new AbortController();
+            let tickTimer;
+            let tickTimedOut = false;
+            activeWorkerController = tickController;
+            const onServerAbort = () => tickController.abort(abortError({ reason: new Error('worker-stopped') }));
+            workerAbort.signal.addEventListener('abort', onServerAbort, { once: true });
+            if (workerTimeoutMs !== Infinity) {
+              tickTimer = setTimeout(() => {
+                tickTimedOut = true;
+                tickController.abort(new Error('worker-timeout'));
+              }, workerTimeoutMs);
+              tickTimer.unref?.();
+            }
+            try {
+              const tickResult = capability.tick(block, {
+                now: time, signal: tickController.signal, readEntity,
+                readRecords: () => storage.read('workflow', app.id, block.id),
+                saveRecords: rows => storage.save('workflow', app.id, block.id, rows),
+                writeReceipt: receipt => {
+                  try { return deliverReceipt(receipt, () => storage.writeReceipt(app.id, block.id, receipt)); }
+                  catch (error) {
+                    if (onDiagnostic) report({ type: 'workflow.receipt-failed', app: app.id, action: block.id });
+                    throw error;
+                  }
                 }
+              });
+              if (tickResult && typeof tickResult.then === 'function') {
+                await raceSignal(tickResult, tickController.signal);
               }
-            });
+            } catch (error) {
+              if (tickTimedOut && !stopped) {
+                if (onDiagnostic) report({ type: 'workflow.worker-failed', app: observedApp, action: observedAction, failure: 'timeout' });
+              } else if (stopped && tickController.signal.aborted) {
+                return;
+              } else {
+                throw error;
+              }
+            } finally {
+              clearTimeout(tickTimer);
+              workerAbort.signal.removeEventListener('abort', onServerAbort);
+              if (activeWorkerController === tickController) activeWorkerController = null;
+            }
           }
         }
       }
@@ -395,6 +512,7 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
   }
   server.on('listening', () => {
     stopped = false;
+    workerAbort = new AbortController();
     interval = setInterval(work, workflow.pollMs ?? 500);
     interval.unref();
     work();
@@ -402,6 +520,8 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
   server.on('close', () => {
     stopped = true;
     clearInterval(interval);
+    workerAbort.abort(new Error('worker-stopped'));
+    activeWorkerController?.abort(new Error('worker-stopped'));
   });
   return handleRequest;
 }
