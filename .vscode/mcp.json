@@ -1,0 +1,9 @@
+{
+  "servers": {
+    "sintheto": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["${workspaceFolder}/src/cli.mjs", "mcp", "--apps-dir", "${workspaceFolder}/apps"]
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "json.schemas": [
+    {
+      "fileMatch": [
+        "/apps/*.json",
+        "/examples/templates/*.json",
+        "!/examples/templates/*-fixtures.json"
+      ],
+      "url": "./docs/app-v1.schema.json"
+    }
+  ]
+}

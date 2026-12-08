@@ -32,6 +32,8 @@ If you are developing inside a local Sintheto repository checkout:
 }
 ```
 
+This repository also ships `.vscode/mcp.json` and `.vscode/settings.json` so VS Code enables Copilot Chat MCP tooling and `docs/app-v1.schema.json` schema validation/autocomplete for `apps/*.json` and `examples/templates/*.json` automatically.
+
 Omit `--apps-dir ./apps` if you want strictly read-only blueprint exploration, validation, workflow rehearsal, and temporary loopback previews without saving files to disk.
 
 ### Other MCP clients (Claude Code, Cursor, Claude Desktop)
