@@ -2,6 +2,7 @@
 
 ## Working in Sintheto
 
+- Always pull the latest changes from `origin/main` before starting any work.
 - Work directly on `main` unless the repository owner asks for a separate branch.
 - Keep application definitions declarative: compose reusable runtime capabilities instead of generating or writing source code for individual apps.
 - Run `npm test` before committing runtime changes.
