@@ -334,7 +334,7 @@ test('MCP workspace listing and saving enforce configuration, migration checks, 
     jsonrpc: '2.0',
     id: 5,
     method: 'tools/call',
-    params: { name: 'sintheto_save_blueprint', arguments: { definition: breaking } }
+    params: { name: 'sintheto_save_blueprint', arguments: { definition: breaking, expectedFingerprint: saved.result.structuredContent.fingerprint } }
   });
   assert.equal(blocked.result.isError, true);
   assert.equal(blocked.result.structuredContent.migrationRequired, true);
@@ -343,7 +343,7 @@ test('MCP workspace listing and saving enforce configuration, migration checks, 
     jsonrpc: '2.0',
     id: 6,
     method: 'tools/call',
-    params: { name: 'sintheto_save_blueprint', arguments: { definition: breaking, allowMigration: true } }
+    params: { name: 'sintheto_save_blueprint', arguments: { definition: breaking, expectedFingerprint: saved.result.structuredContent.fingerprint, allowMigration: true } }
   });
   assert.equal(forced.result.isError, undefined);
   assert.equal(forced.result.structuredContent.replaced, true);
@@ -406,6 +406,10 @@ test('sintheto mcp CLI communicates cleanly over stdio and exits 0 when stdin cl
     jsonrpc: '2.0', id: 4, method: 'tools/call',
     params: { name: 'sintheto_save_blueprint', arguments: { definition: candidate } }
   }) + '\n');
+  child.stdin.write(JSON.stringify({
+    jsonrpc: '2.0', id: 5, method: 'tools/call',
+    params: { name: 'sintheto_save_blueprint', arguments: { definition: { ...candidate, title: 'Implicit overwrite' } } }
+  }) + '\n');
   child.stdin.end();
 
   const [code] = await new Promise((resolveExit, rejectExit) => {
@@ -416,12 +420,65 @@ test('sintheto mcp CLI communicates cleanly over stdio and exits 0 when stdin cl
   assert.equal(code, 0, stderr);
   assert.equal(stderr, '');
   const lines = stdout.trim().split('\n').map(line => JSON.parse(line));
-  assert.deepEqual(lines.map(item => item.id), [1, 2, 3, 4]);
+  assert.deepEqual(lines.map(item => item.id), [1, 2, 3, 4, 5]);
   assert.equal(lines[0].result.serverInfo.name, 'sintheto');
   assert.equal(lines[1].result.tools.length, 9);
   assert.equal(lines[2].result.structuredContent.valid, true);
   assert.equal(lines[3].result.structuredContent.saved, true);
+  assert.equal(lines[4].result.structuredContent.code, 'workspace-revision-conflict');
 
   const savedFile = JSON.parse(await readFile(join(appsDir, 'stdio-desk.json'), 'utf8'));
   assert.equal(savedFile.title, 'Stdio Desk');
+});
+
+test('MCP save requires the reviewed revision and protects edits made by another editor', async t => {
+  const appsDir = await mkdtemp(join(tmpdir(), 'sintheto-mcp-revisions-'));
+  const first = createMcpServer({ appsDir }), second = createMcpServer({ appsDir });
+  t.after(async () => {
+    await Promise.all([first.close(), second.close()]);
+    await rm(appsDir, { recursive: true, force: true });
+  });
+  const baseline = {
+    version: 1, id: 'fixture', title: 'Initial',
+    blocks: [{ type: 'text', heading: 'Ready', body: 'Fictional blueprint.' }]
+  };
+  const save = (server, definition, options = {}) => server.handleMessage({
+    jsonrpc: '2.0', id: 1, method: 'tools/call',
+    params: { name: 'sintheto_save_blueprint', arguments: { definition, ...options } }
+  }).then(message => message.result);
+  const created = await save(first, baseline);
+  assert.equal(created.structuredContent.replaced, false);
+  const base = created.structuredContent.fingerprint;
+  assert.equal((await save(first, { ...baseline, title: 'Unreviewed' })).structuredContent.code, 'workspace-revision-conflict');
+  const newId = await save(first, { ...baseline, id: 'another' }, { expectedFingerprint: base });
+  assert.equal(newId.structuredContent.code, 'workspace-revision-conflict');
+  await assert.rejects(readFile(join(appsDir, 'another.json')), { code: 'ENOENT' });
+
+  const versions = await Promise.all([
+    save(first, { ...baseline, title: 'First reviewed edit' }, { expectedFingerprint: base }),
+    save(second, { ...baseline, title: 'Second reviewed edit' }, { expectedFingerprint: base })
+  ]);
+  assert.equal(versions.filter(result => result.structuredContent.saved).length, 1);
+  const blocked = versions.find(result => result.isError);
+  assert.ok(['workspace-revision-conflict', 'workspace-save-busy'].includes(blocked.structuredContent.code));
+  const winner = versions.find(result => result.structuredContent.saved).structuredContent;
+  const file = join(appsDir, 'fixture.json');
+  const actual = JSON.parse(await readFile(file, 'utf8'));
+  assert.equal(actual.title, winner.title);
+
+  const stale = await save(first, { ...baseline, title: 'Stale forced save' },
+    { expectedFingerprint: base, allowMigration: true });
+  assert.equal(stale.structuredContent.code, 'workspace-revision-conflict');
+  const protection = await save(first,
+    { ...actual, access: { readRoles: ['staff'], writeRoles: ['staff'] } },
+    { expectedFingerprint: winner.fingerprint, allowMigration: true });
+  assert.match(protection.structuredContent.error, /cannot change.*access policy/);
+  assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), actual);
+  const lock = join(appsDir, '.fixture.mcp-save.lock');
+  await writeFile(lock, '', { flag: 'wx' });
+  assert.equal((await save(second, actual, { expectedFingerprint: winner.fingerprint })).structuredContent.code, 'workspace-save-busy');
+  assert.equal(await readFile(lock, 'utf8'), '');
+  await rm(lock);
+  const updated = await save(first, { ...actual, title: 'Freshly reviewed edit' }, { expectedFingerprint: winner.fingerprint });
+  assert.equal(updated.structuredContent.title, 'Freshly reviewed edit');
 });

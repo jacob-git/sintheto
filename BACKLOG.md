@@ -157,6 +157,8 @@ Use Northline Spend Desk as the first quality benchmark. Prove the same capabili
 - [x] **SIN-417 Create an app through a guided conversation.** Turn a goal into a proposed set of pages, records, roles, and workflow steps. Ask only for decisions that affect behavior. Check the proposal against the target catalog and identify any missing capability with a supported next step. **Done when** an author can describe a maintenance desk for multiple buildings, answer who can return equipment to service, and reach a validated preview.
 - [x] **SIN-418 Explain app behavior and propose repairs.** Link explanations to the blueprint fields, runtime validation errors, and recorded facts that support them. Let the author inspect and accept suggested repairs using the same diff and preview flow. **Done when** Studio can trace a sample escalation to the amount and matching rule, help fix a broken reference, and explain a schema change that requires migration.
 
+- [x] **SIN-419 Protect editor-driven blueprint saves.** MCP creates without overwriting and requires the exact reviewed workspace fingerprint for replacement. Two competing editors cannot silently overwrite one another, and the migration flag cannot bypass access policy checks. Verified via the stdio CLI and MCP workspace tests.
+
 ## Self-hosting, safety, and release
 
 - [x] **SIN-501 Versioned draft, publish, and rollback.** Separate automatically refreshed local previews from published versions. Pin definition and capability versions. **Done when:** an operator can publish an exact version, restore the previous one, and preserve existing records. Local managed releases verify matching capability pins and reject data-contract changes; see [operator guide](docs/releases.md).

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { lstat, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { closeSync, constants, fstatSync, linkSync, lstatSync, openSync, readSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { lstat, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { appPages, walkBlocks } from './application.mjs';
 import { acceptAuthoringResponse, AuthoringMigrationError, createAuthoringRequest } from './authoring.mjs';
@@ -18,6 +19,7 @@ import pkg from '../package.json' with { type: 'json' };
 
 const supportedVersions = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const maxMessageBytes = 512 * 1024;
+const fingerprintPattern = /^[a-f0-9]{64}$/;
 const schemaUrl = new URL('../docs/app-v1.schema.json', import.meta.url);
 
 class JsonRpcError extends Error {
@@ -101,6 +103,15 @@ function checkEditCompatibility(base, candidate, registry) {
   }
 }
 
+function accessPolicy(app, registry) {
+  return fingerprint({
+    app: app.access ?? null,
+    workflows: Object.fromEntries(appPages(app).flatMap(page =>
+      [...walkBlocks(page.blocks, registry)].filter(({ block }) => block.type === 'workflow' && block.access)
+        .map(({ block }) => [block.id, block.access])))
+  });
+}
+
 async function ensureDirectory(dirPath) {
   let stats;
   try {
@@ -112,6 +123,37 @@ async function ensureDirectory(dirPath) {
   if (stats.isSymbolicLink() || !stats.isDirectory()) {
     throw new Error('Workspace apps path must be a real directory, not a symbolic link: ' + dirPath);
   }
+}
+
+function workspaceBlueprintBytes(path) {
+  let file;
+  try {
+    if (lstatSync(path).isSymbolicLink()) throw new Error('Target blueprint cannot be a symbolic link.');
+    file = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    if (error.code === 'ELOOP') throw new Error('Target blueprint cannot be a symbolic link.');
+    throw error;
+  }
+  try {
+    const info = fstatSync(file);
+    if (!info.isFile()) throw new Error('Target blueprint must be a regular file.');
+    if (info.size > maxBlueprintBytes) throw new Error('Target blueprint exceeds the 128 KiB limit.');
+    const bytes = Buffer.alloc(maxBlueprintBytes + 1);
+    let length = 0;
+    while (length < bytes.length) {
+      const count = readSync(file, bytes, length, bytes.length - length, null);
+      if (!count) break;
+      length += count;
+    }
+    if (length > maxBlueprintBytes) throw new Error('Target blueprint exceeds the 128 KiB limit.');
+    return bytes.subarray(0, length);
+  } finally { closeSync(file); }
+}
+
+function cleanup(path) {
+  try { unlinkSync(path); }
+  catch (error) { if (error.code !== 'ENOENT') throw error; }
 }
 
 const toolDefinitions = [
@@ -233,14 +275,15 @@ const toolDefinitions = [
   {
     name: 'sintheto_save_blueprint',
     title: 'Save blueprint to workspace',
-    description: 'Validate and atomically write a v1 JSON blueprint to the configured --apps-dir directory.',
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    description: 'Create a new blueprint or replace a reviewed workspace revision by fingerprint. Existing files are never overwritten implicitly.',
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
     inputSchema: {
       type: 'object',
       required: ['definition'],
       additionalProperties: false,
       properties: {
         definition: { type: 'object', description: 'Validated v1 blueprint JSON object to save as <id>.json.' },
+        expectedFingerprint: { type: 'string', pattern: '^[a-f0-9]{64}$', description: 'Required for replacement. Use the reviewed workspace blueprint fingerprint; omit for create-only.' },
         allowMigration: { type: 'boolean', description: 'Allow breaking schema or state edits that require data migration when overwriting an existing app.' }
       }
     }
@@ -565,48 +608,69 @@ export function createMcpServer({
         }
         const filename = candidate.app.id + '.json';
         const targetPath = join(resolvedAppsDir, filename);
-        let replaced = false;
-        let existing;
-        try {
-          const targetStat = await lstat(targetPath);
-          if (targetStat.isSymbolicLink() || !targetStat.isFile()) {
-            return toolResult({ error: 'Target blueprint path cannot be a symbolic link or directory: ' + filename }, true);
-          }
-          replaced = true;
-          const rawExisting = await readFile(targetPath, 'utf8');
-          existing = validate(JSON.parse(rawExisting), registry);
-        } catch (error) {
-          if (error.code !== 'ENOENT') {
-            return toolResult({ error: error.message }, true);
-          }
+        const expected = args.expectedFingerprint;
+        if (expected !== undefined && (typeof expected !== 'string' || !fingerprintPattern.test(expected))) {
+          return toolResult({ error: 'Use a full reviewed workspace fingerprint.' }, true);
         }
-        if (existing && args.allowMigration !== true) {
-          const compatibility = checkEditCompatibility(existing, candidate.app, registry);
-          if (!compatibility.compatible) {
-            return toolResult({
-              error: compatibility.issue,
-              migrationRequired: compatibility.migrationRequired,
-              ...(compatibility.migration ? { migration: compatibility.migration } : {})
-            }, true);
-          }
+        if (args.allowMigration !== undefined && typeof args.allowMigration !== 'boolean') {
+          return toolResult({ error: 'allowMigration must be a boolean.' }, true);
+        }
+        const conflict = () => toolResult({ code: 'workspace-revision-conflict',
+          error: 'The target is not the reviewed workspace revision. Read the current blueprint, review its changes, and retry with the matching fingerprint. To create a copy, choose a new app ID.'
+        }, true);
+        const lockPath = join(resolvedAppsDir, '.' + candidate.app.id + '.mcp-save.lock');
+        let lock;
+        try { lock = openSync(lockPath, 'wx', 0o600); }
+        catch (error) {
+          if (error.code === 'EEXIST') return toolResult({ code: 'workspace-save-busy',
+            error: 'Another editor save owns this blueprint. Wait for it to finish, then review the current fingerprint.' }, true);
+          throw error;
         }
         const tempPath = join(resolvedAppsDir, '.' + candidate.app.id + '.' + randomUUID() + '.tmp');
         try {
-          await writeFile(tempPath, content, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
-          await rename(tempPath, targetPath);
+          const target = workspaceBlueprintBytes(targetPath);
+          if ((target && expected === undefined) || (!target && expected !== undefined)) return conflict();
+          if (target) {
+            const existing = validate(JSON.parse(target), registry);
+            if (existing.id !== candidate.app.id || fingerprint(existing) !== expected) return conflict();
+            if (accessPolicy(existing, registry) !== accessPolicy(candidate.app, registry)) {
+              return toolResult({ error: 'Workspace saves cannot change the app or protected workflow access policy.' }, true);
+            }
+            const compatibility = checkEditCompatibility(existing, candidate.app, registry);
+            if (!compatibility.compatible && !(compatibility.migrationRequired && args.allowMigration === true)) {
+              return toolResult({
+                error: compatibility.issue,
+                migrationRequired: compatibility.migrationRequired,
+                ...(compatibility.migration ? { migration: compatibility.migration } : {})
+              }, true);
+            }
+          }
+          writeFileSync(tempPath, content, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
+          if (target) {
+            const current = workspaceBlueprintBytes(targetPath);
+            if (!current?.equals(target)) return conflict();
+            renameSync(tempPath, targetPath);
+          } else {
+            // Do not replace a file created between the initial check and publication.
+            try { linkSync(tempPath, targetPath); }
+            catch (error) { if (error.code === 'EEXIST') return conflict(); throw error; }
+          }
+          return toolResult({
+            saved: true,
+            filename,
+            path: targetPath,
+            appId: candidate.app.id,
+            title: candidate.app.title,
+            fingerprint: fingerprint(candidate.app),
+            bytes,
+            replaced: target !== null
+          });
+        } catch (error) {
+          return toolResult({ error: error.message }, true);
         } finally {
-          await unlink(tempPath).catch(error => { if (error?.code !== 'ENOENT') throw error; });
+          try { cleanup(tempPath); }
+          finally { try { closeSync(lock); } finally { cleanup(lockPath); } }
         }
-        return toolResult({
-          saved: true,
-          filename,
-          path: targetPath,
-          appId: candidate.app.id,
-          title: candidate.app.title,
-          fingerprint: fingerprint(candidate.app),
-          bytes,
-          replaced
-        });
       }
 
       default:
@@ -649,7 +713,7 @@ export function createMcpServer({
               '1. Call sintheto_get_catalog first so you only use installed block types and fields.\n' +
               '2.' + starterNote + '\n' +
               '3. Validate your draft with sintheto_validate_blueprint before presenting or saving it.\n' +
-              '4. Offer to preview it with sintheto_preview_blueprint or save it with sintheto_save_blueprint if a workspace directory is configured.'
+              '4. Offer a preview. After the author approves a save, use sintheto_save_blueprint if a workspace directory is configured. Use a new ID unless replacing a specifically reviewed revision.'
           }
         }]
       };
@@ -672,7 +736,8 @@ export function createMcpServer({
             text: 'Apply this change cleanly while keeping identifiers stable: ' + args.change.trim() + '\n' +
               '1. ' + sourceNote + '\n' +
               '2. Validate the edited blueprint against the original base with sintheto_validate_blueprint so any breaking migration is caught.\n' +
-              '3. Run sintheto_rehearse_workflow when numeric workflow thresholds change, then open a loopback preview with sintheto_preview_blueprint.'
+              '3. Run sintheto_rehearse_workflow when numeric workflow thresholds change, then open a loopback preview with sintheto_preview_blueprint.\n' +
+              '4. Save only after author approval, using the fingerprint of the base you actually reviewed. If it changed, show a fresh diff before asking again.'
           }
         }]
       };

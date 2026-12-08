@@ -6,14 +6,14 @@ Use Sintheto's built-in Model Context Protocol (MCP) server to build, validate, 
 
 Add `.vscode/mcp.json` to your project so VS Code starts Sintheto's MCP server over standard input and output.
 
-If you installed `@pallattu/sintheto` via npm or `npx`:
+If you installed a trusted Sintheto tarball or package into this workspace, point the editor at that local install. This does not fetch anything from npm:
 
 ```json
 {
   "servers": {
     "sintheto": {
-      "command": "npx",
-      "args": ["@pallattu/sintheto", "mcp", "--apps-dir", "./apps"]
+      "command": "node",
+      "args": ["./node_modules/@pallattu/sintheto/src/cli.mjs", "mcp", "--apps-dir", "./apps"]
     }
   }
 }
@@ -58,7 +58,7 @@ Optional pack flags (`--mock-catalog`, `--pallattu-table`, `--pallattu-charts`, 
 | `sintheto_rehearse_workflow` | Yes | Run isolated workflow intake rule tests using auto-planned threshold boundary cases or explicit numeric test cases. |
 | `sintheto_preview_blueprint` | No | Start or hot-update an isolated loopback (`127.0.0.1`) preview server (`url` and `appUrl`), or stop it (`stop: true`). |
 | `sintheto_list_workspace_apps` | Yes | List validated blueprints currently stored in `--apps-dir`. |
-| `sintheto_save_blueprint` | No | Validate and atomically save `<id>.json` inside `--apps-dir`. Blocks breaking schema/state changes unless `allowMigration: true`. |
+| `sintheto_save_blueprint` | No | Create `<id>.json` inside `--apps-dir`, or replace that exact reviewed revision using `expectedFingerprint`. |
 
 ## Resources and prompts
 
@@ -74,5 +74,8 @@ Optional pack flags (`--mock-catalog`, `--pallattu-table`, `--pallattu-charts`, 
 
 - **Read-only by default**: Without `--apps-dir`, `sintheto_save_blueprint` refuses to write to the filesystem.
 - **No path traversal or symlink writes**: When `--apps-dir` is configured, targets must be regular `<app-id>.json` files inside the real directory; symbolic links and oversized blueprints (> 128 KiB) are rejected, and writes use temporary files with atomic rename.
-- **Migration guard on overwrite**: Replacing an existing workspace app fails if entities, fields, or workflow states are removed or retyped unless `allowMigration: true` is explicitly passed.
+- **Create-only unless explicitly reviewed**: With no `expectedFingerprint`, save refuses an existing app ID. To replace, read the workspace JSON, validate and review the diff, and pass the fingerprint of that exact baseline. `sintheto_list_workspace_apps`, the validation summary, and the save response expose fingerprints. If another edit wins, reload and review the new diff. Never just refresh the fingerprint and replay a stale edit.
+- **Migration guard on overwrite**: A schema or state change that requires migration needs both the reviewed fingerprint and explicit `allowMigration: true`. Saving a blueprint does not migrate any records. App and protected workflow access changes are not allowed through this tool.
+- **Workspace ownership**: Use a host-controlled local directory. MCP saves use a per-app lock and recheck the file before replacement. Other editors do not share this lock, so stop direct editing during a reviewed replacement. If a crash leaves `.<app-id>.mcp-save.lock`, check that no MCP instance still owns it before removing it.
+- **Editor data handling**: The MCP process opens only the local preview, but the editor or its model service may receive the blueprint context you give it. Use invented data for pilot exercises.
 - **Loopback-only previews**: `sintheto_preview_blueprint` binds exclusively to `127.0.0.1` with in-memory preview storage and shuts down automatically when the MCP stdio stream closes.
