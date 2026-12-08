@@ -64,7 +64,8 @@ export function createAppServer(options) {
 export function attachAppRuntime(server, { directory, dataDirectory, registry = createBuiltinRegistry(), assets = new Map(), workflow = {}, theme, renderers, storage = createFileStorage(dataDirectory),
   registryForApp = () => registry, appThemes = {}, getDefinitions = () => loadApps(directory, registry, { registryForApp }),
   previewReview, reviewPath = previewPath, appPrefix = '', studioRoutes, mountStudio, sharedBlueprints = [],
-  authenticate, requireIdentity = false, maxRequests = Infinity, writeAudit, onDiagnostic }) {
+  authenticate, requireIdentity = false, maxRequests = Infinity, writeAudit, onDiagnostic, trackOperation }) {
+  if (trackOperation !== undefined && typeof trackOperation !== 'function') throw new TypeError('trackOperation must be a function');
   if (onDiagnostic !== undefined && typeof onDiagnostic !== 'function') throw new TypeError('onDiagnostic must be a function');
   const report = event => {
     try { Promise.resolve(onDiagnostic(Object.freeze(event))).catch(() => {}); }
@@ -112,7 +113,9 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
     }
     if (pending >= maxRequests) return problem(res, 429, 'This workspace is busy. Try again.');
     pending++;
+    let finish;
     try {
+      finish = trackOperation?.('request');
       const host = req.headers.host;
       const port = server.address()?.port;
       if (![('127.0.0.1:' + port), ('localhost:' + port)].includes(host)) {
@@ -328,7 +331,7 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
         ...checkChange, note: 'Check whether your change was saved before submitting again.'
       } : actionReturn ?? safeGet);
       else res.end();
-    } finally { pending--; }
+    } finally { pending--; finish?.(); }
   };
   let interval;
   let scanning = false;
@@ -336,8 +339,9 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
   async function work() {
     if (stopped || scanning) return;
     scanning = true;
-    let observedApp, observedAction;
+    let observedApp, observedAction, finish;
     try {
+      finish = trackOperation?.('scan');
       const { apps } = await definitionsFor('worker');
       if (stopped) return;
       const time = now();
@@ -353,7 +357,7 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
             if (!capability.tick) continue;
             observedApp = app.id;
             observedAction = block.id;
-            capability.tick(block, {
+            const result = capability.tick(block, {
               now: time, readEntity,
               readRecords: () => storage.read('workflow', app.id, block.id),
               saveRecords: rows => storage.save('workflow', app.id, block.id, rows),
@@ -365,13 +369,17 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
                 }
               }
             });
+            // Await a trusted asynchronous tick rather than clearing the scan
+            // lease early or allowing another scan to overlap.
+            if (result && typeof result.then === 'function') await result;
+            if (stopped) return;
           }
         }
       }
     } catch (error) {
       if (onDiagnostic && observedAction) report({ type: 'workflow.worker-failed', app: observedApp, action: observedAction });
       if (!(error instanceof DefinitionLimitError)) console.error('Sintheto workflow worker:', onDiagnostic ? 'Scan failed.' : error.message);
-    } finally { scanning = false; }
+    } finally { scanning = false; finish?.(); }
   }
   server.on('listening', () => {
     stopped = false;

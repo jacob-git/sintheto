@@ -9,11 +9,22 @@ process.on('message', message => {
   });
 });
 
-const [hostModule, root, tenantId, port] = process.argv.slice(2);
+const [hostModule, root, tenantId, port, request, scan] = process.argv.slice(2);
+const monitored = new Set([request, scan].filter(Boolean));
+let sequence = 0;
+function send(message) {
+  process.send(message, error => { if (error) process.exit(1); });
+}
+function trackOperation(operation) {
+  if (!monitored.has(operation)) return;
+  const id = ++sequence;
+  send({ operation, started: id });
+  return () => send({ finished: id });
+}
 const host = await import(hostModule);
 if (typeof host.default !== 'function') throw new TypeError('Tenant host module needs a default setup function');
 const options = await host.default({ tenantId });
-const server = createTenantServer({ ...options, root, tenantId });
+const server = createTenantServer({ ...options, root, tenantId, trackOperation });
 const listening = once(server, 'listening');
 server.listen(Number(port), '127.0.0.1');
 await listening;

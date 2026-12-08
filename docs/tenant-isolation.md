@@ -89,7 +89,9 @@ const runtime = startTenantProcess({
   tenantId: 'acme',
   hostModule: './trusted-tenant-host.mjs',
   startupMs: 10_000,
-  heartbeatMs: 2_000
+  heartbeatMs: 2_000,
+  requestMs: 10_000, // optional
+  scanMs: 15_000    // optional
 });
 const { url } = await runtime.ready;
 runtime.exited.then(status => reportTenantStopped('acme', status));
@@ -114,10 +116,28 @@ and reconcile interrupted work. A single supervisor prevents two child writers
 for the same tenant path; deployments must still prevent duplicate supervisors
 or a separate embedded writer from using that path.
 
-The watchdog is not a CPU or memory quota, a security sandbox, or a per-request
-deadline. An asynchronous operation may hang without blocking the heartbeat.
-A process may exhaust shared resources before the watchdog acts, and a forced
-stop cannot undo an external side effect. Use deployment-level controls for
+### Optional operation deadlines
+
+Set `requestMs` and/or `scanMs` to supervise admitted HTTP requests and
+background scans separately, even if the child still answers heartbeat pings.
+Each option accepts an integer from 100 to 120,000 milliseconds and is off
+when omitted. The supervisor starts a timer when it receives the start
+notice. A timer ends when the handler's work returns or throws. For requests,
+work includes reading the form, authentication and the action itself. Closing
+a client connection does not release a timer while the handler is still
+running. For scans, work includes loading definitions and waiting for each
+trusted capability tick that returns a promise. Scans do not overlap.
+
+Expiry stops the whole tenant process and reports `request-timeout` or
+`scan-timeout`; it is not an HTTP timeout response or a graceful cancellation
+of one callback. Other tenant processes are not stopped. All in-flight work
+for the stopped tenant is interrupted. Check persisted state before retrying.
+Hooks must return or await their work: detached promises, subprocesses, and
+external jobs are not covered by these timers.
+
+The watchdog is not a CPU or memory quota or a security sandbox. A process
+may exhaust shared resources before the watchdog acts, and a forced stop
+cannot undo an external side effect. Use deployment-level controls for
 hard CPU/memory/disk budgets, a non-shared privilege boundary, and cleanup of
 the whole process group if the supervisor dies. This is not approval for
 multi-tenant hosting with untrusted plug-ins.

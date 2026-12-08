@@ -53,7 +53,7 @@ function positiveLimit(value, name, max) {
  * Embed one runtime per host-provisioned tenant. The host controls the storage
  * root, listener, capability setup, and verified membership resolver.
  */
-export function createTenantServer({ root, tenantId, authenticate, configure }) {
+export function createTenantServer({ root, tenantId, authenticate, configure, trackOperation }) {
   id(tenantId, 'tenant ID');
   if (typeof root !== 'string' || !root.trim()) throw new TypeError('A host-controlled tenant root is required');
   if (typeof authenticate !== 'function') throw new TypeError('A host tenant membership resolver is required');
@@ -79,7 +79,7 @@ export function createTenantServer({ root, tenantId, authenticate, configure }) 
   return createAppServer({
     directory, registry, assets, renderers, theme, registryForApp, maxRequests, storage,
     getDefinitions: () => loadApps(directory, registry, { registryForApp, maxFiles }),
-    requireIdentity: true,
+    requireIdentity: true, trackOperation,
     authenticate: async req => {
       const membership = await authenticate(req, tenantId);
       if (membership?.tenantId !== tenantId) return null;
