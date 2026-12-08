@@ -78,3 +78,44 @@ This is a repeatable UI baseline, not a human 1–2 minute result. It excludes
 reading, typing speed, live-model latency, tool switching, production
 sign-in, and release approval. Run the human protocol above with an author
 and approved provider before making a general intent-to-preview claim.
+
+## Run a moderated trial
+
+Run the facilitator script from a terminal. It starts clean, offline Studio
+on the local machine, prints its address, and outputs one JSON report to
+standard output. Run it once per job and participant.
+
+```sh
+node scripts/benchmark-studio-moderated.mjs approval >> studio-trials.jsonl
+# Also run: content, maintenance, and email
+```
+
+1. Before timing, open the printed address in the participant's browser.
+   Record browser and viewport or device, not their name. Don't demonstrate
+   the solution or show a copy-ready prompt. Only use fictional data.
+2. Press Enter to reveal the task brief and begin timing. Let the author
+   decide how to do it. Include reading, prompt composition, questions,
+   Studio edits, and preview navigation in the recorded time.
+3. Stop as soon as the requested behavior is visible, the app clearly refuses
+   an unsupported request without making a draft, or the participant stops.
+   Use the acceptance check that the script now reveals. Record an incorrect,
+   incomplete, late, or assisted attempt rather than removing it.
+4. Report each job separately. Count follow-up answers or retries, manual edits
+   using Studio controls, manual JSON/source edits, and any facilitator hints.
+   A verified preview in less than 120 seconds with zero hints and no
+   manual JSON/source edits qualifies for the offline target. An expected
+   refusal is a separate outcome, not a fast preview.
+
+The script checks for the preview shell and actual app responses, or an
+offline refusal and an empty Studio. Browser visibility and whether the app
+does what was asked still need a human observer. The script records neither
+prompt or form text nor record details. It's intentionally offline and
+does not authenticate to a provider or publish anything. Report production
+sign-in, approvals, and any later live model timing separately.
+
+**Harness verification, December 7, 2026:** Chromium 131 on Linux x64 at
+1280 × 720 and 390 × 844 returned six working previews and two expected
+refusals across the four tasks. These were explicitly tagged
+`scripted-rehearsal`; no elapsed times from these runs qualify as human data.
+A test also checks that entering “preview” without opening an app cannot pass.
+The human and authorized live-provider results are still unmeasured.

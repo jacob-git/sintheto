@@ -115,7 +115,10 @@
       "All requests, one register": "Todas las solicitudes en un solo registro",
       "Open a row for its status, purchase details, and any recorded decisions. For approval or decline actions, return to the request queue.": "Abre una fila para ver su estado, los detalles de la compra y las decisiones registradas. Para aprobar o rechazar, vuelve a la cola de solicitudes.",
       "Purchase history": "Historial de compras",
-      "Purchase summary": "Resumen de compra"
+      "Purchase summary": "Resumen de compra",
+      "Request submitted.": "Solicitud enviada.",
+      "Decision saved.": "Decisión guardada.",
+      "Assignment saved.": "Asignación guardada."
     }
   },
   "pages": [

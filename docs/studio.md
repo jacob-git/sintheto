@@ -198,3 +198,32 @@ Authors can connect a supported model directly inside Studio from **Connect mode
 Use **Test connection** to verify reachability and discover listed models, update or replace keys at any time if a credential expires, or **Revoke connection** to clear credentials from Studio process memory. Credentials are never written into blueprints, exported JSON, saved drafts, or application records.
 
 Before Studio sends a request to a connected model, **Prepare a model call** / **Prepare with connected model** displays the target provider, endpoint URL, model ID, and the exact outbound JSON context so the author can inspect what is shared and explicitly choose **Approve and send to model**. Apps generated from a connected model execute deterministically in the runtime and remain runnable after disconnecting or revoking the model.
+
+### Use a built-in hosted or local adapter
+
+In a trusted Node host, configure the built-in OpenAI or Ollama connection helpers from `@pallattu/sintheto` with a model ID and (for OpenAI) a restricted API key from outside your repository:
+
+```js
+import { createStudioServer, createOpenAIModelConnection, createOllamaModelConnection } from '@pallattu/sintheto';
+
+const { SINTHETO_MODEL, SINTHETO_PROVIDER, OPENAI_API_KEY } = process.env;
+if (!['ollama', 'openai'].includes(SINTHETO_PROVIDER)) throw new Error('Set SINTHETO_PROVIDER to ollama or openai.');
+const options = { models: [SINTHETO_MODEL], timeoutMs: 60_000 };
+const connection = SINTHETO_PROVIDER === 'ollama'
+  ? createOllamaModelConnection(options)
+  : createOpenAIModelConnection({ ...options, apiKey: OPENAI_API_KEY });
+
+createStudioServer({
+  modelTimeoutMs: 60_000,
+  propose: (request, { signal }) => connection.propose(request, { model: connection.models[0], signal })
+}).listen(3002, '127.0.0.1');
+```
+
+| Provider | Connection test | Approved draft |
+| --- | --- | --- |
+| OpenAI | Retrieves the selected model at `https://api.openai.com/v1/models/{model}` with no request body. | Responses API at `https://api.openai.com/v1/responses` in JSON mode with `store: false` and no tools. |
+| Ollama | Lists installed models at `/api/tags` and checks for the exact selected ID. | Chat API at `/api/chat` in JSON mode with no tools. The default origin is `http://127.0.0.1:11434`, and any custom `origin` is restricted to bare numeric loopback HTTP(S) origins. |
+
+Both adapters use fixed routes, reject redirects, cap outgoing JSON and decoded response bodies at 512 KiB, and cap returned draft text at 132 KiB. Timeout or abort stops Studio from waiting for the response, and neither adapter retries or surfaces raw provider error bodies. Studio validates the returned JSON before opening any draft.
+
+For a local-only setup, use a trusted Ollama process with a downloaded local model and disable Ollama cloud features. Loopback constrains where Studio connects, not what a local server or proxy does with the request, so keep loopback outside any host proxy. For hosted use, `store: false` opts out of retrieving stored Responses and is not a zero-retention guarantee; review your provider's data controls before using anything other than synthetic goals.

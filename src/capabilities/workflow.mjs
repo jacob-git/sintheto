@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { workflowTextLimit, workflowTitleLimit } from '../form-limits.mjs';
 import { fingerprint } from '../fingerprint.mjs';
 import { recordLabel } from '../entities.mjs';
-import { esc } from '../render.mjs';
+import { confirmationDescription, confirmationMarkup, esc } from '../render.mjs';
 import { semanticTone } from '../ui-design.mjs';
 import { fail, id, list, shape, text } from '../validation.mjs';
 import { checkExclusiveActive, readWorkflowReferences, readWorkflowTextFields, validateWorkflowReferences, validateWorkflowTextFields, workflowFields, workflowValue } from '../workflow-fields.mjs';
@@ -70,7 +70,7 @@ export function workflowReturnQuery(block, query, isTransition) {
   return isTransition ? queueQuery(block, queueFilters(block, query), requestedPage(block, query)) : '';
 }
 
-function filterForm(block, path, query, filters, count, { msg, t, number }) {
+function filterForm(block, path, query, filters, count, { msg, t, number }, summary) {
   if (!block.queueFilters) return '';
   const controls = new Set([pageKey(block), searchKey(block), stateKey(block), ...(block.deadline ? [deadlineKey(block)] : [])]);
   const retained = [...(query ?? [])].filter(([key]) => !controls.has(key));
@@ -80,7 +80,8 @@ function filterForm(block, path, query, filters, count, { msg, t, number }) {
   const options = block.states.map(({ id, label }) => '<option value="' + id + '"' + (filters.state === id ? ' selected' : '') +
     '>' + esc(t(label)) + '</option>').join('');
   return '<div class="workflow-filter-panel"><form class="workflow-filters" id="' + queueAnchor(block) + '" tabindex="-1" ' +
-    'method="get" action="' + esc(path) + '" aria-label="' + esc(msg('workflow.filterRequests')) + '">' + inputs +
+    'method="get" action="' + esc(path) + '" aria-label="' + esc(msg('workflow.filterRequests')) + '"' +
+    (summary ? confirmationDescription : '') + '>' + (summary ?? '') + inputs +
     '<label>' + esc(msg('workflow.searchRequests')) + ' <input type="search" name="' + searchKey(block) + '" maxlength="100" value="' + esc(filters.term) + '"></label>' +
     '<label>' + esc(msg('workflow.status')) + ' <select name="' + stateKey(block) + '"><option value="">' + esc(msg(block.queuePriority ? 'workflow.priorityStatuses' : 'workflow.allStatuses')) + '</option>' +
     (block.queuePriority ? '<option value="*"' + (filters.all ? ' selected' : '') + '>' + esc(msg('workflow.allStatuses')) + '</option>' : '') + options + '</select></label>' +
@@ -111,15 +112,19 @@ function visibleQueue(block, ordered, query) {
   return { last, active, rows };
 }
 
-function pageRecords(block, authorizedRecords, { appId, appPrefix, pageId, query, locale, renderedAt = Date.now() }) {
+function pageRecords(block, authorizedRecords, { appId, appPrefix, pageId, query, locale, confirmation, renderedAt = Date.now() }) {
   const filters = queueFilters(block, query);
   const ordered = orderedQueue(block, authorizedRecords, filters, renderedAt);
   const { last, active, rows } = visibleQueue(block, ordered, query);
   const path = pagePath(appId, pageId, undefined, appPrefix);
-  const form = filterForm(block, path, query, filters, ordered.length, locale);
+  const shown = confirmation?.blockId === block.id ? confirmation : undefined;
+  const confirmationRow = shown && rows.some(record => record.id === shown.recordId) ? shown.recordId : undefined;
+  const summary = shown && !confirmationRow ? confirmationMarkup(locale.t(shown.message)) : undefined;
+  const form = filterForm(block, path, query, filters, ordered.length, locale, summary);
   const empty = filters.term || filters.state || filters.all || filters.deadline ? 'workflow.noMatchingFilters' :
     block.queuePriority ? 'workflow.noPriorityRequests' : 'workflow.noRecords';
-  if (!block.pageSize) return { rows: ordered, form, empty, controls: '', actionQuery: queueQuery(block, filters, 1) };
+  const view = { rows, form, empty, confirmationRow, summary: block.queueFilters ? '' : summary ?? '' };
+  if (!block.pageSize) return { ...view, controls: '', actionQuery: queueQuery(block, filters, 1) };
   const { msg, t, number } = locale;
   const link = (page, key) => {
     const next = new URLSearchParams(query);
@@ -132,7 +137,7 @@ function pageRecords(block, authorizedRecords, { appId, appPrefix, pageId, query
     (active > 1 ? link(active - 1, 'workflow.previous') : '') +
     '<span>' + esc(msg('workflow.pageOf', { active: number(active), last: number(last) })) + '</span>' +
     (active < last ? link(active + 1, 'workflow.next') : '') + '</nav>';
-  return { rows, form, empty, controls, actionQuery: queueQuery(block, filters, active) };
+  return { ...view, controls, actionQuery: queueQuery(block, filters, active) };
 }
 
 const focusControl = '<input type="hidden" name="_sintheto_focus" value="record">';
@@ -319,11 +324,14 @@ export const workflowCapability = {
           const valueTone = semanticTone(record.values[field.id]) || semanticTone(textValue);
           return '<div' + (valueTone ? ' data-tone="' + valueTone + '"' : '') + '><dt>' + esc(t(field.label)) + '</dt><dd>' + esc(textValue) + '</dd></div>';
         }).join('');
+      const confirmed = result.confirmationRow === record.id;
       const title = block.detailPage ?
         '<a href="' + esc(pagePath(appId, block.detailPage, record.id, appPrefix)) + '">' + esc(record.text) + '</a>' : esc(record.text);
       const stateTone = semanticTone(record.state);
-      return '<li id="' + esc(anchor) + '" tabindex="-1"' + (stateTone ? ' data-tone="' + stateTone + '"' : '') + '><div class="workflow-record-heading"><strong>' + title + '</strong><span class="record-state">' +
+      return '<li id="' + esc(anchor) + '" tabindex="-1"' + (stateTone ? ' data-tone="' + stateTone + '"' : '') +
+        (confirmed ? confirmationDescription : '') + '><div class="workflow-record-heading"><strong>' + title + '</strong><span class="record-state">' +
         esc(current ? t(current.label) : record.state) + '</span></div>' +
+        (confirmed ? confirmationMarkup(t(context.confirmation.message)) : '') +
         (values ? '<dl class="workflow-values">' + values + '</dl>' : '') +
         (block.deadline ? '<p class="workflow-run">' + esc(msg('workflow.due')) + ': ' + deadlineMarkup(block, record, context) + '</p>' : '') +
         describeRun(block, record, locale) +
@@ -333,7 +341,7 @@ export const workflowCapability = {
       '<p>' + esc(msg('workflow.reviewOnly')) + '</p>';
     const jump = block.queuePriority && result.rows.length ?
       '<p><a href="#' + esc(recordAnchor(block, result.rows[0].id)) + '">' + esc(msg('workflow.jumpToFirstResult')) + '</a></p>' : '';
-    return '<section><h2>' + esc(t(block.heading)) + '</h2>' + notice + intake + result.form + jump +
+    return '<section><h2>' + esc(t(block.heading)) + '</h2>' + notice + result.summary + intake + result.form + jump +
       (rows ? '<ul class="workflow-rows">' + rows + '</ul>' : '<p class="empty-state">' + esc(msg(result.empty)) + '</p>') + result.controls + '</section>';
   },
   action(block, { segments, data, query, readRecords, saveRecords, readEntity, entities, actor, now = Date.now, ruleTrace }) {
@@ -388,7 +396,8 @@ export const workflowCapability = {
         Object.assign(row, { values: outcome.values, revision: randomUUID() });
         rememberWorkflowStep(block, row, { kind: 'assignment', at: now(), actor, assignment: outcome.assignment });
         saveRecords(rows);
-        return data.get('_sintheto_focus') === 'record' ? { focus: recordAnchor(block, row.id) } : {};
+        return { confirmation: { kind: 'assignment', recordId: row.id },
+          ...(data.get('_sintheto_focus') === 'record' ? { focus: recordAnchor(block, row.id) } : {}) };
       }
       const current = block.states.find(state => state.id === row.state);
       const decision = data.get('decision');
@@ -423,14 +432,15 @@ export const workflowCapability = {
       saved = row;
     }
     saveRecords(rows);
-    if (!recordId && block.intakePage) return { createdRecord: saved.id };
+    const confirmation = { kind: recordId ? 'decision' : 'submitted', recordId: saved.id };
+    if (!recordId && block.intakePage) return { createdRecord: saved.id, confirmation };
     if (data.get('_sintheto_focus') === 'record') {
-      const visible = !recordId || !block.queueFilters ||
-        visibleQueue(block, orderedQueue(block, filterWorkflowRecords(block, rows, actor), queueFilters(block, query), now()), query)
-          .rows.some(record => record.id === saved.id);
-      const focus = visible ? recordAnchor(block, saved.id) : queueAnchor(block);
-      return { focus };
+      const returnQuery = recordId ? query : undefined; // Intake leaves queue filters behind.
+      const visible = visibleQueue(block, orderedQueue(block, filterWorkflowRecords(block, rows, actor),
+        queueFilters(block, returnQuery), now()), returnQuery).rows.some(record => record.id === saved.id);
+      return { focus: visible || !block.queueFilters ? recordAnchor(block, saved.id) : queueAnchor(block), confirmation };
     }
+    return { confirmation };
   },
   tick(block, { now, readRecords, saveRecords, readEntity, writeReceipt }) {
     if (!block.durable) return;

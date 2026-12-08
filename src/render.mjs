@@ -10,6 +10,10 @@ import { homeContent, homeCss } from './home.mjs';
 
 const symbols = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const esc = (value) => String(value).replace(/[&<>"']/g, (x) => symbols[x]);
+const confirmationId = 'workflow-action-confirmation'; // One confirmation per navigation.
+export const confirmationDescription = ' aria-describedby="' + confirmationId + '"';
+export const confirmationMarkup = message => '<p class="workflow-confirmation" id="' + confirmationId +
+  '" role="status">' + esc(message) + '</p>';
 export function page(title, content, scripts = [], theme = defaultTheme, locale = localize({}), shell, navigation = '') {
   const { msg } = locale;
   const layout = shell === 'workspace' ? ' workspace-app' : shell === 'editorial' ? ' editorial-app' : '';
@@ -30,7 +34,8 @@ export function index(definitions) {
 }
 export function render(app, current, registry, readRecords, record, entityAccess, theme = defaultTheme, locale = localize(app), presentation = defaultPresentation) {
   const { t, msg } = locale;
-  const { formIssue, appPrefix = '', ...dataAccess } = entityAccess ?? {};
+  const { formIssue, confirmation, appPrefix = '', ...dataAccess } = entityAccess ?? {};
+  const detailConfirmation = record?.id && record.id === confirmation?.recordId && current.recordSource === confirmation.blockId;
   const workflows = new Map();
   for (const appPage of appPages(app)) {
     for (const { block } of walkBlocks(appPage.blocks, registry)) {
@@ -42,6 +47,7 @@ export function render(app, current, registry, readRecords, record, entityAccess
     workflowStates: id => workflows.get(id)?.states ?? [],
     workflowDefinition: id => workflows.get(id),
     recordSource: current.recordSource,
+    confirmation: detailConfirmation ? undefined : confirmation,
     appId: app.id, appPrefix, pageId: current.id, readRecords, record, registry, ...dataAccess,
     pageBlocks: id => appPages(app).find(p => p.id === id)?.blocks ?? [],
     pageTitle: id => appPages(app).find(p => p.id === id)?.title,
@@ -72,7 +78,9 @@ export function render(app, current, registry, readRecords, record, entityAccess
   }
   const previewBanner = entityAccess?.preview ?
     '<p class="preview-note" role="note"><strong>' + esc(msg('chrome.draftPreview')) + '</strong> ' + esc(msg('chrome.draftPreviewNote')) + '</p>' : '';
-  const content = '<header class="app-page-heading">' + previewBanner + '<h1 id="main-content" tabindex="-1">' +
-    esc(t(current.title)) + '</h1></header><div class="app-panels">' + context.renderBlocks(current.blocks) + '</div>';
+  const content = '<header class="app-page-heading">' + previewBanner + '<h1 id="main-content" tabindex="-1"' +
+    (detailConfirmation ? confirmationDescription : '') + '>' + esc(t(current.title)) + '</h1>' +
+    (detailConfirmation ? confirmationMarkup(t(confirmation.message)) : '') +
+    '</header><div class="app-panels">' + context.renderBlocks(current.blocks) + '</div>';
   return page(t(current.title), content, [...scripts], theme, locale, app.presentation, navigation);
 }
