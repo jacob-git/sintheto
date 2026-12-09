@@ -109,7 +109,7 @@ export async function buildDemoSite(outDir = 'dist-demo') {
       { req: docsSchemaPath, out: 'docs/app-v1.schema.json', kind: 'raw' },
       { req: '/__sintheto/catalog', out: 'catalog.json', kind: 'raw' },
       { req: '/__sintheto/studio', out: 'studio/index.html', kind: 'html' },
-      { req: builderPath, out: 'studio/builder/index.html', kind: 'html', fallback: 'studio/index.html', injectStaticScript: false },
+      { req: builderPath + '?static=1', out: 'studio/builder/index.html', kind: 'html', fallback: 'studio/index.html', injectStaticScript: false },
       { req: builderScriptPath, out: 'assets/studio-builder.js', kind: 'raw' },
       { req: '/__sintheto/studio/guide', out: 'studio/guide/index.html', kind: 'html' },
       { req: '/__sintheto/studio/handoff', out: 'studio/handoff/index.html', kind: 'html' },
@@ -195,6 +195,7 @@ export async function buildDemoSite(outDir = 'dist-demo') {
     }
 
     const routeMap = new Map(entries.map(entry => [entry.req, entry.out]));
+    routeMap.set(builderPath, 'studio/builder/index.html');
     routeMap.set(docsPath + '/', 'docs/index.html');
     const written = new Set();
 

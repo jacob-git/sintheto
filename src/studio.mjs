@@ -12,7 +12,8 @@ import { applyStudioRepair, inspectStudioImport, repairPath, studioRepairPage } 
 import { guidePath, guidedMaintenanceId, guidedActors, guidedPage, recognizeGuidedGoal, buildGuidedMaintenance } from './guided-authoring.mjs';
 import { createPreviewTargetCheck } from './preview-target.mjs';
 import { createDemoIdentity, demoActors } from './demo-identity.mjs';
-import { appPages, builderPath, handoffPath, pagePath, previewPath, remixStarterPath, studioPath as route, studioPreviewPath, docsPath } from './application.mjs';
+import { appPages, builderPath, builderSavePath, builderValidatePath, handoffPath, pagePath, previewPath, remixStarterPath, studioPath as route, studioPreviewPath, docsPath } from './application.mjs';
+import { fingerprint } from './fingerprint.mjs';
 import { builderScript, builderScriptPath, renderBuilderPage } from './studio-builder.mjs';
 import { blankStarterFixtures, loadStarter, loadStarterBlueprint, loadStarterCards, loadStarterCatalog, loadStarterManifest } from './starter-templates.mjs';
 import flagshipThemes from '../examples/flagship-themes.json' with { type: 'json' };
@@ -507,6 +508,34 @@ async function readStudioForm(req, upload) {
     : new URLSearchParams(body.toString('utf8'));
 }
 
+async function readStudioJson(req) {
+  const limit = maxBlueprintBytes + 16384;
+  const contentType = req.headers['content-type'] ?? '';
+  if (!/^application\/json(?:\s*;|$)/i.test(contentType)) {
+    throw Object.assign(new Error('Expected application/json request body.'), { status: 415 });
+  }
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+    size += chunk.length;
+    if (size > limit) throw Object.assign(new Error('The JSON payload exceeds the Studio limit.'), { status: 413 });
+    chunks.push(chunk);
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    throw Object.assign(new Error('Request body is not valid JSON.'), { status: 400 });
+  }
+}
+
+function jsonResponse(status, body) {
+  return {
+    status,
+    body: JSON.stringify(body),
+    headers: { 'content-type': 'application/json; charset=utf-8' }
+  };
+}
+
 function editDraft(draft, form) {
   const title = form.get('title')?.trim();
   text(title, 'App title');
@@ -757,6 +786,7 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
         return { status: 200, body: builderScript, headers: { 'content-type': 'text/javascript; charset=utf-8' } };
       }
       if (url.pathname === builderPath) {
+        const staticExport = url.searchParams.get('static') === '1';
         const catalog = await loadStarterCatalog(workspace.registry);
         const starters = (await Promise.all(catalog.map(async item => {
           const definition = await loadStarterBlueprint(item.id);
@@ -764,8 +794,16 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
         }))).filter(Boolean);
         return {
           status: 200,
-          body: renderBuilderPage({ starters, initialDraft: workspace.current(), showcase: Boolean(server) }),
-          allowScript: true
+          body: renderBuilderPage({
+            starters,
+            initialDraft: staticExport ? null : workspace.current(),
+            localMode: !staticExport,
+            revision: editorVersion(),
+            previewHref: server ? studioPreviewPath : previewPath,
+            showcase: Boolean(server)
+          }),
+          allowScript: true,
+          autosave: !staticExport
         };
       }
       if (url.pathname === modelPath) {
@@ -1182,6 +1220,65 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
         if (error instanceof AuthoringMigrationError && pendingHandoff) pendingHandoff.migration = error;
         return flowPage(error instanceof StaleStudioSaveError ? 409 : 422, error.message,
           typeof raw === 'string' && Buffer.byteLength(raw) <= maxBlueprintBytes + 4096 ? raw : undefined, selectedStarter);
+      }
+    }
+    if (url.pathname === builderValidatePath || url.pathname === builderSavePath) {
+      if (req.headers.origin !== url.origin) {
+        return jsonResponse(403, { ok: false, error: 'Submit from the Studio Visual Builder page.' });
+      }
+      let payload;
+      try {
+        payload = await readStudioJson(req);
+      } catch (error) {
+        return jsonResponse(error.status ?? 400, { ok: false, error: error.message });
+      }
+      const definition = payload?.definition;
+      if (!definition || typeof definition !== 'object' || Array.isArray(definition)) {
+        return jsonResponse(422, { ok: false, error: 'Provide a JSON blueprint definition object.' });
+      }
+      let validated;
+      try {
+        validated = validate(definition, workspace.registry);
+      } catch (error) {
+        return jsonResponse(422, { ok: false, error: error.message, path: error.path ?? null });
+      }
+      if (url.pathname === builderValidatePath) {
+        return jsonResponse(200, {
+          ok: true,
+          id: validated.id,
+          title: validated.title,
+          fingerprint: fingerprint(validated)
+        });
+      }
+      if (String(payload?.revision ?? '') !== editorVersion()) {
+        return jsonResponse(409, {
+          ok: false,
+          error: 'This draft changed in another tab. Reload the Visual Builder before saving.'
+        });
+      }
+      const previous = workspace.current();
+      try {
+        const sameApp = Boolean(previous && previous.id === validated.id);
+        const fixtures = sameApp ? starterFixtures : [];
+        const nextHead = active && savedDrafts ? savedDrafts.save(validated, { active }) : null;
+        workspace.replace(validated, sameApp ? previous : undefined, fixtures);
+        if (!sameApp) {
+          starterFixtures = [];
+          activeStarterId = null;
+        }
+        active = nextHead;
+        structureChange = null;
+        pendingImport = null;
+        revision++;
+        return jsonResponse(200, {
+          ok: true,
+          id: validated.id,
+          title: validated.title,
+          revision: editorVersion(),
+          previewHref: server ? studioPreviewPath : previewPath
+        });
+      } catch (error) {
+        return jsonResponse(422, { ok: false, error: error.message, path: error.path ?? null });
       }
     }
     let goal;

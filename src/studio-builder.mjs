@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { builderPath, builderScriptPath, docsPath, getStartedPath, studioPath } from './application.mjs';
+import { builderPath, builderSavePath, builderScriptPath, builderValidatePath, docsPath, getStartedPath, studioPath } from './application.mjs';
 import { esc } from './render.mjs';
 import { tokenCss } from './theme.mjs';
 import { lightPalette, sinthetoMark, uiFont } from './ui-design.mjs';
@@ -246,10 +246,15 @@ a{color:var(--sin-accent-text);text-underline-offset:.2em}
 }
 `;
 
-export function renderBuilderPage({ starters = [], initialDraft = null, showcase = false } = {}) {
+export function renderBuilderPage({ starters = [], initialDraft = null, localMode = false, revision = '', previewHref = '', showcase = false } = {}) {
   const initialPayload = {
     starters,
     initialDraft,
+    localMode,
+    revision,
+    previewHref,
+    validatePath: builderValidatePath,
+    savePath: builderSavePath,
     showcase
   };
   const safeJson = JSON.stringify(initialPayload).replace(/</g, '\\u003c');
@@ -321,8 +326,10 @@ export function renderBuilderPage({ starters = [], initialDraft = null, showcase
     '<button type="button" id="builder-undo" class="btn" disabled>Undo</button>' +
     '<button type="button" id="builder-redo" class="btn" disabled>Redo</button>' +
     '<span id="builder-validity" class="validity-pill is-valid" role="status">Valid v1</span>' +
+    (localMode ? '<button type="button" id="builder-save-server" class="btn btn-primary">Save to Studio</button>' +
+      '<a id="builder-open-preview" class="btn" href="' + esc(previewHref) + '"' + (initialDraft ? '' : ' hidden') + '>Open live preview</a>' : '') +
     '<button type="button" id="builder-copy-json" class="btn">Copy JSON</button>' +
-    '<button type="button" id="builder-download-json" class="btn btn-primary">Download .json</button>' +
+    '<button type="button" id="builder-download-json" class="btn' + (localMode ? '' : ' btn-primary') + '">Download .json</button>' +
     '<button type="button" id="builder-import-btn" class="btn">Import .json</button>' +
     '<input id="builder-import-input" type="file" accept=".json,application/json" hidden>' +
     '<span id="builder-status" class="toolbar-status" role="status" aria-live="polite"></span>' +

@@ -31,6 +31,8 @@ const railTabButtons = [...document.querySelectorAll('[data-rail-tab]')];
 const buildPanelEl = document.getElementById('builder-build-panel');
 const dataPanelEl = document.getElementById('builder-data-panel');
 const workflowsPanelEl = document.getElementById('builder-workflows-panel');
+const saveServerBtn = document.getElementById('builder-save-server');
+const openPreviewLink = document.getElementById('builder-open-preview');
 
 const viewButtons = [...document.querySelectorAll('[data-view-mode]')];
 const deviceButtons = [...document.querySelectorAll('[data-device-mode]')];
@@ -117,6 +119,7 @@ const state = {
   deviceMode: 'desktop',
   themeMode: 'light',
   themePreset: 'default',
+  serverRevision: payload.revision ?? '',
   undoStack: [],
   redoStack: [],
   dragSource: null
@@ -3224,6 +3227,52 @@ copyJsonBtn.addEventListener('click', async () => {
     setStatus('Copy failed in this browser.');
   }
 });
+
+if (saveServerBtn && payload.localMode && payload.savePath) {
+  saveServerBtn.addEventListener('click', async () => {
+    saveServerBtn.disabled = true;
+    setStatus('Validating and saving to Studio...');
+    try {
+      const response = await fetch(payload.savePath, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          definition: blueprint,
+          revision: state.serverRevision
+        })
+      });
+      const data = await response.json();
+      if (!response.ok || !data.ok) {
+        validityPillEl.className = 'validity-pill is-invalid';
+        validityPillEl.textContent = response.status === 409 ? 'Revision conflict' : 'Validation error';
+        validationBoxEl.className = 'validation-box is-invalid';
+        validationBoxEl.textContent = '';
+        const strong = document.createElement('strong');
+        strong.textContent = data.error || 'Server rejected blueprint save.';
+        validationBoxEl.appendChild(strong);
+        setStatus(data.error || 'Could not save to Studio.');
+        return;
+      }
+      state.serverRevision = data.revision;
+      if (openPreviewLink && data.previewHref) {
+        openPreviewLink.href = data.previewHref;
+        openPreviewLink.hidden = false;
+      }
+      validityPillEl.className = 'validity-pill is-valid';
+      validityPillEl.textContent = 'Saved v1';
+      validationBoxEl.className = 'validation-box is-valid';
+      validationBoxEl.textContent = '';
+      const strong = document.createElement('strong');
+      strong.textContent = 'Saved and verified by Sintheto runtime.';
+      validationBoxEl.appendChild(strong);
+      setStatus('Saved "' + blueprint.title + '" to Studio.');
+    } catch {
+      setStatus('Network error while saving to Studio.');
+    } finally {
+      saveServerBtn.disabled = false;
+    }
+  });
+}
 
 downloadJsonBtn.addEventListener('click', () => {
   const json = JSON.stringify(blueprint, null, 2) + '\n';
