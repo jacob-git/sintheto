@@ -105,6 +105,14 @@ a{color:var(--sin-accent-text);text-underline-offset:.2em}
 .builder-left{border-inline-end:1px solid var(--sin-border)}
 .builder-right{border-inline-start:1px solid var(--sin-border)}
 
+.rail-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.2rem;padding:.2rem;border:1px solid var(--sin-border);border-radius:.55rem;background:var(--sin-canvas)}
+.rail-tabs button{min-height:1.95rem;padding:.22rem .35rem;border:0;border-radius:.42rem;background:transparent;color:var(--sin-muted);font:inherit;font-size:.8rem;font-weight:660;cursor:pointer}
+.rail-tabs button[aria-selected="true"]{background:var(--builder-panel-bg);color:var(--sin-accent-text);box-shadow:0 1px 2px rgba(15,23,42,.08);font-weight:730}
+.rail-tab-panel{display:grid;gap:1rem}
+.rail-tab-panel[hidden]{display:none}
+.model-card{border:1px solid var(--sin-border);border-radius:.65rem;background:var(--builder-panel-bg);padding:.65rem;display:grid;gap:.48rem}
+.state-pill{display:inline-flex;align-items:center;padding:.08rem .42rem;border-radius:999px;background:var(--sin-accent-surface);color:var(--sin-accent-text);font-size:.71rem;font-weight:700;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.rule-row{display:grid;gap:.35rem;padding:.48rem;border:1px solid var(--sin-border);border-radius:.5rem;background:var(--sin-canvas)}
 .rail-section{display:grid;gap:.55rem}
 .rail-header{display:flex;align-items:center;justify-content:space-between;gap:.4rem}
 .rail-title{margin:0;font-size:.76rem;font-weight:760;letter-spacing:.06em;text-transform:uppercase;color:var(--sin-muted)}
@@ -271,7 +279,13 @@ export function renderBuilderPage({ starters = [], initialDraft = null, showcase
     '</div></section>' +
 
     '<div class="builder-shell">' +
-    '<aside class="builder-left" aria-label="Pages and components">' +
+    '<aside class="builder-left" aria-label="Pages, components, data and workflows">' +
+    '<div class="rail-tabs" role="tablist" aria-label="Builder left panels">' +
+    '<button type="button" role="tab" data-rail-tab="build" aria-selected="true">Build</button>' +
+    '<button type="button" role="tab" data-rail-tab="data" aria-selected="false">Data</button>' +
+    '<button type="button" role="tab" data-rail-tab="workflows" aria-selected="false">Workflows</button>' +
+    '</div>' +
+    '<div id="builder-build-panel" class="rail-tab-panel" role="tabpanel">' +
     '<section class="rail-section" aria-labelledby="pages-heading">' +
     '<div class="rail-header"><h2 id="pages-heading" class="rail-title">Pages</h2>' +
     '<button type="button" id="builder-add-page" class="btn btn-sm">+ Add page</button></div>' +
@@ -284,6 +298,9 @@ export function renderBuilderPage({ starters = [], initialDraft = null, showcase
     '<p class="inspector-note">Drag a component onto the canvas or click to add it to the active page.</p>' +
     '<div id="builder-palette-groups">' + paletteHtml + '</div>' +
     '</section>' +
+    '</div>' +
+    '<div id="builder-data-panel" class="rail-tab-panel" role="tabpanel" hidden></div>' +
+    '<div id="builder-workflows-panel" class="rail-tab-panel" role="tabpanel" hidden></div>' +
     '</aside>' +
 
     '<main id="builder-canvas-region" class="builder-center mode-split" tabindex="-1">' +

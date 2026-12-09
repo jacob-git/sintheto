@@ -27,6 +27,10 @@ const copyJsonBtn = document.getElementById('builder-copy-json');
 const downloadJsonBtn = document.getElementById('builder-download-json');
 const importBtn = document.getElementById('builder-import-btn');
 const importInput = document.getElementById('builder-import-input');
+const railTabButtons = [...document.querySelectorAll('[data-rail-tab]')];
+const buildPanelEl = document.getElementById('builder-build-panel');
+const dataPanelEl = document.getElementById('builder-data-panel');
+const workflowsPanelEl = document.getElementById('builder-workflows-panel');
 
 const viewButtons = [...document.querySelectorAll('[data-view-mode]')];
 const deviceButtons = [...document.querySelectorAll('[data-device-mode]')];
@@ -71,6 +75,9 @@ let blueprint = initialStarterId
 const state = {
   activePageId: 'home',
   selectedPath: null,
+  railTab: 'build',
+  selectedEntityId: null,
+  selectedWorkflowId: null,
   viewMode: 'split',
   deviceMode: 'desktop',
   themeMode: 'light',
@@ -1891,6 +1898,666 @@ function renderInspector() {
   inspectorEl.appendChild(card);
 }
 
+function renderRailTabs() {
+  for (const btn of railTabButtons) {
+    btn.setAttribute('aria-selected', String(btn.dataset.railTab === state.railTab));
+  }
+  if (buildPanelEl) buildPanelEl.hidden = state.railTab !== 'build';
+  if (dataPanelEl) dataPanelEl.hidden = state.railTab !== 'data';
+  if (workflowsPanelEl) workflowsPanelEl.hidden = state.railTab !== 'workflows';
+}
+
+function pruneRemovedEntityField(entityId, fieldId, fallbackFieldId) {
+  for (const page of getPages(blueprint)) {
+    for (const { block } of walkBlockEntries(page.blocks)) {
+      if (block.type === 'entity-list' && block.entity === entityId) {
+        block.columns = (block.columns ?? []).filter(c => c !== fieldId);
+        if (!block.columns.length && fallbackFieldId) block.columns = [fallbackFieldId];
+        if (block.search) {
+          block.search = block.search.filter(c => c !== fieldId);
+          if (!block.search.length) delete block.search;
+        }
+        if (block.filters) {
+          block.filters = block.filters.filter(c => c !== fieldId);
+          if (!block.filters.length) delete block.filters;
+        }
+        if (block.sort) {
+          block.sort = block.sort.filter(c => c !== fieldId);
+          if (!block.sort.length) delete block.sort;
+        }
+      } else if (block.type === 'browse-detail' && block.entity === entityId) {
+        if (block.list) {
+          block.list.columns = (block.list.columns ?? []).filter(c => c !== fieldId);
+          if (!block.list.columns.length && fallbackFieldId) block.list.columns = [fallbackFieldId];
+          if (block.list.search) {
+            block.list.search = block.list.search.filter(c => c !== fieldId);
+            if (!block.list.search.length) delete block.list.search;
+          }
+          if (block.list.filters) {
+            block.list.filters = block.list.filters.filter(c => c !== fieldId);
+            if (!block.list.filters.length) delete block.list.filters;
+          }
+          if (block.list.sort) {
+            block.list.sort = block.list.sort.filter(c => c !== fieldId);
+            if (!block.list.sort.length) delete block.list.sort;
+          }
+        }
+        if (block.detail?.fields) {
+          block.detail.fields = block.detail.fields.filter(c => c !== fieldId);
+          if (!block.detail.fields.length) delete block.detail.fields;
+        }
+      } else if (block.type === 'operations-overview' && block.entitySource === entityId) {
+        for (const metric of block.metrics ?? []) {
+          if (metric.sum === fieldId) {
+            delete metric.sum;
+            delete metric.currency;
+          }
+          if (metric.where?.field === fieldId) delete metric.where;
+        }
+      }
+    }
+  }
+}
+
+function pruneRemovedWorkflowState(workflow, stateId) {
+  for (const st of workflow.states ?? []) {
+    if (Array.isArray(st.next)) {
+      st.next = st.next.filter(n => n !== stateId);
+    }
+  }
+  if (Array.isArray(workflow.decisionActions)) {
+    workflow.decisionActions = workflow.decisionActions.filter(a => a.from !== stateId && a.to !== stateId);
+    if (!workflow.decisionActions.length) delete workflow.decisionActions;
+  }
+  if (Array.isArray(workflow.queuePriority)) {
+    workflow.queuePriority = workflow.queuePriority.filter(s => s !== stateId);
+    if (!workflow.queuePriority.length) delete workflow.queuePriority;
+  }
+  if (workflow.deadline && Array.isArray(workflow.deadline.activeStates)) {
+    workflow.deadline.activeStates = workflow.deadline.activeStates.filter(s => s !== stateId);
+    if (!workflow.deadline.activeStates.length) workflow.deadline.activeStates = [workflow.initial];
+  }
+  for (const page of getPages(blueprint)) {
+    for (const { block } of walkBlockEntries(page.blocks)) {
+      if (block.type === 'operations-overview' && block.source === workflow.id) {
+        for (const metric of block.metrics ?? []) {
+          if (Array.isArray(metric.states)) {
+            metric.states = metric.states.filter(s => s !== stateId);
+            if (!metric.states.length) delete metric.states;
+          }
+        }
+      }
+    }
+  }
+}
+
+function renderDataPanel() {
+  if (!dataPanelEl) return;
+  dataPanelEl.textContent = '';
+
+  const entities = blueprint.entities ?? [];
+  const head = document.createElement('div');
+  head.className = 'rail-header';
+  const title = document.createElement('h2');
+  title.className = 'rail-title';
+  title.textContent = 'Entities (' + entities.length + ')';
+  const addEntBtn = document.createElement('button');
+  addEntBtn.type = 'button';
+  addEntBtn.className = 'btn btn-sm';
+  addEntBtn.textContent = '+ Add entity';
+  addEntBtn.addEventListener('click', () => {
+    let createdId = null;
+    commitMutation(() => {
+      blueprint.entities ??= [];
+      createdId = toSlug('entity-' + (blueprint.entities.length + 1), new Set(blueprint.entities.map(e => e.id)), 'items');
+      blueprint.entities.push({
+        id: createdId,
+        label: 'New Entity ' + (blueprint.entities.length + 1),
+        fields: [{ id: 'name', label: 'Name', type: 'text', required: true }]
+      });
+    });
+    if (createdId) {
+      state.selectedEntityId = createdId;
+      renderAll();
+      setStatus('Added entity ' + createdId + '.');
+    }
+  });
+  head.append(title, addEntBtn);
+  dataPanelEl.appendChild(head);
+
+  if (!entities.length) {
+    const empty = document.createElement('p');
+    empty.className = 'inspector-note';
+    empty.textContent = 'No data entities yet. Click + Add entity to define records and fields.';
+    dataPanelEl.appendChild(empty);
+    return;
+  }
+
+  let selected = entities.find(e => e.id === state.selectedEntityId) ?? entities[0];
+  state.selectedEntityId = selected.id;
+
+  const list = document.createElement('ul');
+  list.className = 'page-list';
+  for (const ent of entities) {
+    const li = document.createElement('li');
+    li.className = 'page-row';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'page-btn';
+    if (ent.id === selected.id) btn.setAttribute('aria-current', 'page');
+    const nameSpan = document.createElement('span');
+    nameSpan.textContent = ent.label;
+    const countSpan = document.createElement('span');
+    countSpan.className = 'page-count';
+    countSpan.textContent = String((ent.fields ?? []).length);
+    btn.append(nameSpan, countSpan);
+    btn.addEventListener('click', () => {
+      state.selectedEntityId = ent.id;
+      renderDataPanel();
+    });
+    li.appendChild(btn);
+    list.appendChild(li);
+  }
+  dataPanelEl.appendChild(list);
+
+  const card = document.createElement('section');
+  card.className = 'model-card';
+  card.appendChild(makeSectionHead('Entity: ' + selected.id, 'Delete', () => {
+    const inUseByBlock = getPages(blueprint).some(page =>
+      [...walkBlockEntries(page.blocks)].some(({ block }) =>
+        block.entity === selected.id || block.entitySource === selected.id
+      )
+    );
+    const inUseByRef = entities.some(e => e.id !== selected.id && (e.fields ?? []).some(f => f.type === 'reference' && f.target === selected.id));
+    if (inUseByBlock || inUseByRef) {
+      setStatus('Remove blocks or reference fields targeting "' + selected.id + '" before deleting it.');
+      return;
+    }
+    commitMutation(() => {
+      blueprint.entities = (blueprint.entities ?? []).filter(e => e.id !== selected.id);
+      if (!blueprint.entities.length) delete blueprint.entities;
+    });
+    state.selectedEntityId = null;
+    renderAll();
+    setStatus('Removed entity.');
+  }));
+
+  card.appendChild(makeTextInputRow('Display label', selected.label, val => {
+    const next = val.trim();
+    if (next) commitMutation(() => { selected.label = next; });
+  }));
+
+  card.appendChild(makeDivider());
+  card.appendChild(makeSectionHead('Fields (' + (selected.fields ?? []).length + ')'));
+
+  for (let i = 0; i < (selected.fields ?? []).length; i++) {
+    const f = selected.fields[i];
+    const row = document.createElement('div');
+    row.className = 'rule-row';
+    const typeLabel = f.type + (f.currency ? ' (' + f.currency + ')' : '') + (f.target ? ' -> ' + f.target : '');
+    const rowHead = makeSectionHead(f.id + ' · ' + typeLabel, selected.fields.length > 1 ? 'Remove' : null, () => {
+      commitMutation(() => {
+        selected.fields.splice(i, 1);
+        pruneRemovedEntityField(selected.id, f.id, selected.fields[0]?.id);
+      });
+      setStatus('Removed field ' + f.id + '.');
+    });
+    row.append(
+      rowHead,
+      makeTextInputRow('Label', f.label, val => {
+        const next = val.trim();
+        if (next) commitMutation(() => { f.label = next; });
+      }),
+      makeCheckRow('Required', Boolean(f.required), checked => {
+        commitMutation(() => {
+          if (checked) f.required = true;
+          else delete f.required;
+        });
+      })
+    );
+    card.appendChild(row);
+  }
+
+  card.appendChild(makeDivider());
+  card.appendChild(makeSectionHead('Add field'));
+  const addBox = document.createElement('div');
+  addBox.className = 'sub-card';
+
+  const newLabel = document.createElement('input');
+  newLabel.id = 'new-field-label';
+  newLabel.placeholder = 'Field label (e.g. Budget)';
+
+  const newType = document.createElement('select');
+  newType.id = 'new-field-type';
+  for (const [val, label] of [
+    ['text', 'Text'],
+    ['number', 'Number'],
+    ['currency', 'Currency (USD/EUR/GBP)'],
+    ['boolean', 'Yes/No (Boolean)'],
+    ['date', 'Date'],
+    ['time', 'Time'],
+    ['reference', 'Reference to entity']
+  ]) {
+    const opt = document.createElement('option');
+    opt.value = val;
+    opt.textContent = label;
+    newType.appendChild(opt);
+  }
+
+  const curSelect = document.createElement('select');
+  curSelect.id = 'new-field-currency';
+  for (const c of ['USD', 'EUR', 'GBP']) {
+    const opt = document.createElement('option');
+    opt.value = c;
+    opt.textContent = c;
+    curSelect.appendChild(opt);
+  }
+  const curRow = makeFieldRow('Currency', curSelect);
+  curRow.hidden = true;
+
+  const targetSelect = document.createElement('select');
+  targetSelect.id = 'new-field-target';
+  for (const ent of entities) {
+    const opt = document.createElement('option');
+    opt.value = ent.id;
+    opt.textContent = ent.label + ' (' + ent.id + ')';
+    targetSelect.appendChild(opt);
+  }
+  const targetRow = makeFieldRow('Target entity', targetSelect);
+  targetRow.hidden = true;
+
+  newType.addEventListener('change', () => {
+    curRow.hidden = newType.value !== 'currency';
+    targetRow.hidden = newType.value !== 'reference';
+  });
+
+  let newReq = false;
+  const reqToggle = makeCheckRow('Required field', false, checked => { newReq = checked; });
+
+  const addFieldBtn = document.createElement('button');
+  addFieldBtn.type = 'button';
+  addFieldBtn.className = 'btn btn-primary btn-sm';
+  addFieldBtn.textContent = '+ Add field';
+  addFieldBtn.addEventListener('click', () => {
+    const labelText = newLabel.value.trim();
+    if (!labelText) {
+      setStatus('Enter a field label first.');
+      return;
+    }
+    const kind = newType.value;
+    commitMutation(() => {
+      const existingIds = new Set((selected.fields ?? []).map(x => x.id));
+      const fieldId = toSlug(labelText, existingIds, 'field');
+      const nextField = {
+        id: fieldId,
+        label: labelText,
+        type: kind === 'currency' ? 'number' : kind,
+        ...(kind === 'currency' ? { currency: curSelect.value } : {}),
+        ...(kind === 'reference' ? { target: targetSelect.value } : {}),
+        ...(newReq ? { required: true } : {})
+      };
+      selected.fields.push(nextField);
+    });
+    setStatus('Added field ' + labelText + '.');
+  });
+
+  addBox.append(
+    makeFieldRow('Label', newLabel),
+    makeFieldRow('Field type', newType),
+    curRow,
+    targetRow,
+    reqToggle,
+    addFieldBtn
+  );
+  card.appendChild(addBox);
+  dataPanelEl.appendChild(card);
+}
+
+function renderWorkflowsPanel() {
+  if (!workflowsPanelEl) return;
+  workflowsPanelEl.textContent = '';
+
+  const workflows = collectWorkflows(blueprint);
+  const head = document.createElement('div');
+  head.className = 'rail-header';
+  const title = document.createElement('h2');
+  title.className = 'rail-title';
+  title.textContent = 'Workflows (' + workflows.length + ')';
+  const addWfBtn = document.createElement('button');
+  addWfBtn.type = 'button';
+  addWfBtn.className = 'btn btn-sm';
+  addWfBtn.textContent = '+ Add workflow';
+  addWfBtn.addEventListener('click', () => {
+    insertNewComponent('workflow', []);
+    const updated = collectWorkflows(blueprint);
+    state.selectedWorkflowId = updated[updated.length - 1]?.block.id ?? null;
+    renderWorkflowsPanel();
+  });
+  head.append(title, addWfBtn);
+  workflowsPanelEl.appendChild(head);
+
+  if (!workflows.length) {
+    const empty = document.createElement('p');
+    empty.className = 'inspector-note';
+    empty.textContent = 'No workflows yet. Click + Add workflow to create states and approvals.';
+    workflowsPanelEl.appendChild(empty);
+    return;
+  }
+
+  let selectedEntry = workflows.find(w => w.block.id === state.selectedWorkflowId) ?? workflows[0];
+  const wf = selectedEntry.block;
+  state.selectedWorkflowId = wf.id;
+
+  const wfList = document.createElement('ul');
+  wfList.className = 'page-list';
+  for (const item of workflows) {
+    const li = document.createElement('li');
+    li.className = 'page-row';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'page-btn';
+    if (item.block.id === wf.id) btn.setAttribute('aria-current', 'page');
+    const lbl = document.createElement('span');
+    lbl.textContent = item.block.heading || item.block.id;
+    const cnt = document.createElement('span');
+    cnt.className = 'page-count';
+    cnt.textContent = String((item.block.states ?? []).length);
+    btn.append(lbl, cnt);
+    btn.addEventListener('click', () => {
+      state.selectedWorkflowId = item.block.id;
+      renderWorkflowsPanel();
+    });
+    li.appendChild(btn);
+    wfList.appendChild(li);
+  }
+  workflowsPanelEl.appendChild(wfList);
+
+  // States & transitions card
+  const statesCard = document.createElement('section');
+  statesCard.className = 'model-card';
+  statesCard.appendChild(makeSectionHead('States & transitions'));
+  statesCard.appendChild(makeSelectRow(
+    'Initial state',
+    (wf.states ?? []).map(s => [s.id, s.label + ' (' + s.id + ')']),
+    wf.initial,
+    val => commitMutation(() => { wf.initial = val; })
+  ));
+
+  for (let i = 0; i < (wf.states ?? []).length; i++) {
+    const st = wf.states[i];
+    const box = document.createElement('div');
+    box.className = 'rule-row';
+    const canRemove = wf.states.length > 1 && wf.initial !== st.id;
+    box.appendChild(makeSectionHead(st.id, canRemove ? 'Remove' : null, () => {
+      commitMutation(() => {
+        wf.states.splice(i, 1);
+        pruneRemovedWorkflowState(wf, st.id);
+      });
+      setStatus('Removed state ' + st.id + '.');
+    }));
+    box.appendChild(makeTextInputRow('Label', st.label, val => {
+      const next = val.trim();
+      if (next) commitMutation(() => { st.label = next; });
+    }));
+    const otherStates = wf.states.filter(other => other.id !== st.id);
+    if (otherStates.length) {
+      box.appendChild(makeCheckGridRow('Next allowed states', otherStates, st.next ?? [], nextIds => {
+        commitMutation(() => {
+          if (nextIds.length) st.next = nextIds;
+          else delete st.next;
+        });
+      }));
+    }
+    statesCard.appendChild(box);
+  }
+
+  const addStateWrap = document.createElement('div');
+  addStateWrap.className = 'toolbar-group';
+  const newStateInput = document.createElement('input');
+  newStateInput.className = 'palette-filter';
+  newStateInput.placeholder = 'New state label...';
+  const addStateBtn = document.createElement('button');
+  addStateBtn.type = 'button';
+  addStateBtn.className = 'btn btn-primary btn-sm';
+  addStateBtn.textContent = '+ Add state';
+  addStateBtn.addEventListener('click', () => {
+    const labelText = newStateInput.value.trim();
+    if (!labelText) return;
+    commitMutation(() => {
+      const existing = new Set((wf.states ?? []).map(s => s.id));
+      wf.states.push({ id: toSlug(labelText, existing, 'state'), label: labelText });
+    });
+    setStatus('Added state ' + labelText + '.');
+  });
+  addStateWrap.append(newStateInput, addStateBtn);
+  statesCard.appendChild(addStateWrap);
+  workflowsPanelEl.appendChild(statesCard);
+
+  // Named decision actions card
+  const decCard = document.createElement('section');
+  decCard.className = 'model-card';
+  const decisions = wf.decisionActions ?? [];
+  decCard.appendChild(makeSectionHead('Decision buttons (' + decisions.length + ')'));
+
+  decisions.forEach((act, idx) => {
+    const box = document.createElement('div');
+    box.className = 'rule-row';
+    box.appendChild(makeSectionHead(act.from + ' -> ' + act.to, 'Remove', () => {
+      commitMutation(() => {
+        wf.decisionActions.splice(idx, 1);
+        if (!wf.decisionActions.length) delete wf.decisionActions;
+      });
+    }));
+    box.appendChild(makeTextInputRow('Button label', act.label, val => {
+      const next = val.trim();
+      if (next) commitMutation(() => { act.label = next; });
+    }));
+    box.appendChild(makeTextInputRow('Reason prompt (optional)', act.reasonLabel || '', val => {
+      const next = val.trim();
+      commitMutation(() => {
+        if (next) act.reasonLabel = next;
+        else delete act.reasonLabel;
+      });
+    }));
+    decCard.appendChild(box);
+  });
+
+  const usedEdges = new Set(decisions.map(a => a.from + ':' + a.to));
+  const availableEdges = [];
+  for (const st of wf.states ?? []) {
+    for (const targetId of st.next ?? []) {
+      const key = st.id + ':' + targetId;
+      if (!usedEdges.has(key)) {
+        availableEdges.push([key, st.label + ' -> ' + targetId]);
+      }
+    }
+  }
+  if (availableEdges.length) {
+    const addDecBox = document.createElement('div');
+    addDecBox.className = 'sub-card';
+    const edgeSel = document.createElement('select');
+    edgeSel.id = 'new-decision-edge';
+    for (const [val, textLabel] of availableEdges) {
+      const opt = document.createElement('option');
+      opt.value = val;
+      opt.textContent = textLabel;
+      edgeSel.appendChild(opt);
+    }
+    const decLabel = document.createElement('input');
+    decLabel.id = 'new-decision-label';
+    decLabel.placeholder = 'Button text (e.g. Approve)';
+    const decReason = document.createElement('input');
+    decReason.id = 'new-decision-reason';
+    decReason.placeholder = 'Reason prompt (optional)';
+    const addDecBtn = document.createElement('button');
+    addDecBtn.type = 'button';
+    addDecBtn.className = 'btn btn-primary btn-sm';
+    addDecBtn.textContent = '+ Add decision';
+    addDecBtn.addEventListener('click', () => {
+      const labelText = decLabel.value.trim();
+      if (!labelText) return;
+      const [from, to] = edgeSel.value.split(':');
+      const reason = decReason.value.trim();
+      commitMutation(() => {
+        wf.decisionActions ??= [];
+        const existing = new Set(wf.decisionActions.map(a => a.id));
+        wf.decisionActions.push({
+          id: toSlug(labelText, existing, 'decision'),
+          label: labelText,
+          from,
+          to,
+          ...(reason ? { reasonLabel: reason } : {})
+        });
+      });
+      setStatus('Added decision ' + labelText + '.');
+    });
+    addDecBox.append(
+      makeFieldRow('Transition edge', edgeSel),
+      makeFieldRow('Button label', decLabel),
+      makeFieldRow('Reason prompt', decReason),
+      addDecBtn
+    );
+    decCard.appendChild(addDecBox);
+  }
+  workflowsPanelEl.appendChild(decCard);
+
+  // Numeric fields & intake routing rules card
+  const numCard = document.createElement('section');
+  numCard.className = 'model-card';
+  const numFields = wf.numberFields ?? [];
+  numCard.appendChild(makeSectionHead('Numeric fields & routing rules'));
+
+  numFields.forEach((nf, idx) => {
+    const box = document.createElement('div');
+    box.className = 'rule-row';
+    box.appendChild(makeSectionHead(nf.id, 'Remove', () => {
+      commitMutation(() => {
+        wf.numberFields.splice(idx, 1);
+        if (!wf.numberFields.length) delete wf.numberFields;
+        if (wf.events?.created) {
+          wf.events.created = wf.events.created.filter(r => r.if?.field !== nf.id);
+          if (!wf.events.created.length) delete wf.events.created;
+          if (!Object.keys(wf.events).length) delete wf.events;
+        }
+      });
+    }));
+    box.appendChild(makeTextInputRow('Label', nf.label, val => {
+      const next = val.trim();
+      if (next) commitMutation(() => { nf.label = next; });
+    }));
+    box.appendChild(makeCheckRow('Required', Boolean(nf.required), checked => {
+      commitMutation(() => {
+        if (checked) nf.required = true;
+        else delete nf.required;
+      });
+    }));
+    numCard.appendChild(box);
+  });
+
+  const addNumWrap = document.createElement('div');
+  addNumWrap.className = 'toolbar-group';
+  const numInput = document.createElement('input');
+  numInput.className = 'palette-filter';
+  numInput.placeholder = 'Numeric field (e.g. Amount)';
+  const addNumBtn = document.createElement('button');
+  addNumBtn.type = 'button';
+  addNumBtn.className = 'btn btn-sm';
+  addNumBtn.textContent = '+ Add field';
+  addNumBtn.addEventListener('click', () => {
+    const labelText = numInput.value.trim();
+    if (!labelText) return;
+    commitMutation(() => {
+      wf.numberFields ??= [];
+      const existing = new Set(wf.numberFields.map(f => f.id));
+      wf.numberFields.push({ id: toSlug(labelText, existing, 'amount'), label: labelText, required: true });
+    });
+    setStatus('Added numeric field ' + labelText + '.');
+  });
+  addNumWrap.append(numInput, addNumBtn);
+  numCard.appendChild(addNumWrap);
+
+  const createdRules = wf.events?.created ?? [];
+  if (createdRules.length) {
+    numCard.appendChild(makeDivider());
+    numCard.appendChild(makeSectionHead('On create routing rules (' + createdRules.length + ')'));
+    createdRules.forEach((rule, idx) => {
+      if (!rule?.if) return;
+      const box = document.createElement('div');
+      box.className = 'rule-row';
+      const targetState = rule.then?.[0]?.state ?? '?';
+      box.appendChild(makeSectionHead(
+        rule.if.field + ' ' + rule.if.op + ' ' + rule.if.value + ' -> ' + targetState,
+        'Remove',
+        () => commitMutation(() => {
+          wf.events.created.splice(idx, 1);
+          if (!wf.events.created.length) delete wf.events.created;
+          if (!Object.keys(wf.events).length) delete wf.events;
+        })
+      ));
+      numCard.appendChild(box);
+    });
+  }
+
+  if (numFields.length && (wf.states ?? []).length > 1) {
+    const ruleBox = document.createElement('div');
+    ruleBox.className = 'sub-card';
+    const rField = document.createElement('select');
+    rField.id = 'new-rule-field';
+    for (const nf of numFields) {
+      const opt = document.createElement('option');
+      opt.value = nf.id;
+      opt.textContent = nf.label;
+      rField.appendChild(opt);
+    }
+    const rOp = document.createElement('select');
+    rOp.id = 'new-rule-op';
+    for (const [op, txt] of [['gte', 'At least (>=)'], ['gt', 'Greater than (>)'], ['lte', 'At most (<=)'], ['lt', 'Less than (<)'], ['eq', 'Equals (=)']]) {
+      const opt = document.createElement('option');
+      opt.value = op;
+      opt.textContent = txt;
+      rOp.appendChild(opt);
+    }
+    const rVal = document.createElement('input');
+    rVal.id = 'new-rule-val';
+    rVal.type = 'number';
+    rVal.value = '500';
+    const rTarget = document.createElement('select');
+    rTarget.id = 'new-rule-target';
+    for (const st of wf.states) {
+      const opt = document.createElement('option');
+      opt.value = st.id;
+      opt.textContent = st.label + ' (' + st.id + ')';
+      rTarget.appendChild(opt);
+    }
+    const addRuleBtn = document.createElement('button');
+    addRuleBtn.type = 'button';
+    addRuleBtn.className = 'btn btn-primary btn-sm';
+    addRuleBtn.textContent = '+ Add routing rule';
+    addRuleBtn.addEventListener('click', () => {
+      const numVal = Number(rVal.value);
+      if (!Number.isFinite(numVal)) return;
+      commitMutation(() => {
+        wf.events ??= {};
+        wf.events.created ??= [];
+        wf.events.created.push({
+          if: { field: rField.value, op: rOp.value, value: numVal },
+          then: [{ action: 'set-state', state: rTarget.value }]
+        });
+      });
+      setStatus('Added routing rule.');
+    });
+    ruleBox.append(
+      makeFieldRow('If field', rField),
+      makeFieldRow('Condition', rOp),
+      makeFieldRow('Threshold number', rVal),
+      makeFieldRow('Set initial state', rTarget),
+      addRuleBtn
+    );
+    numCard.appendChild(ruleBox);
+  }
+  workflowsPanelEl.appendChild(numCard);
+}
+
 function renderToolbarControls() {
   if (starterSelect) starterSelect.value = starterMap.has(starterKey) ? starterKey : '__blank';
   undoBtn.disabled = state.undoStack.length === 0;
@@ -1909,11 +2576,21 @@ function renderToolbarControls() {
 }
 
 function renderAll() {
+  renderRailTabs();
   renderToolbarControls();
   renderPagesRail();
+  renderDataPanel();
+  renderWorkflowsPanel();
   renderCanvas();
   renderJsonPane();
   renderInspector();
+}
+
+for (const tabBtn of railTabButtons) {
+  tabBtn.addEventListener('click', () => {
+    state.railTab = tabBtn.dataset.railTab;
+    renderRailTabs();
+  });
 }
 
 // Wire toolbar and palette interactions

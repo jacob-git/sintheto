@@ -77,4 +77,13 @@ test('Visual Studio Builder serves three-pane workspace, starter payloads, and d
   assert.match(js, /Visible columns/);
   assert.match(js, /KPI metrics/);
   assert.match(js, /Output columns \(comma-separated\)/);
+  assert.match(html, /id="builder-data-panel"/);
+  assert.match(html, /id="builder-workflows-panel"/);
+  assert.match(html, /data-rail-tab="data"/);
+  assert.match(html, /data-rail-tab="workflows"/);
+  assert.match(js, /renderDataPanel/);
+  assert.match(js, /renderWorkflowsPanel/);
+  assert.match(js, /pruneRemovedEntityField/);
+  assert.match(js, /pruneRemovedWorkflowState/);
+  assert.match(js, /On create routing rules/);
 });
