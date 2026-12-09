@@ -1,10 +1,8 @@
-const filterInput = document.getElementById('docs-filter');
-const filterStatus = document.getElementById('docs-filter-status');
-
-if (filterInput) {
-  const groups = [...document.querySelectorAll('.docs-sidebar [data-doc-group]')];
-  const updateFilter = () => {
-    const query = filterInput.value.trim().toLowerCase();
+function wireDocFilter(input, container, statusEl) {
+  if (!input || !container) return;
+  const groups = [...container.querySelectorAll('[data-doc-group]')];
+  input.addEventListener('input', () => {
+    const query = input.value.trim().toLowerCase();
     let visibleCount = 0;
     for (const group of groups) {
       let groupVisible = 0;
@@ -19,12 +17,22 @@ if (filterInput) {
       }
       group.hidden = groupVisible === 0;
     }
-    if (filterStatus) {
-      filterStatus.textContent = query ? visibleCount + (visibleCount === 1 ? ' guide' : ' guides') + ' matching' : '';
+    if (statusEl) {
+      statusEl.textContent = query ? visibleCount + (visibleCount === 1 ? ' guide' : ' guides') + ' matching' : '';
     }
-  };
-  filterInput.addEventListener('input', updateFilter);
+  });
 }
+
+wireDocFilter(
+  document.getElementById('docs-filter'),
+  document.querySelector('.docs-sidebar'),
+  document.getElementById('docs-filter-status')
+);
+wireDocFilter(
+  document.getElementById('docs-filter-mobile'),
+  document.querySelector('.docs-mobile-nav-body'),
+  document.getElementById('docs-filter-status-mobile')
+);
 
 for (const button of document.querySelectorAll('[data-copy-code]')) {
   button.hidden = false;

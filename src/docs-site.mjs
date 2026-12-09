@@ -266,7 +266,11 @@ a{color:var(--sin-accent-text);text-underline-offset:.2em}
 
 .doc-table{min-width:0;max-width:100%;overflow-x:auto;margin:1rem 0 1.3rem;border:1px solid var(--sin-border);border-radius:.7rem;background:var(--sin-surface)}
 .doc-table table{width:100%;border-collapse:collapse;font-size:.91rem;text-align:left}
-.doc-table th,.doc-table td{padding:.58rem .8rem;border-bottom:1px solid var(--sin-border);vertical-align:top}
+.doc-table th,.doc-table td{padding:.58rem .8rem;border-bottom:1px solid var(--sin-border);vertical-align:top;overflow-wrap:break-word}
+.doc-table th:first-child,.doc-table td:first-child{min-width:7.5rem}
+.doc-table th:nth-child(n+2),.doc-table td:nth-child(n+2){min-width:10rem}
+.doc-table code{overflow-wrap:break-word;word-break:normal}
+.doc-table td:first-child code{white-space:nowrap}
 .doc-table thead th{background:var(--sin-accent-surface);font-size:.8rem;font-weight:720;text-transform:uppercase;letter-spacing:.04em;color:var(--sin-muted)}
 .doc-table tbody tr:last-child td{border-bottom:0}
 
@@ -362,7 +366,11 @@ function renderShell({ title, description, bodyHtml, tocHtml = '', currentSlug =
     '</aside>' +
     '<main id="docs-content" class="docs-main" tabindex="-1">' +
     '<details class="docs-mobile-nav"><summary>Browse documentation (' + loadDocsCatalog().entries.length + ' guides)</summary>' +
-    '<nav class="docs-mobile-nav-body" aria-label="All guides (mobile)">' + renderSidebarNav(groups, currentSlug) + '</nav></details>' +
+    '<div class="docs-mobile-nav-body">' +
+    '<label class="docs-search-label" for="docs-filter-mobile">Find a guide</label>' +
+    '<input id="docs-filter-mobile" class="docs-search" type="search" placeholder="Filter ' + loadDocsCatalog().entries.length + ' guides...">' +
+    '<span id="docs-filter-status-mobile" class="docs-filter-status" role="status"></span>' +
+    '<nav aria-label="All guides (mobile)">' + renderSidebarNav(groups, currentSlug) + '</nav></div></details>' +
     bodyHtml +
     '</main>' +
     tocHtml +
