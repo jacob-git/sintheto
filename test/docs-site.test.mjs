@@ -97,6 +97,8 @@ test('server serves complete docs site and wires Docs header links across hub su
   const modularHtml = await modularRes.text();
   assert.match(modularHtml, /<h1 id="modular-json-blueprints">/);
   assert.match(modularHtml, /class="docs-toc"/);
+  assert.match(modularHtml, /id="docs-filter-mobile"/);
+  assert.match(modularHtml, /\.doc-table td:first-child code\{white-space:nowrap\}/);
 
   const schemaRes = await fetch(origin + docsPath + '/app-v1.schema.json');
   assert.equal(schemaRes.status, 200);
@@ -106,7 +108,9 @@ test('server serves complete docs site and wires Docs header links across hub su
   const scriptRes = await fetch(origin + docsPath + '/docs.js');
   assert.equal(scriptRes.status, 200);
   assert.match(scriptRes.headers.get('content-type'), /text\/javascript/);
-  assert.match(await scriptRes.text(), /docs-filter/);
+  const scriptBody = await scriptRes.text();
+  assert.match(scriptBody, /docs-filter/);
+  assert.match(scriptBody, /docs-filter-mobile/);
 
   const missingRes = await fetch(origin + docsPath + '/nonexistent-guide-123');
   assert.equal(missingRes.status, 404);

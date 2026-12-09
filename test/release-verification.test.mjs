@@ -80,6 +80,7 @@ test('auto-publish version calculation handles first publish, patch increments, 
 test('split npm channel planner separates @canary main builds from tagged @latest releases', () => {
   assert.equal(computeCanaryVersion('0.0.1', '0.0.1', null), '0.0.2-canary.1');
   assert.equal(computeCanaryVersion('0.0.1', '0.0.1', '0.0.2-canary.1'), '0.0.2-canary.2');
+  assert.equal(computeCanaryVersion('0.0.1', '0.0.1', '0.0.2-canary.1', ['0.0.2-canary.1', '0.0.2-canary.3']), '0.0.2-canary.4');
   assert.equal(computeCanaryVersion('0.1.0', '0.0.1', '0.0.2-canary.3'), '0.1.0-canary.1');
 
   assert.deepEqual(

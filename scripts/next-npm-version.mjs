@@ -27,15 +27,18 @@ export function computeNextVersion(localVersion, publishedVersion) {
   return publishedParts[0] + '.' + publishedParts[1] + '.' + (publishedParts[2] + 1);
 }
 
-export function computeCanaryVersion(localVersion, publishedLatest, publishedCanary) {
+export function computeCanaryVersion(localVersion, publishedLatest, publishedCanary, publishedVersions = []) {
   const base = computeNextVersion(localVersion, publishedLatest);
-  if (typeof publishedCanary === 'string') {
-    const match = new RegExp('^' + base.replace(/\./g, '\\.') + '-canary\\.(\\d+)$').exec(publishedCanary.trim());
+  const pattern = new RegExp('^' + base.replace(/\./g, '\\.') + '-canary\\.(\\d+)$');
+  let maxCounter = 0;
+  for (const candidate of [publishedCanary, ...(Array.isArray(publishedVersions) ? publishedVersions : [])]) {
+    if (typeof candidate !== 'string') continue;
+    const match = pattern.exec(candidate.trim());
     if (match) {
-      return base + '-canary.' + (Number(match[1]) + 1);
+      maxCounter = Math.max(maxCounter, Number(match[1]));
     }
   }
-  return base + '-canary.1';
+  return base + '-canary.' + (maxCounter + 1);
 }
 
 export function resolvePublishPlan({
@@ -43,7 +46,8 @@ export function resolvePublishPlan({
   tagName,
   localVersion,
   publishedLatest = null,
-  publishedCanary = null
+  publishedCanary = null,
+  publishedVersions = []
 }) {
   if (channel !== 'canary' && channel !== 'latest') {
     throw new Error('Unsupported npm publish channel: ' + String(channel));
@@ -63,9 +67,31 @@ export function resolvePublishPlan({
     return { version: cleanTag, distTag: 'latest' };
   }
   if (channel === 'canary') {
-    return { version: computeCanaryVersion(localVersion, publishedLatest, publishedCanary), distTag: 'canary' };
+    return {
+      version: computeCanaryVersion(localVersion, publishedLatest, publishedCanary, publishedVersions),
+      distTag: 'canary'
+    };
   }
   return { version: computeNextVersion(localVersion, publishedLatest), distTag: 'latest' };
+}
+
+export function fetchPublishedVersions(packageName, registry = 'https://registry.npmjs.org') {
+  const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+  const res = spawnSync(npmCmd, ['view', packageName, 'versions', '--json', '--registry=' + registry], {
+    encoding: 'utf8',
+    shell: process.platform === 'win32'
+  });
+  if (res.status === 0) {
+    const raw = (res.stdout || '').trim();
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : typeof parsed === 'string' ? [parsed] : [];
+  }
+  const combined = (res.stderr || '') + '\n' + (res.stdout || '');
+  if (/E404|404 Not Found|is not in this registry/i.test(combined)) {
+    return [];
+  }
+  throw new Error('Unable to query npm versions: ' + (combined.trim() || 'exit ' + res.status));
 }
 
 export function fetchPublishedDistTags(packageName, registry = 'https://registry.npmjs.org') {
@@ -106,12 +132,14 @@ function runCli(argv = process.argv.slice(2)) {
   const pkgPath = resolve('package.json');
   const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
   const tags = fetchPublishedDistTags(pkg.name);
+  const versions = channel === 'canary' ? fetchPublishedVersions(pkg.name) : [];
   const plan = resolvePublishPlan({
     channel,
     tagName,
     localVersion: pkg.version,
     publishedLatest: tags.latest ?? null,
-    publishedCanary: tags.canary ?? null
+    publishedCanary: tags.canary ?? null,
+    publishedVersions: versions
   });
   if (apply && plan.version !== pkg.version) {
     pkg.version = plan.version;
