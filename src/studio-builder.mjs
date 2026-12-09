@@ -176,6 +176,14 @@ a{color:var(--sin-accent-text);text-underline-offset:.2em}
 .field-row input,.field-row textarea,.field-row select{width:100%;min-height:2.15rem;padding:.35rem .55rem;border:1px solid var(--sin-input-border);border-radius:.5rem;background:var(--sin-surface);color:var(--sin-text);font:inherit;font-size:.85rem}
 .field-row textarea{min-height:4.5rem;resize:vertical}
 .inspector-note{margin:0;font-size:.79rem;color:var(--sin-muted);line-height:1.45}
+.inspector-divider{border:0;border-top:1px solid var(--sin-border);margin:.2rem 0}
+.inspector-section-head{display:flex;align-items:center;justify-content:space-between;gap:.4rem;font-size:.8rem;font-weight:720;color:var(--sin-muted);margin-top:.15rem}
+.check-row{display:flex;align-items:center;gap:.45rem;font-size:.82rem;font-weight:600;color:var(--sin-text);cursor:pointer}
+.check-row input[type="checkbox"]{width:1rem;height:1rem;min-height:1rem;margin:0;accent-color:var(--sin-accent)}
+.check-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(7rem,1fr));gap:.28rem .5rem;padding:.45rem .55rem;border:1px solid var(--sin-border);border-radius:.5rem;background:var(--sin-canvas)}
+.sub-list{display:grid;gap:.45rem}
+.sub-card{border:1px solid var(--sin-border);border-radius:.55rem;background:var(--sin-canvas);padding:.55rem;display:grid;gap:.42rem}
+.sub-card-head{display:flex;align-items:center;justify-content:space-between;gap:.4rem;font-size:.78rem;font-weight:720;color:var(--sin-muted)}
 
 @media(max-width:1100px){
   .builder-shell{grid-template-columns:16rem minmax(0,1fr)}

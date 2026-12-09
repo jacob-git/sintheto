@@ -69,4 +69,12 @@ test('Visual Studio Builder serves three-pane workspace, starter payloads, and d
   for (const type of declaredTypes) {
     assert.ok(js.includes("case '" + type + "':"), 'Missing client factory for palette type: ' + type);
   }
+  assert.match(html, /\.check-grid/);
+  assert.match(html, /\.sub-card/);
+  assert.match(js, /appendEntityListFields/);
+  assert.match(js, /Show queue search and status filters/);
+  assert.match(js, /Track elapsed hours deadline/);
+  assert.match(js, /Visible columns/);
+  assert.match(js, /KPI metrics/);
+  assert.match(js, /Output columns \(comma-separated\)/);
 });
