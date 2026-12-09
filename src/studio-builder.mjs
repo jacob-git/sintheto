@@ -166,6 +166,48 @@ a{color:var(--sin-accent-text);text-underline-offset:.2em}
 .canvas-block-actions .btn{color:inherit;background:transparent;border-color:var(--sin-border)}
 .canvas-block-summary{margin:.42rem 0 0;font-size:.81rem;color:var(--sin-muted);overflow-wrap:anywhere}
 .canvas-block-children{margin-top:.65rem;padding:.55rem;border-radius:.6rem;border:1px dashed var(--sin-border);background:color-mix(in srgb,var(--sin-accent-surface) 22%,transparent);display:grid;gap:.34rem}
+.canvas-block-children.preview-regions>.canvas-stack{grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:.55rem}
+.canvas-frame.is-phone .canvas-block-children.preview-regions>.canvas-stack{grid-template-columns:minmax(0,1fr)}
+
+.preview-body{margin-top:.65rem;display:grid;gap:.55rem}
+.preview-copy{margin:0;font-size:.86rem;line-height:1.48;color:var(--sin-text);overflow-wrap:anywhere}
+.preview-eyebrow{margin:0;font-size:.7rem;font-weight:750;letter-spacing:.06em;text-transform:uppercase;color:var(--sin-accent-text)}
+.preview-kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(8rem,1fr));gap:.48rem}
+.preview-kpi-card{padding:.6rem .68rem;border:1px solid var(--sin-border);border-radius:.6rem;background:var(--sin-canvas);display:grid;gap:.16rem}
+.preview-kpi-card strong{font-size:1.18rem;font-weight:760;letter-spacing:-.025em;color:var(--sin-accent-text);font-variant-numeric:tabular-nums}
+.preview-kpi-card span{font-size:.75rem;color:var(--sin-muted)}
+.preview-form{display:grid;gap:.45rem;padding:.6rem;border:1px solid var(--sin-border);border-radius:.6rem;background:var(--sin-canvas)}
+.preview-field{display:grid;gap:.16rem}
+.preview-field span{font-size:.75rem;font-weight:650;color:var(--sin-muted)}
+.preview-input{min-height:1.9rem;padding:.24rem .5rem;border:1px solid var(--sin-input-border,#8c9bbb);border-radius:.42rem;background:var(--sin-surface);color:var(--sin-muted);font-size:.78rem;display:flex;align-items:center}
+.preview-btn{display:inline-flex;align-items:center;justify-self:start;padding:.32rem .72rem;border-radius:.45rem;background:var(--sin-accent,#6138d1);color:#fff;font-size:.76rem;font-weight:700}
+.preview-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:.35rem}
+.preview-search{flex:1;min-width:8rem;min-height:1.85rem;padding:.2rem .55rem;border:1px solid var(--sin-input-border,#8c9bbb);border-radius:.45rem;background:var(--sin-canvas);color:var(--sin-muted);font-size:.76rem;display:flex;align-items:center}
+.preview-pill{display:inline-flex;align-items:center;padding:.14rem .48rem;border-radius:999px;border:1px solid var(--sin-border);background:var(--sin-accent-surface);color:var(--sin-accent-text);font-size:.71rem;font-weight:690;white-space:nowrap}
+.preview-table-wrap{overflow:auto;border:1px solid var(--sin-border);border-radius:.55rem;background:var(--sin-canvas)}
+.preview-table{width:100%;border-collapse:collapse;font-size:.78rem}
+.preview-table th,.preview-table td{text-align:left;padding:.4rem .55rem;border-bottom:1px solid var(--sin-border)}
+.preview-table th{font-size:.72rem;color:var(--sin-muted);font-weight:720;background:color-mix(in srgb,var(--sin-accent-surface) 32%,transparent)}
+.preview-table tr:last-child td{border-bottom:0}
+.preview-split{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.85fr);gap:.55rem}
+.canvas-frame.is-phone .preview-split{grid-template-columns:minmax(0,1fr)}
+.preview-detail-card{padding:.62rem;border:1px solid var(--sin-border);border-radius:.55rem;background:var(--sin-canvas);display:grid;gap:.35rem}
+.preview-detail-card h4{margin:0;font-size:.84rem;font-weight:730}
+.preview-detail-dl{display:grid;gap:.24rem;margin:0;font-size:.76rem}
+.preview-detail-dl div{display:flex;justify-content:space-between;gap:.4rem;border-bottom:1px solid color-mix(in srgb,var(--sin-border) 55%,transparent);padding-bottom:.16rem}
+.preview-detail-dl dt{color:var(--sin-muted);font-weight:630}
+.preview-detail-dl dd{margin:0;font-weight:620;text-align:right}
+.preview-queue{display:grid;gap:.4rem}
+.preview-queue-row{padding:.52rem .62rem;border:1px solid var(--sin-border);border-radius:.55rem;background:var(--sin-canvas);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.4rem}
+.preview-queue-row strong{font-size:.82rem;font-weight:680}
+.preview-chart{display:grid;gap:.45rem;padding:.6rem;border:1px solid var(--sin-border);border-radius:.55rem;background:var(--sin-canvas)}
+.preview-chart svg{width:100%;height:auto;display:block}
+.preview-chart-legend{display:flex;flex-wrap:wrap;gap:.45rem .85rem;font-size:.74rem;color:var(--sin-muted)}
+.preview-chart-legend span{display:inline-flex;align-items:center;gap:.3rem}
+.preview-chart-legend i{display:inline-block;width:.65rem;height:.65rem;border-radius:2px}
+.preview-dashboard-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:.55rem}
+.preview-widget{padding:.55rem;border:1px solid var(--sin-border);border-radius:.55rem;background:var(--sin-canvas);display:grid;gap:.4rem}
+.preview-widget h4{margin:0;font-size:.8rem;font-weight:720}
 
 .json-pane{min-width:0;border:1px solid var(--sin-border);border-radius:.9rem;background:var(--builder-panel-bg);padding:.9rem;display:grid;gap:.75rem}
 .json-pane-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.45rem}
@@ -264,6 +306,15 @@ export function renderBuilderPage({ starters = [], initialDraft = null, showcase
     '<button type="button" data-theme-mode="light" aria-pressed="true">Light</button>' +
     '<button type="button" data-theme-mode="dark" aria-pressed="false">Dark</button>' +
     '</div>' +
+    '<label class="toolbar-label" for="builder-theme-preset">Preset</label>' +
+    '<select id="builder-theme-preset" class="builder-select">' +
+    '<option value="default">Sintheto Violet</option>' +
+    '<option value="northline">Northline Indigo</option>' +
+    '<option value="facilities">Facilities Teal</option>' +
+    '<option value="service-desk">Service Desk Blue</option>' +
+    '<option value="editorial">Resource Editorial</option>' +
+    '<option value="midnight">Midnight Dark</option>' +
+    '</select>' +
     '</div>' +
 
     '<div class="toolbar-group">' +

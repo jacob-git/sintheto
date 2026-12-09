@@ -86,4 +86,10 @@ test('Visual Studio Builder serves three-pane workspace, starter payloads, and d
   assert.match(js, /pruneRemovedEntityField/);
   assert.match(js, /pruneRemovedWorkflowState/);
   assert.match(js, /On create routing rules/);
+  assert.match(html, /id="builder-theme-preset"/);
+  assert.match(html, /\.preview-kpi-grid/);
+  assert.match(html, /\.preview-chart/);
+  assert.match(js, /THEME_PRESETS/);
+  assert.match(js, /renderSvgChart/);
+  assert.match(js, /renderBlockPreview/);
 });

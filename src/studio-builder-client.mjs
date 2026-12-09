@@ -35,6 +35,41 @@ const workflowsPanelEl = document.getElementById('builder-workflows-panel');
 const viewButtons = [...document.querySelectorAll('[data-view-mode]')];
 const deviceButtons = [...document.querySelectorAll('[data-device-mode]')];
 const themeButtons = [...document.querySelectorAll('[data-theme-mode]')];
+const themePresetSelect = document.getElementById('builder-theme-preset');
+
+const THEME_PRESETS = {
+  default: {
+    canvas: '#fcfbfe', surface: '#ffffff', text: '#211b34', muted: '#5a5072',
+    border: '#e1d9ee', inputBorder: '#7d6ca0', accent: '#6138d1',
+    accentSurface: '#f2ecfc', accentText: '#492aa6', font: 'system-ui,-apple-system,sans-serif'
+  },
+  northline: {
+    canvas: '#eef2f8', surface: '#ffffff', text: '#18243a', muted: '#45546b',
+    border: '#d3ddec', inputBorder: '#64748b', accent: '#4338ca',
+    accentSurface: '#e6eaff', accentText: '#312e81', font: 'system-ui,-apple-system,sans-serif'
+  },
+  facilities: {
+    canvas: '#f0f7f7', surface: '#ffffff', text: '#102c31', muted: '#3e5c60',
+    border: '#c9dfe1', inputBorder: '#5c7e85', accent: '#006b68',
+    accentSurface: '#dcf2ee', accentText: '#07524e', font: 'Avenir Next,Segoe UI,sans-serif'
+  },
+  'service-desk': {
+    canvas: '#f5f2ed', surface: '#ffffff', text: '#213047', muted: '#49596e',
+    border: '#e0d9cf', inputBorder: '#66758a', accent: '#1456a0',
+    accentSurface: '#e3edf8', accentText: '#164777', font: 'system-ui,-apple-system,sans-serif'
+  },
+  editorial: {
+    canvas: '#faf8f2', surface: '#ffffff', text: '#2b2418', muted: '#5c5240',
+    border: '#e2dac8', inputBorder: '#7d7057', accent: '#7a5311',
+    accentSurface: '#f4ead4', accentText: '#5d3e0a', font: 'Iowan Old Style,Palatino Linotype,Georgia,serif'
+  },
+  midnight: {
+    dark: true,
+    canvas: '#121626', surface: '#1a2138', text: '#f1f4ff', muted: '#b5c0dc',
+    border: '#344162', inputBorder: '#6c7fa3', accent: '#b6a8ff',
+    accentSurface: '#2c2452', accentText: '#dcd2ff', font: 'system-ui,-apple-system,sans-serif'
+  }
+};
 
 function clone(value) {
   return structuredClone(value);
@@ -81,6 +116,7 @@ const state = {
   viewMode: 'split',
   deviceMode: 'desktop',
   themeMode: 'light',
+  themePreset: 'default',
   undoStack: [],
   redoStack: [],
   dragSource: null
@@ -857,7 +893,7 @@ function renderBlockList(blocks, containerPath) {
     card.appendChild(head);
 
     const summary = summarizeBlock(block);
-    if (summary) {
+    if (summary && !['text', 'content-page', 'operations-overview'].includes(block.type)) {
       const p = document.createElement('p');
       p.className = 'canvas-block-summary';
       p.textContent = summary;
@@ -866,9 +902,12 @@ function renderBlockList(blocks, containerPath) {
 
     if (block.type === 'layout') {
       const childWrap = document.createElement('div');
-      childWrap.className = 'canvas-block-children';
+      childWrap.className = 'canvas-block-children' + (block.mode === 'regions' ? ' preview-regions' : '');
       childWrap.appendChild(renderBlockList(Array.isArray(block.blocks) ? block.blocks : [], path));
       card.appendChild(childWrap);
+    } else {
+      const previewEl = renderBlockPreview(block);
+      if (previewEl) card.appendChild(previewEl);
     }
 
     stack.appendChild(card);
@@ -931,11 +970,488 @@ function renderPagesRail() {
   }
 }
 
-function renderCanvas() {
-  const activePage = getActivePage();
+const CHART_COLORS = ['#6138d1', '#0d9488', '#d97706', '#2563eb', '#be185d', '#475569'];
+
+function renderSvgChart(kind, labels, values) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const wrap = document.createElement('div');
+  wrap.className = 'preview-chart';
+
+  const items = labels.length ? labels.map((lbl, idx) => ({
+    label: lbl,
+    value: values[idx] ?? 2,
+    color: CHART_COLORS[idx % CHART_COLORS.length]
+  })) : [{ label: 'Total', value: 4, color: CHART_COLORS[0] }];
+  const maxVal = Math.max(1, ...items.map(i => i.value));
+
+  const svg = document.createElementNS(ns, 'svg');
+  if (kind === 'donut') {
+    svg.setAttribute('viewBox', '0 0 220 110');
+    svg.setAttribute('aria-label', 'Donut chart preview');
+    const total = Math.max(1, items.reduce((sum, i) => sum + i.value, 0));
+    const r = 36;
+    const circ = 2 * Math.PI * r;
+    let offset = 0;
+    for (const item of items) {
+      const dash = (item.value / total) * circ;
+      const circle = document.createElementNS(ns, 'circle');
+      circle.setAttribute('cx', '110');
+      circle.setAttribute('cy', '55');
+      circle.setAttribute('r', String(r));
+      circle.setAttribute('fill', 'none');
+      circle.setAttribute('stroke', item.color);
+      circle.setAttribute('stroke-width', '18');
+      circle.setAttribute('stroke-dasharray', dash.toFixed(2) + ' ' + circ.toFixed(2));
+      circle.setAttribute('stroke-dashoffset', (-offset).toFixed(2));
+      circle.setAttribute('transform', 'rotate(-90 110 55)');
+      svg.appendChild(circle);
+      offset += dash;
+    }
+  } else if (kind === 'horizontalBar') {
+    const h = Math.max(70, items.length * 24 + 12);
+    svg.setAttribute('viewBox', '0 0 280 ' + h);
+    svg.setAttribute('aria-label', 'Horizontal bar chart preview');
+    items.forEach((item, idx) => {
+      const y = 8 + idx * 24;
+      const barW = Math.max(12, Math.round((item.value / maxVal) * 165));
+      const rect = document.createElementNS(ns, 'rect');
+      rect.setAttribute('x', '90');
+      rect.setAttribute('y', String(y));
+      rect.setAttribute('width', String(barW));
+      rect.setAttribute('height', '15');
+      rect.setAttribute('rx', '3');
+      rect.setAttribute('fill', item.color);
+      const lbl = document.createElementNS(ns, 'text');
+      lbl.setAttribute('x', '4');
+      lbl.setAttribute('y', String(y + 11));
+      lbl.setAttribute('font-size', '10');
+      lbl.setAttribute('fill', 'currentColor');
+      lbl.textContent = item.label.slice(0, 14);
+      const val = document.createElementNS(ns, 'text');
+      val.setAttribute('x', String(96 + barW));
+      val.setAttribute('y', String(y + 11));
+      val.setAttribute('font-size', '10');
+      val.setAttribute('fill', 'currentColor');
+      val.textContent = String(item.value);
+      svg.append(rect, lbl, val);
+    });
+  } else {
+    svg.setAttribute('viewBox', '0 0 280 112');
+    svg.setAttribute('aria-label', 'Bar chart preview');
+    const slotW = 240 / items.length;
+    const barW = Math.min(44, Math.max(18, slotW - 14));
+    items.forEach((item, idx) => {
+      const x = 20 + idx * slotW + (slotW - barW) / 2;
+      const barH = Math.max(10, Math.round((item.value / maxVal) * 70));
+      const y = 86 - barH;
+      const rect = document.createElementNS(ns, 'rect');
+      rect.setAttribute('x', String(x));
+      rect.setAttribute('y', String(y));
+      rect.setAttribute('width', String(barW));
+      rect.setAttribute('height', String(barH));
+      rect.setAttribute('rx', '4');
+      rect.setAttribute('fill', item.color);
+      const val = document.createElementNS(ns, 'text');
+      val.setAttribute('x', String(x + barW / 2));
+      val.setAttribute('y', String(y - 4));
+      val.setAttribute('text-anchor', 'middle');
+      val.setAttribute('font-size', '10');
+      val.setAttribute('fill', 'currentColor');
+      val.textContent = String(item.value);
+      const lbl = document.createElementNS(ns, 'text');
+      lbl.setAttribute('x', String(x + barW / 2));
+      lbl.setAttribute('y', '102');
+      lbl.setAttribute('text-anchor', 'middle');
+      lbl.setAttribute('font-size', '9');
+      lbl.setAttribute('fill', 'currentColor');
+      lbl.textContent = item.label.slice(0, 10);
+      svg.append(rect, val, lbl);
+    });
+  }
+  wrap.appendChild(svg);
+
+  const legend = document.createElement('div');
+  legend.className = 'preview-chart-legend';
+  for (const item of items) {
+    const entry = document.createElement('span');
+    const dot = document.createElement('i');
+    dot.style.background = item.color;
+    const txt = document.createTextNode(item.label + ' (' + item.value + ')');
+    entry.append(dot, txt);
+    legend.appendChild(entry);
+  }
+  wrap.appendChild(legend);
+  return wrap;
+}
+
+function sampleFieldValue(field, rowIndex) {
+  if (!field) return 'Sample';
+  const curSymbols = { USD: '$', EUR: 'EUR ', GBP: 'GBP ' };
+  if (field.type === 'boolean') return rowIndex % 2 === 0 ? 'Yes' : 'No';
+  if (field.type === 'number') {
+    const val = (rowIndex + 1) * 1450;
+    return field.currency ? (curSymbols[field.currency] || '') + val.toLocaleString('en-US') : String(val);
+  }
+  if (field.type === 'date') return '2026-12-1' + (rowIndex + 1);
+  if (field.type === 'time') return '0' + (8 + rowIndex) + ':30';
+  if (field.type === 'reference') return 'REC-00' + (rowIndex + 1);
+  return (field.label || field.id) + ' ' + (rowIndex + 1);
+}
+
+function makeSampleTable(columns, fieldsById) {
+  const wrap = document.createElement('div');
+  wrap.className = 'preview-table-wrap';
+  const table = document.createElement('table');
+  table.className = 'preview-table';
+  const thead = document.createElement('thead');
+  const headRow = document.createElement('tr');
+  for (const col of columns) {
+    const th = document.createElement('th');
+    th.textContent = fieldsById?.get(col)?.label || col;
+    headRow.appendChild(th);
+  }
+  thead.appendChild(headRow);
+  const tbody = document.createElement('tbody');
+  for (let r = 0; r < 2; r++) {
+    const tr = document.createElement('tr');
+    for (const col of columns) {
+      const td = document.createElement('td');
+      td.textContent = sampleFieldValue(fieldsById?.get(col), r);
+      tr.appendChild(td);
+    }
+    tbody.appendChild(tr);
+  }
+  table.append(thead, tbody);
+  wrap.appendChild(table);
+  return wrap;
+}
+
+function renderBlockPreview(block) {
+  if (!block) return null;
+  const wrap = document.createElement('div');
+  wrap.className = 'preview-body';
+  const entities = blueprint.entities ?? [];
+  const workflows = collectWorkflows(blueprint).map(entry => entry.block);
+
+  switch (block.type) {
+    case 'text': {
+      const p = document.createElement('p');
+      p.className = 'preview-copy';
+      p.textContent = block.body || '';
+      wrap.appendChild(p);
+      return wrap;
+    }
+
+    case 'content-page': {
+      const p = document.createElement('p');
+      p.className = 'preview-copy';
+      p.textContent = block.body || '';
+      wrap.appendChild(p);
+      for (const sec of (block.sections ?? []).slice(0, 2)) {
+        const card = document.createElement('div');
+        card.className = 'preview-detail-card';
+        const h4 = document.createElement('h4');
+        h4.textContent = sec.heading;
+        const body = document.createElement('p');
+        body.className = 'preview-copy';
+        body.textContent = sec.body;
+        card.append(h4, body);
+        wrap.appendChild(card);
+      }
+      return wrap;
+    }
+
+    case 'entity-form':
+    case 'form': {
+      const ent = entities.find(e => e.id === block.entity);
+      if (block.intro) {
+        const intro = document.createElement('p');
+        intro.className = 'preview-copy';
+        intro.textContent = block.intro;
+        wrap.appendChild(intro);
+      }
+      const form = document.createElement('div');
+      form.className = 'preview-form';
+      for (const f of (ent?.fields ?? []).slice(0, 4)) {
+        const fld = document.createElement('div');
+        fld.className = 'preview-field';
+        const lbl = document.createElement('span');
+        lbl.textContent = f.label + (f.required ? ' *' : '');
+        const inp = document.createElement('div');
+        inp.className = 'preview-input';
+        inp.textContent = f.type === 'boolean' ? '[ ] Yes / No'
+          : f.type === 'date' ? 'YYYY-MM-DD'
+          : f.type === 'reference' ? 'Select ' + f.target + '...'
+          : f.currency ? f.currency + ' amount'
+          : 'Enter ' + f.label.toLowerCase();
+        fld.append(lbl, inp);
+        form.appendChild(fld);
+      }
+      const btn = document.createElement('span');
+      btn.className = 'preview-btn';
+      btn.textContent = 'Save record';
+      form.appendChild(btn);
+      wrap.appendChild(form);
+      return wrap;
+    }
+
+    case 'entity-list': {
+      const ent = entities.find(e => e.id === block.entity);
+      const fieldMap = new Map((ent?.fields ?? []).map(f => [f.id, f]));
+      if (block.search?.length || block.filters?.length || block.portability) {
+        const bar = document.createElement('div');
+        bar.className = 'preview-toolbar';
+        if (block.search?.length) {
+          const search = document.createElement('div');
+          search.className = 'preview-search';
+          search.textContent = 'Search ' + block.search.join(', ') + '...';
+          bar.appendChild(search);
+        }
+        if (block.filters?.length) {
+          const flt = document.createElement('span');
+          flt.className = 'preview-pill';
+          flt.textContent = 'Filters: ' + block.filters.length;
+          bar.appendChild(flt);
+        }
+        if (block.portability) {
+          const csv = document.createElement('span');
+          csv.className = 'preview-pill';
+          csv.textContent = 'CSV export / import';
+          bar.appendChild(csv);
+        }
+        wrap.appendChild(bar);
+      }
+      wrap.appendChild(makeSampleTable(block.columns ?? [], fieldMap));
+      return wrap;
+    }
+
+    case 'browse-detail': {
+      const ent = entities.find(e => e.id === block.entity);
+      const fieldMap = new Map((ent?.fields ?? []).map(f => [f.id, f]));
+      const split = document.createElement('div');
+      split.className = 'preview-split';
+      split.appendChild(makeSampleTable(block.list?.columns ?? [], fieldMap));
+      const detail = document.createElement('div');
+      detail.className = 'preview-detail-card';
+      const h4 = document.createElement('h4');
+      h4.textContent = block.detail?.heading || 'Selected record';
+      const dl = document.createElement('dl');
+      dl.className = 'preview-detail-dl';
+      const detailIds = block.detail?.fields?.length ? block.detail.fields : (ent?.fields ?? []).slice(0, 4).map(f => f.id);
+      for (const fid of detailIds) {
+        const f = fieldMap.get(fid);
+        const row = document.createElement('div');
+        const dt = document.createElement('dt');
+        dt.textContent = f?.label || fid;
+        const dd = document.createElement('dd');
+        dd.textContent = sampleFieldValue(f, 0);
+        row.append(dt, dd);
+        dl.appendChild(row);
+      }
+      detail.append(h4, dl);
+      split.appendChild(detail);
+      wrap.appendChild(split);
+      return wrap;
+    }
+
+    case 'workflow': {
+      if (block.queueFilters || block.deadline) {
+        const bar = document.createElement('div');
+        bar.className = 'preview-toolbar';
+        if (block.queueFilters) {
+          const search = document.createElement('div');
+          search.className = 'preview-search';
+          search.textContent = 'Search requests & filter status...';
+          bar.appendChild(search);
+        }
+        if (block.deadline) {
+          const sla = document.createElement('span');
+          sla.className = 'preview-pill';
+          sla.textContent = 'SLA: ' + block.deadline.hours + 'h';
+          bar.appendChild(sla);
+        }
+        wrap.appendChild(bar);
+      }
+      const q = document.createElement('div');
+      q.className = 'preview-queue';
+      const states = (block.states ?? []).slice(0, 2);
+      states.forEach((st, idx) => {
+        const row = document.createElement('div');
+        row.className = 'preview-queue-row';
+        const left = document.createElement('strong');
+        left.textContent = (block.fieldLabel || 'Item') + ' #' + (101 + idx);
+        const right = document.createElement('div');
+        right.className = 'preview-toolbar';
+        const pill = document.createElement('span');
+        pill.className = 'preview-pill';
+        pill.textContent = st.label;
+        right.appendChild(pill);
+        const firstDec = (block.decisionActions ?? []).find(a => a.from === st.id);
+        if (firstDec) {
+          const act = document.createElement('span');
+          act.className = 'preview-btn';
+          act.textContent = firstDec.label;
+          right.appendChild(act);
+        }
+        row.append(left, right);
+        q.appendChild(row);
+      });
+      wrap.appendChild(q);
+      return wrap;
+    }
+
+    case 'workflow-intake': {
+      const wf = workflows.find(w => w.id === block.source);
+      const form = document.createElement('div');
+      form.className = 'preview-form';
+      const fld = document.createElement('div');
+      fld.className = 'preview-field';
+      const lbl = document.createElement('span');
+      lbl.textContent = wf?.fieldLabel || 'Request title *';
+      const inp = document.createElement('div');
+      inp.className = 'preview-input';
+      inp.textContent = 'Enter request details...';
+      fld.append(lbl, inp);
+      form.appendChild(fld);
+      for (const nf of (wf?.numberFields ?? []).slice(0, 2)) {
+        const nfWrap = document.createElement('div');
+        nfWrap.className = 'preview-field';
+        const nfLbl = document.createElement('span');
+        nfLbl.textContent = nf.label;
+        const nfInp = document.createElement('div');
+        nfInp.className = 'preview-input';
+        nfInp.textContent = '0';
+        nfWrap.append(nfLbl, nfInp);
+        form.appendChild(nfWrap);
+      }
+      const btn = document.createElement('span');
+      btn.className = 'preview-btn';
+      btn.textContent = 'Submit request';
+      form.appendChild(btn);
+      wrap.appendChild(form);
+      return wrap;
+    }
+
+    case 'records': {
+      wrap.appendChild(makeSampleTable(block.columns?.length ? block.columns : ['id', 'text', 'state']));
+      return wrap;
+    }
+
+    case 'operations-overview': {
+      if (block.eyebrow) {
+        const eb = document.createElement('p');
+        eb.className = 'preview-eyebrow';
+        eb.textContent = block.eyebrow;
+        wrap.appendChild(eb);
+      }
+      if (block.body) {
+        const body = document.createElement('p');
+        body.className = 'preview-copy';
+        body.textContent = block.body;
+        wrap.appendChild(body);
+      }
+      const grid = document.createElement('div');
+      grid.className = 'preview-kpi-grid';
+      const curSymbols = { USD: '$', EUR: 'EUR ', GBP: 'GBP ' };
+      (block.metrics ?? []).forEach((m, idx) => {
+        const card = document.createElement('div');
+        card.className = 'preview-kpi-card';
+        const val = document.createElement('strong');
+        val.textContent = m.currency ? (curSymbols[m.currency] || '') + ((idx + 1) * 4250).toLocaleString('en-US')
+          : m.sum ? String((idx + 2) * 140)
+          : String((idx + 1) * 6);
+        const lbl = document.createElement('span');
+        lbl.textContent = m.label + (m.page ? ' ->' : '');
+        card.append(val, lbl);
+        grid.appendChild(card);
+      });
+      wrap.appendChild(grid);
+      if (block.links?.length) {
+        const bar = document.createElement('div');
+        bar.className = 'preview-toolbar';
+        for (const lnk of block.links) {
+          const a = document.createElement('span');
+          a.className = 'preview-pill';
+          a.textContent = lnk.label;
+          bar.appendChild(a);
+        }
+        wrap.appendChild(bar);
+      }
+      return wrap;
+    }
+
+    case 'chart': {
+      const wf = workflows.find(w => w.id === block.data);
+      const labels = (wf?.states ?? []).map(s => s.label);
+      const vals = labels.map((_, idx) => 8 - (idx % 4) * 2);
+      wrap.appendChild(renderSvgChart(block.kind || 'bar', labels, vals));
+      return wrap;
+    }
+
+    case 'table': {
+      const cols = (block.columns ?? []).map(c => c.key);
+      const map = new Map((block.columns ?? []).map(c => [c.key, { label: c.label, type: 'text' }]));
+      wrap.appendChild(makeSampleTable(cols.length ? cols : ['text', 'state'], map));
+      return wrap;
+    }
+
+    case 'dashboard': {
+      const grid = document.createElement('div');
+      grid.className = 'preview-dashboard-grid';
+      for (const w of (block.widgets ?? []).slice(0, 4)) {
+        const card = document.createElement('div');
+        card.className = 'preview-widget';
+        const h4 = document.createElement('h4');
+        h4.textContent = w.title || w.id;
+        card.appendChild(h4);
+        const ds = (block.datasets ?? []).find(d => d.id === w.dataset);
+        const wf = workflows.find(item => item.id === ds?.workflow);
+        if (w.type === 'chart') {
+          const labels = (wf?.states ?? []).map(s => s.label);
+          card.appendChild(renderSvgChart(w.kind || 'bar', labels, labels.map((_, i) => 6 - i)));
+        } else {
+          card.appendChild(makeSampleTable(['text', 'state']));
+        }
+        grid.appendChild(card);
+      }
+      wrap.appendChild(grid);
+      return wrap;
+    }
+
+    case 'connector-table': {
+      wrap.appendChild(makeSampleTable(block.columns?.length ? block.columns : ['item', 'status']));
+      return wrap;
+    }
+
+    default:
+      return null;
+  }
+}
+
+function applyCanvasTheme() {
+  const preset = THEME_PRESETS[state.themePreset] || THEME_PRESETS.default;
+  const dark = state.themeMode === 'dark';
+  const activeTokens = dark ? THEME_PRESETS.midnight : preset;
   canvasFrameEl.className = 'canvas-frame ' +
     (state.deviceMode === 'phone' ? 'is-phone ' : '') +
-    (state.themeMode === 'dark' ? 'is-dark' : 'is-light');
+    (dark ? 'is-dark' : 'is-light');
+  canvasFrameEl.style.setProperty('--sin-canvas', activeTokens.canvas);
+  canvasFrameEl.style.setProperty('--sin-surface', activeTokens.surface);
+  canvasFrameEl.style.setProperty('--sin-text', activeTokens.text);
+  canvasFrameEl.style.setProperty('--sin-muted', activeTokens.muted);
+  canvasFrameEl.style.setProperty('--sin-border', activeTokens.border);
+  canvasFrameEl.style.setProperty('--sin-input-border', activeTokens.inputBorder);
+  canvasFrameEl.style.setProperty('--sin-accent', activeTokens.accent);
+  canvasFrameEl.style.setProperty('--sin-accent-surface', activeTokens.accentSurface);
+  canvasFrameEl.style.setProperty('--sin-accent-text', activeTokens.accentText);
+  canvasFrameEl.style.background = activeTokens.canvas;
+  canvasFrameEl.style.color = activeTokens.text;
+  canvasFrameEl.style.fontFamily = preset.font;
+}
+
+function renderCanvas() {
+  const activePage = getActivePage();
+  applyCanvasTheme();
 
   canvasContentEl.textContent = '';
 
@@ -2573,6 +3089,7 @@ function renderToolbarControls() {
   for (const btn of themeButtons) {
     btn.setAttribute('aria-pressed', String(btn.dataset.themeMode === state.themeMode));
   }
+  if (themePresetSelect) themePresetSelect.value = state.themePreset;
 }
 
 function renderAll() {
@@ -2628,7 +3145,20 @@ for (const btn of deviceButtons) {
 for (const btn of themeButtons) {
   btn.addEventListener('click', () => {
     state.themeMode = btn.dataset.themeMode;
+    if (state.themeMode === 'light' && state.themePreset === 'midnight') {
+      state.themePreset = 'default';
+    }
     renderAll();
+  });
+}
+
+if (themePresetSelect) {
+  themePresetSelect.addEventListener('change', () => {
+    state.themePreset = themePresetSelect.value;
+    if (state.themePreset === 'midnight') state.themeMode = 'dark';
+    else if (state.themeMode === 'dark') state.themeMode = 'light';
+    renderAll();
+    setStatus('Applied ' + state.themePreset + ' preview theme.');
   });
 }
 
