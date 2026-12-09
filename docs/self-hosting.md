@@ -67,6 +67,10 @@ starting with an empty one. Managed hosting can use
 
 See [host sign-in and sessions](host-sessions.md) before enabling protected apps.
 
+## Reverse proxy deployments (`publicOrigin`) and container kit
+
+When embedding or running Sintheto behind TLS termination (such as Caddy or Nginx), pass `publicOrigin: 'https://ops.example.com'` to `createAppServer` so Sintheto accepts requests matching that external `Host` and `Origin` alongside loopback healthchecks on `127.0.0.1`. For a ready-to-run `Dockerfile`, `compose.yaml`, `/healthz` endpoint, audit sink, and upgrade script, see the [production self-hosting starter kit](../examples/self-hosting/README.md).
+
 Use [Studio](studio.md) for local editing and preview, or
 [dedicated tenant listeners](tenant-isolation.md) for host-provisioned
 workspaces. Embedded servers use the same local HTTP runtime as the CLI;

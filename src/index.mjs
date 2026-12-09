@@ -1,9 +1,10 @@
 // Public embedding entry point. Blueprints use JSON; only the host imports this API.
-export { createAppServer } from './server.mjs';
+export { attachAppRuntime, createAppServer } from './server.mjs';
 export { createBuiltinRegistry } from './capabilities/builtins.mjs';
 export { createCapabilityRegistry } from './registry.mjs';
 export { loadApps, validate as validateBlueprint } from './definition.mjs';
 export { bundleBlueprint, loadBlueprintSource, splitBlueprint } from './blueprint-files.mjs';
+export { fingerprint } from './fingerprint.mjs';
 export { createFileStorage } from './storage.mjs';
 export { measureReceiptUsage } from './receipts.mjs';
 export { approveRelease, checkRelease, checkRuntimeUpgrade, evaluateReleasePin, releaseDefinitions, releaseStatus, stageRelease } from './releases.mjs';
@@ -12,6 +13,7 @@ export { createStudioServer } from './studio.mjs';
 export { createTenantServer } from './tenant.mjs';
 export { startTenantProcess } from './tenant-process.mjs';
 export { createHostSessions } from './session.mjs';
+export { connectorError, defineConnector, invokeConnectorAsync } from './connectors.mjs';
 export { createConnectionStore, formatRecoveryGuidance, renderConnectionBanner } from './connections.mjs';
 export { mappingConversions, previewConnectorMapping, validateConnectorMapping } from './connector-mapping.mjs';
 export { createDeliveryQueue } from './delivery-jobs.mjs';

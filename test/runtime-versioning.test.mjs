@@ -111,13 +111,18 @@ test('checkRuntimeUpgrade and CLI check-upgrade verify older compatible releases
   const pub = cli('publish', drafts, '--release-dir', releases);
   assert.equal(pub.status, 0, pub.stderr);
 
-  // Simulate a ledger pinned on an older compatible patch release (0.0.0 vs current 0.0.1).
+  // Simulate a ledger pinned on an older compatible release for the current version line.
+  const pkg = JSON.parse(await readFile('package.json', 'utf8'));
+  const currentSemver = parseSemver(pkg.version);
+  const olderCompatible = currentSemver.patch > 0
+    ? `${currentSemver.major}.${currentSemver.minor}.${currentSemver.patch - 1}`
+    : `${currentSemver.major}.${currentSemver.minor}.0-canary.1`;
   const ledgerPath = join(releases, 'releases.json');
   const ledger = JSON.parse(await readFile(ledgerPath, 'utf8'));
   const oldPin = {
-    version: '0.0.0',
+    version: olderCompatible,
     catalog: ledger.releases[0].pin.catalog,
-    capabilities: ledger.releases[0].pin.capabilities.map(cap => ({ ...cap, version: '0.0.0' }))
+    capabilities: ledger.releases[0].pin.capabilities.map(cap => ({ ...cap, version: olderCompatible }))
   };
   const definitions = ledger.releases[0].definitions;
   const oldId = fingerprint({ definitions, pin: oldPin });
@@ -130,7 +135,7 @@ test('checkRuntimeUpgrade and CLI check-upgrade verify older compatible releases
   const okReport = JSON.parse(okCheck.stdout);
   assert.equal(okReport.ok, true);
   assert.equal(okReport.exactPinMatch, false);
-  assert.equal(okReport.pinnedRuntime, '0.0.0');
+  assert.equal(okReport.pinnedRuntime, olderCompatible);
   assert.equal(okReport.pinMode, 'semver');
 
   const strictCheck = cli('check-upgrade', '--release-dir', releases, '--strict-pin');
@@ -144,7 +149,6 @@ test('checkRuntimeUpgrade and CLI check-upgrade verify older compatible releases
   assert.equal(strictServe.status, 1);
   assert.match(strictServe.stderr, /strict pin mode/i);
 
-  const pkg = JSON.parse(await readFile('package.json', 'utf8'));
   const registry = createBuiltinRegistry();
   const report = await checkRuntimeUpgrade({ directory: releases, registry });
   assert.equal(report.ok, true);

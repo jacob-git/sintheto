@@ -99,6 +99,8 @@ test('one showcase serves four curated workspaces with independent fixtures and 
   assert.match(overview, /class="ops-breakdown" role="region" aria-label="Status breakdown"[\s\S]*class="ops-bar-segment"/);
   assert.match(overview, /class="ops-attention" aria-label="Needs attention"[\s\S]*Rugged tablets for the night shift/);
   assert.match(overview, /class="ops-breakdown ops-category-breakdown" role="region" aria-label="Breakdown by Department"/);
+  assert.match(overview, /\.workspace-app \.ops-actions\{[^}]*flex:0 1 auto;min-width:0;max-width:100%\}/);
+  assert.doesNotMatch(overview, /\.workspace-app \.ops-actions\{[^}]*flex:none/);
   assert.match(overview, /class="app-nav-count" data-alert="true">14<\/span>/);
   assert.match(overview, /href="\/northline\/register"[^>]*aria-label="Requests in register: 24 · Open Purchase register"/);
   assert.match(overview, /href="\/northline\/requests\?spend\.state=escalated-review"[^>]*aria-label="Escalated review: 4 · Filter in Review queue"/);

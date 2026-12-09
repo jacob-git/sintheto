@@ -1,0 +1,43 @@
+services:
+  sintheto:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      PORT: "3000"
+      HOST: "0.0.0.0"
+      SINTHETO_RELEASE_DIR: /data/releases
+      SINTHETO_DATA_DIR: /data/records
+      SINTHETO_AUDIT_DIR: /data/audit
+      SINTHETO_PUBLIC_ORIGIN: https://${SINTHETO_DOMAIN:-localhost}
+      # Set to "true" if your host policy forbids automatic SemVer patch/minor upgrades.
+      SINTHETO_STRICT_PIN: "false"
+    volumes:
+      - ./data/releases:/data/releases:ro
+      - ./data/records:/data/records
+      - ./data/audit:/data/audit
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 512m
+    cpus: "1.0"
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    depends_on:
+      - sintheto
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SINTHETO_DOMAIN: ${SINTHETO_DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:

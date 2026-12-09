@@ -310,10 +310,10 @@ export const workspaceCss = `
 .workspace-app .app-page-heading{margin-bottom:.9rem}
 .workspace-app h1{font-size:clamp(1.6rem,2.8vw,2.05rem);letter-spacing:-.03em}
 .workspace-app .ops-hero{display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:.85rem 1.5rem;padding:0 0 1.1rem;border:0;border-bottom:1px solid var(--sin-border);border-radius:0;background:none;box-shadow:none}
-.workspace-app .ops-hero-copy{min-width:0;flex:1 1 22rem}
+.workspace-app .ops-hero-copy{min-width:0;flex:1 1 18rem;max-width:100%}
 .workspace-app .ops-hero h2{max-width:34ch;font-size:clamp(1.15rem,1.9vw,1.42rem);letter-spacing:-.022em}
 .workspace-app .ops-hero p{font-size:.9rem;margin:.3rem 0 0}
-.workspace-app .ops-actions{margin-top:0;flex:none}
+.workspace-app .ops-actions{margin-top:0;flex:0 1 auto;min-width:0;max-width:100%}
 @media(max-width:790px){
  .workspace-app{display:block}
  .workspace-rail{position:static;height:auto;padding:.85rem var(--gutter) .75rem;border-inline-end:0;border-bottom:1px solid var(--sin-border)}

@@ -1,6 +1,6 @@
 # Flagship integration spec: Northline Spend Desk to external ERP
 
-**Status:** Design specification ready for pilot review (`SIN-701`) and live test-account verification (`SIN-706`). Runtime building blocks (`SIN-702` through `SIN-705`, `SIN-707`, `SIN-708`) are implemented and tested locally against HTTP fixtures.
+**Status:** Reference HTTP connector pack available in [examples/webhook-connector](../examples/webhook-connector/README.md); ready for pilot review (`SIN-701`) and live staging test-account verification (`SIN-706`). Runtime building blocks (`SIN-702` through `SIN-705`, `SIN-707`, `SIN-708`) are implemented and tested locally against HTTP fixtures.
 
 ## 1. Handoff summary (`SIN-701`)
 

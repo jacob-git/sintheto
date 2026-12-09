@@ -85,6 +85,22 @@ function validateTimeout(value, label) {
   }
   return value;
 }
+function parsePublicOrigin(value) {
+  if (value === undefined) return null;
+  if (typeof value !== 'string' || !value.trim()) {
+    throw new TypeError('publicOrigin must be a non-empty http:// or https:// origin string.');
+  }
+  let parsed;
+  try { parsed = new URL(value.trim()); }
+  catch { throw new TypeError('publicOrigin must be a valid URL origin.'); }
+  if (!['http:', 'https:'].includes(parsed.protocol)) {
+    throw new TypeError('publicOrigin must use http:// or https://.');
+  }
+  if (parsed.username || parsed.password || parsed.search || parsed.hash || parsed.pathname !== '/') {
+    throw new TypeError('publicOrigin must be an origin without path, query, fragment, or credentials.');
+  }
+  return Object.freeze({ origin: parsed.origin, host: parsed.host });
+}
 async function form(req, limit, signal) {
   if (signal?.aborted) throw abortError(signal);
   if (Number(req.headers['content-length']) > limit) return null;
@@ -111,10 +127,11 @@ export function createAppServer(options) {
 
 export function attachAppRuntime(server, { directory, dataDirectory, registry = createBuiltinRegistry(), assets = new Map(), workflow = {}, theme, renderers, storage = createFileStorage(dataDirectory),
   registryForApp = () => registry, appThemes = {}, getDefinitions = () => loadApps(directory, registry, { registryForApp }),
-  previewReview, reviewPath = previewPath, appPrefix = '', studioRoutes, mountStudio, sharedBlueprints = [],
+  previewReview, reviewPath = previewPath, appPrefix = '', publicOrigin, studioRoutes, mountStudio, sharedBlueprints = [],
   authenticate, requireIdentity = false, maxRequests = Infinity, requestTimeoutMs = Infinity, workerTimeoutMs = Infinity, writeAudit, onDiagnostic }) {
   requestTimeoutMs = validateTimeout(requestTimeoutMs, 'requestTimeoutMs');
   workerTimeoutMs = validateTimeout(workerTimeoutMs, 'workerTimeoutMs');
+  const normalizedPublicOrigin = parsePublicOrigin(publicOrigin);
   if (onDiagnostic !== undefined && typeof onDiagnostic !== 'function') throw new TypeError('onDiagnostic must be a function');
   const report = event => {
     try { Promise.resolve(onDiagnostic(Object.freeze(event))).catch(() => {}); }
@@ -196,15 +213,23 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
     try {
       const host = req.headers.host;
       const port = server.address()?.port;
-      if (![('127.0.0.1:' + port), ('localhost:' + port)].includes(host)) {
-        return problem(res, 400, 'Use the local server URL.');
+      const allowedHosts = new Map([
+        ['127.0.0.1:' + port, 'http://127.0.0.1:' + port],
+        ['localhost:' + port, 'http://localhost:' + port]
+      ]);
+      if (normalizedPublicOrigin) {
+        allowedHosts.set(normalizedPublicOrigin.host, normalizedPublicOrigin.origin);
+      }
+      const expectedOrigin = allowedHosts.get(host);
+      if (!expectedOrigin) {
+        return problem(res, 400, normalizedPublicOrigin ? 'Use the configured server URL.' : 'Use the local server URL.');
       }
       if (req.method !== 'GET' && req.method !== 'POST') {
         res.setHeader('allow', 'GET, POST');
         return problem(res, 405, 'Method not supported.');
       }
-      const url = new URL(req.url, 'http://' + host);
-      if (url.origin !== 'http://' + host) return problem(res, 400, 'Invalid request URL.');
+      const url = new URL(req.url, expectedOrigin);
+      if (url.origin !== expectedOrigin) return problem(res, 400, 'Invalid request URL.');
       const isAsset = req.method === 'GET' && assets.has(url.pathname);
       const actor = authenticate && (!isAsset || requireIdentity)
         ? checkedActor(await raceSignal(authenticate(req, { signal: controller.signal }), controller.signal))
@@ -346,7 +371,7 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
       const intakePage = block.type === 'workflow' && !actionSegments.length && block.intakePage ?
         appPages(app).find(candidate => candidate.id === block.intakePage) : undefined;
       observedAction = block.id;
-      if (req.headers.origin !== 'http://' + host) return problem(res, 403, 'Submit from the app page.', safeGet);
+      if (req.headers.origin !== expectedOrigin) return problem(res, 403, 'Submit from the app page.', safeGet);
       const search = block.type === 'entity-list' ? entityListReturnQuery(block, url.searchParams)
         : block.type === 'workflow' ? workflowReturnQuery(block, url.searchParams, actionSegments.length > 0) : '';
       const returnPage = intakePage ?? page;

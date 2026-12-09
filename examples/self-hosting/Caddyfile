@@ -1,0 +1,4 @@
+{$SINTHETO_DOMAIN:localhost} {
+	encode gzip
+	reverse_proxy sintheto:3000
+}
