@@ -5,6 +5,7 @@ type: software
 authors:
   - given-names: "Jacob"
     family-names: "George"
+    orcid: "https://orcid.org/0009-0009-7217-3502"
 repository-code: "https://github.com/jacob-git/sintheto"
 license: "Apache-2.0"
 version: "0.1.0"
