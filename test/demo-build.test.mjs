@@ -38,6 +38,7 @@ test('static GitHub Pages demo builds all flagships, Studio previews, and zero b
     'docs/changelog/index.html',
     'docs/app-v1.schema.json',
     'studio/index.html',
+    'studio/builder/index.html',
     'studio/starter-preview/purchase-approvals/index.html',
     'studio/starter-preview/purchase-approvals/phone/index.html',
     'northline/index.html',
@@ -47,6 +48,7 @@ test('static GitHub Pages demo builds all flagships, Studio previews, and zero b
     'blueprints/northline/index.html',
     'blueprints/northline/download.json',
     'assets/docs.js',
+    'assets/studio-builder.js',
     'assets/static-demo.js'
   ]) {
     assert.equal(existsSync(join(outDir, expected)), true, 'Missing built demo file: ' + expected);

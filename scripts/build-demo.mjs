@@ -3,7 +3,7 @@ import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import flagshipThemes from '../examples/flagship-themes.json' with { type: 'json' };
-import { appPages, docsPath, getStartedPath } from '../src/application.mjs';
+import { appPages, builderPath, builderScriptPath, docsPath, getStartedPath } from '../src/application.mjs';
 import { blueprintScriptPath, blueprintsPath } from '../src/blueprints.mjs';
 import { createBuiltinRegistry } from '../src/capabilities/builtins.mjs';
 import { validate } from '../src/definition.mjs';
@@ -109,6 +109,8 @@ export async function buildDemoSite(outDir = 'dist-demo') {
       { req: docsSchemaPath, out: 'docs/app-v1.schema.json', kind: 'raw' },
       { req: '/__sintheto/catalog', out: 'catalog.json', kind: 'raw' },
       { req: '/__sintheto/studio', out: 'studio/index.html', kind: 'html' },
+      { req: builderPath, out: 'studio/builder/index.html', kind: 'html', fallback: 'studio/index.html', injectStaticScript: false },
+      { req: builderScriptPath, out: 'assets/studio-builder.js', kind: 'raw' },
       { req: '/__sintheto/studio/guide', out: 'studio/guide/index.html', kind: 'html' },
       { req: '/__sintheto/studio/handoff', out: 'studio/handoff/index.html', kind: 'html' },
       { req: '/__sintheto/studio/model', out: 'studio/model/index.html', kind: 'html' }
@@ -210,7 +212,7 @@ export async function buildDemoSite(outDir = 'dist-demo') {
       const raw = await response.text();
       let body = entry.kind === 'html'
         ? rewriteHtml(raw, entry.req, entry.out, routeMap, {
-            injectStaticScript: !entry.iframe,
+            injectStaticScript: entry.injectStaticScript ?? !entry.iframe,
             fallbackOutPath: entry.fallback ?? 'index.html'
           })
         : raw;

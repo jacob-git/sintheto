@@ -17,6 +17,8 @@ export function* walkBlocks(blocks, registry, parent = 'blocks', depth = 0) {
 }
 
 export const studioPath = '/__sintheto/studio';
+export const builderPath = studioPath + '/builder';
+export const builderScriptPath = studioPath + '/builder.js';
 export const handoffPath = studioPath + '/handoff';
 export const remixStarterPath = id => handoffPath + '?starter=' + encodeURIComponent(id);
 export const previewPath = '/__sintheto/preview';

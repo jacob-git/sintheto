@@ -12,8 +12,9 @@ import { applyStudioRepair, inspectStudioImport, repairPath, studioRepairPage } 
 import { guidePath, guidedMaintenanceId, guidedActors, guidedPage, recognizeGuidedGoal, buildGuidedMaintenance } from './guided-authoring.mjs';
 import { createPreviewTargetCheck } from './preview-target.mjs';
 import { createDemoIdentity, demoActors } from './demo-identity.mjs';
-import { appPages, handoffPath, pagePath, previewPath, remixStarterPath, studioPath as route, studioPreviewPath, docsPath } from './application.mjs';
-import { blankStarterFixtures, loadStarter, loadStarterBlueprint, loadStarterCards, loadStarterManifest } from './starter-templates.mjs';
+import { appPages, builderPath, handoffPath, pagePath, previewPath, remixStarterPath, studioPath as route, studioPreviewPath, docsPath } from './application.mjs';
+import { builderScript, builderScriptPath, renderBuilderPage } from './studio-builder.mjs';
+import { blankStarterFixtures, loadStarter, loadStarterBlueprint, loadStarterCards, loadStarterCatalog, loadStarterManifest } from './starter-templates.mjs';
 import flagshipThemes from '../examples/flagship-themes.json' with { type: 'json' };
 import { blueprintDownload, blueprintPage, matchBlueprintRoute } from './blueprints.mjs';
 import { validate } from './definition.mjs';
@@ -219,7 +220,8 @@ function studioPage(starterCards, draft, revision, error, goal = '', actor = nul
         <div class="starter-actions">
           <div class="starter-actions-primary"><button type="submit" aria-label="Use ${esc(card.name)} template">Use template</button>
             <a class="button secondary" href="${route}/starter-preview/${card.id}">Preview starter</a></div>
-          <div class="starter-links"><a class="starter-link" href="${blueprints}/${card.id}" aria-label="View blueprint for ${esc(card.name)}">View blueprint</a>
+          <div class="starter-links"><a class="starter-link" href="${builderPath}#starter=${card.id}" aria-label="Open ${esc(card.name)} in Visual Builder">Visual Builder</a>
+            <a class="starter-link" href="${blueprints}/${card.id}" aria-label="View blueprint for ${esc(card.name)}">View blueprint</a>
             <a class="starter-link" href="${remixStarterPath(card.id)}" aria-label="Remix ${esc(card.name)} with AI">Remix with AI</a></div>
         </div>
       </div>
@@ -317,11 +319,13 @@ function studioPage(starterCards, draft, revision, error, goal = '', actor = nul
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<title>Sintheto Studio</title><style>' + css + '</style></head><body><header class="bar"><div>' +
     '<a class="brand" href="' + route + '">' + sinthetoMark + '<span>Sintheto Studio</span></a>' +
-    '<nav class="bar-nav" aria-label="Studio"><a class="showcase-link" href="' + docsPath + '">Docs</a>' +
+    '<nav class="bar-nav" aria-label="Studio"><a class="showcase-link" href="' + builderPath + '">Visual Builder</a>' +
+    '<a class="showcase-link" href="' + docsPath + '">Docs</a>' +
     (showcase ? '<a class="showcase-link" href="/">Back to showcase</a>' : '<span class="mode">Local workspace</span>') +
     '</nav></div></header><main>' +
     '<header class="intro"><h1>Build the app. <em>Keep the blueprint.</em></h1>' +
-    '<p class="muted">Start with a working template, or describe what you need. Try it with sample data and export the blueprint when it’s ready.</p></header>' +
+    '<p class="muted">Start with a working template, or describe what you need. Try it with sample data and export the blueprint when it’s ready.</p>' +
+    '<div class="actions"><a class="button" href="' + builderPath + '">Open Visual Builder</a></div></header>' +
     (error ? '<p id="studio-error" role="alert" class="error">' + esc(error) +
       (importState?.retry ? ' <a href="#studio-import">Choose another file</a>' : '') + '</p>' : '') +
     (importState?.pending ? '<p><a href="' + repairPath + '">Review pending import</a></p>' : '') + recoveryPanel +
@@ -749,6 +753,21 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
           appReview(saved.definition, saved.current, workspace.registry) + '</main></body></html>' };
       }
       if (action === '') return screen(200);
+      if (url.pathname === builderScriptPath) {
+        return { status: 200, body: builderScript, headers: { 'content-type': 'text/javascript; charset=utf-8' } };
+      }
+      if (url.pathname === builderPath) {
+        const catalog = await loadStarterCatalog(workspace.registry);
+        const starters = (await Promise.all(catalog.map(async item => {
+          const definition = await loadStarterBlueprint(item.id);
+          return definition ? { id: item.id, name: item.name, kind: item.kind, audience: item.audience, definition } : null;
+        }))).filter(Boolean);
+        return {
+          status: 200,
+          body: renderBuilderPage({ starters, initialDraft: workspace.current(), showcase: Boolean(server) }),
+          allowScript: true
+        };
+      }
       if (url.pathname === modelPath) {
         const notice = modelNotice;
         modelNotice = '';
