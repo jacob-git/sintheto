@@ -1,0 +1,40 @@
+name: Publish to npm
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: publish-npm
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify release candidate before publishing
+        run: node scripts/verify-release.mjs --output release-evidence.json
+      - name: Determine next npm package version
+        run: |
+          NEXT_VERSION=$(node scripts/next-npm-version.mjs --apply)
+          echo "NEXT_VERSION=${NEXT_VERSION}" >> "$GITHUB_ENV"
+          echo "Publishing @pallattu/sintheto@${NEXT_VERSION}"
+      - name: Publish package to npm
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -n "$NPM_TOKEN" ]; then
+            printf "//registry.npmjs.org/:_authToken=%s\n" "$NPM_TOKEN" > ~/.npmrc
+          else
+            npm install -g npm@latest
+          fi
+          npm publish --access public --provenance

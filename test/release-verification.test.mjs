@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { computeNextVersion } from '../scripts/next-npm-version.mjs';
 
 test('repeatable release verification emits traceable evidence and blocks regressions', t => {
   const dir = mkdtempSync(join(tmpdir(), 'sintheto-rel-verify-'));
@@ -65,4 +66,13 @@ test('explicit browser verification cannot silently pass without configured test
   const unused = verify('--browser-output', tmpdir());
   assert.equal(unused.status, 1);
   assert.match(unused.stderr, /require --with-browser/);
+});
+
+test('auto-publish version calculation handles first publish, patch increments, and manual bumps', () => {
+  assert.equal(computeNextVersion('0.0.1', null), '0.0.1');
+  assert.equal(computeNextVersion('0.0.1', '0.0.1'), '0.0.2');
+  assert.equal(computeNextVersion('0.0.1', '0.0.7'), '0.0.8');
+  assert.equal(computeNextVersion('0.2.0', '0.0.7'), '0.2.0');
+  assert.equal(computeNextVersion('1.0.0', '0.9.4'), '1.0.0');
+  assert.throws(() => computeNextVersion('0.0.1-alpha', '0.0.1'), /semantic version/);
 });

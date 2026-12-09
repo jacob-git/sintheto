@@ -52,3 +52,16 @@ does not install the browser tools.
    it is visible to the intended audience.
 5. Get separate explicit approval for the repository visibility change
    and any npm publication. Do neither as part of a readiness check.
+
+## Automated npm publishing on main
+
+[Publish to npm](../.github/workflows/publish-npm.yml) triggers automatically on every push to `main` (and via manual `workflow_dispatch`):
+
+1. Runs `node scripts/verify-release.mjs --output release-evidence.json` before publishing so broken commits never reach npm.
+2. Runs [next-npm-version.mjs](../scripts/next-npm-version.mjs) (`--apply`) to query `@pallattu/sintheto` on npm: if `package.json` is bumped ahead of the published version, that exact version is used; otherwise the patch version auto-increments (`X.Y.(Z+1)`) inside the CI workspace without committing back to `main`.
+3. Publishes with `--access public --provenance` using either the `NPM_TOKEN` GitHub Actions secret or npm OIDC Trusted Publishing (`id-token: write`).
+
+One-time setup required on npm / GitHub before the first workflow run can publish:
+
+- Add a granular npm publish token for `@pallattu/sintheto` as repository secret `NPM_TOKEN` in GitHub Settings (`Settings -> Secrets and variables -> Actions`), OR
+- Configure Trusted Publishing on `npmjs.com` for package `@pallattu/sintheto` linking repository `jacob-git/sintheto` and workflow `publish-npm.yml` (after the initial package exists on npm under `@pallattu`).
