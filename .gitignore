@@ -9,3 +9,4 @@ node_modules/
 /releases/
 /drafts/
 /blueprints/
+.mcp.json
