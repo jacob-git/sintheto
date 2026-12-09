@@ -705,11 +705,17 @@ function validateDraft(app) {
 
   const workflowMap = new Map();
   const actionIds = new Set();
+  const installedSet = payload.localMode && Array.isArray(payload.installedCapabilities)
+    ? new Set(payload.installedCapabilities)
+    : null;
   for (const page of pages) {
     for (const { block } of walkBlockEntries(page.blocks)) {
       if (!block || typeof block.type !== 'string') {
         errors.push('Every block must declare a string "type".');
         continue;
+      }
+      if (installedSet && !installedSet.has(block.type)) {
+        errors.push('Block "' + block.type + '" requires an optional runtime pack not currently mounted on this local Studio server (valid for JSON export).');
       }
       if (block.id) {
         if (!SLUG_RE.test(block.id)) errors.push('Invalid block ID slug: ' + block.id);

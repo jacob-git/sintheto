@@ -62,6 +62,7 @@ const css = `
   .builder-bar,.builder-toolbar{background:rgba(22,30,49,.92)}
 }
 *{box-sizing:border-box}
+[hidden]{display:none !important}
 html,body{margin:0;padding:0;color:var(--sin-text);background:var(--sin-canvas);font:0.95rem/1.5 ${uiFont};max-width:100%}
 a{color:var(--sin-accent-text);text-underline-offset:.2em}
 :focus-visible{outline:2px solid var(--sin-focus);outline-offset:2px}
@@ -133,6 +134,7 @@ a{color:var(--sin-accent-text);text-underline-offset:.2em}
 .palette-item:active{cursor:grabbing}
 .palette-item strong{font-size:.83rem;font-weight:680;line-height:1.25}
 .palette-item span{font-size:.73rem;color:var(--sin-muted);line-height:1.28}
+.palette-item-badge{display:inline-flex;align-items:center;justify-self:start;margin-top:.12rem;padding:.04rem .38rem;border:1px solid var(--sin-border);border-radius:999px;background:var(--sin-accent-surface);color:var(--sin-accent-text);font-size:.66rem;font-weight:700}
 
 .builder-center{min-width:0;padding:1rem clamp(.75rem,2vw,1.35rem) 2.5rem;display:grid;gap:1rem;align-content:start}
 .builder-center.mode-split{grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);align-items:start}
@@ -217,7 +219,7 @@ a{color:var(--sin-accent-text);text-underline-offset:.2em}
 .validation-box.is-valid{background:var(--sin-success-surface,#e8f6ee);color:var(--sin-success-text,#14532d)}
 .validation-box.is-invalid{background:var(--sin-danger-surface,#feecec);color:var(--sin-danger-text,#7f1d1d)}
 .validation-box ul{margin:.35rem 0 0;padding-left:1.15rem}
-.json-pre{margin:0;padding:.85rem;border-radius:.7rem;background:var(--builder-code-bg);color:var(--builder-code-ink);font:400 .8rem/1.52 ui-monospace,SFMono-Regular,Menlo,monospace;max-height:36rem;overflow:auto;white-space:pre;tab-size:2}
+.json-pre{margin:0;padding:.85rem;border-radius:.7rem;background:var(--builder-code-bg);color:var(--builder-code-ink);font:400 .8rem/1.52 ui-monospace,SFMono-Regular,Menlo,monospace;max-width:100%;width:100%;max-height:36rem;overflow:auto;white-space:pre;tab-size:2}
 
 .inspector-card{border:1px solid var(--sin-border);border-radius:.75rem;background:var(--builder-panel-bg);padding:.8rem;display:grid;gap:.65rem}
 .inspector-card h2{margin:0;font-size:.95rem;font-weight:740}
@@ -246,18 +248,20 @@ a{color:var(--sin-accent-text);text-underline-offset:.2em}
 }
 `;
 
-export function renderBuilderPage({ starters = [], initialDraft = null, localMode = false, revision = '', previewHref = '', showcase = false } = {}) {
+export function renderBuilderPage({ starters = [], initialDraft = null, localMode = false, revision = '', previewHref = '', installedCapabilities = null, showcase = false } = {}) {
   const initialPayload = {
     starters,
     initialDraft,
     localMode,
     revision,
     previewHref,
+    installedCapabilities,
     validatePath: builderValidatePath,
     savePath: builderSavePath,
     showcase
   };
   const safeJson = JSON.stringify(initialPayload).replace(/</g, '\\u003c');
+  const installedSet = Array.isArray(installedCapabilities) ? new Set(installedCapabilities) : null;
 
   const starterOptions = [
     '<option value="__blank">Blank app</option>',
@@ -268,10 +272,13 @@ export function renderBuilderPage({ starters = [], initialDraft = null, localMod
     '<div class="palette-group" data-palette-group="' + esc(group.id) + '">' +
     '<h3>' + esc(group.title) + '</h3>' +
     '<div class="palette-list">' +
-    group.items.map(item =>
-      '<button type="button" class="palette-item" draggable="true" data-palette-type="' + esc(item.type) + '">' +
-      '<strong>' + esc(item.label) + '</strong><span>' + esc(item.detail) + '</span></button>'
-    ).join('') +
+    group.items.map(item => {
+      const optionalNote = installedSet && !installedSet.has(item.type)
+        ? '<span class="palette-item-badge">Optional pack</span>'
+        : '';
+      return '<button type="button" class="palette-item" draggable="true" data-palette-type="' + esc(item.type) + '">' +
+        '<strong>' + esc(item.label) + '</strong><span>' + esc(item.detail) + '</span>' + optionalNote + '</button>';
+    }).join('') +
     '</div></div>'
   ).join('');
 

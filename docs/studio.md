@@ -35,6 +35,17 @@ and [preview](preview.md) for the simulation boundaries.
 
 Run the [prompt-to-preview benchmark](studio-benchmark.md) to measure the offline Studio path and reproduce the browser timing protocol.
 
+## Visual Builder
+
+Select **Open Visual Builder** from Studio (or open `/__sintheto/studio/builder`) to assemble and preview Sintheto apps interactively in a three-pane workspace without hand-writing JSON.
+
+- **Build (Pages & Palette)**: add or switch app pages, filter the 5 component categories (**Content & Layout**, **Forms & Inputs**, **Tables & Views**, **Workflows**, and **Analytics & Integrations**), and drag components onto the canvas or into nested `layout` containers. Each dropped block automatically scaffolds required entities, workflows, or detail pages so the blueprint stays valid v1 JSON.
+- **Data (Entities & Fields)**: create, rename, and delete typed entities and add `text`, `number`, currency (`USD`, `EUR`, `GBP`), `boolean`, `date`, `time`, and `reference` fields while automatically keeping dependent tables and views synchronized.
+- **Workflows (States, Decisions & Rules)**: edit statuses, allowed `next` transitions, named `decisionActions` with optional reason prompts, numeric form fields, and `events.created` routing rules.
+- **Live Canvas, Theme Presets & JSON Source**: toggle **Canvas**, **Split**, or **JSON** view, switch **Desktop** (`100%`) and **Phone** (`390px`) widths, preview Light/Dark mode and flagship theme presets (`default`, `northline`, `facilities`, `service-desk`, `editorial`, `midnight`), inspect rendered KPI cards, forms, tables, and SVG charts, and undo/redo changes (`Cmd/Ctrl+Z`).
+- **Property Inspector**: select any block on the canvas to configure its heading, bound entity or workflow, visible columns, search/filter/sort/editable/CSV toggles, workflow pagination/filters/SLA deadlines, chart kind, dashboard widgets, or connector inputs.
+- **Save & Export**: click **Copy JSON**, **Download `.json`**, or **Import `.json`** anywhere (including the static GitHub Pages Studio demo). When running Studio locally (`npx sintheto studio` or `npx @pallattu/sintheto showcase`), click **Save to Studio** to run the server `validate()` engine with revision protection and open the running app via **Open live preview**.
+
 ## Edit a draft’s structure
 
 Open a template or import a blueprint, then select **Edit structure**.

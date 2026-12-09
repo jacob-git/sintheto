@@ -800,6 +800,7 @@ function studioRuntime({ propose, modelTimeoutMs = 30_000, draftDirectory, targe
             localMode: !staticExport,
             revision: editorVersion(),
             previewHref: server ? studioPreviewPath : previewPath,
+            installedCapabilities: staticExport ? null : workspace.registry.catalogEntries().map(entry => entry.type),
             showcase: Boolean(server)
           }),
           allowScript: true,

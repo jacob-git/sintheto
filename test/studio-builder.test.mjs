@@ -94,7 +94,10 @@ test('Visual Studio Builder serves three-pane workspace, starter payloads, and d
   assert.match(js, /renderBlockPreview/);
   assert.match(csp, /connect-src 'self'/);
   assert.equal(bootstrap.localMode, true);
+  assert.ok(Array.isArray(bootstrap.installedCapabilities) && bootstrap.installedCapabilities.includes('text'));
+  assert.match(html, /\[hidden\]\{display:none !important\}/);
   assert.match(html, /id="builder-save-server"/);
+  assert.match(html, /data-palette-type="chart"[^>]*>[\s\S]*?Optional pack/);
 
   // Static export query omits server-save controls and switches localMode off.
   const staticRes = await fetch(origin + builderPath + '?static=1');
@@ -104,6 +107,7 @@ test('Visual Studio Builder serves three-pane workspace, starter payloads, and d
   const staticMatch = /<script type="application\/json" id="sintheto-builder-data">([\s\S]*?)<\/script>/.exec(staticHtml);
   const staticData = JSON.parse(staticMatch[1].replace(/\\u003c/g, '<'));
   assert.equal(staticData.localMode, false);
+  assert.equal(staticData.installedCapabilities, null);
 });
 
 test('Visual Studio Builder validates and saves drafts on the local Studio server with revision safety', async t => {
