@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { maxBlueprintBytes, maxBlueprintLabelLength } from './validation.mjs';
+import { maxBlueprintBytes, maxBlueprintLabelLength, maxTranslationLocaleBytes, maxTranslationsTotalBytes } from './validation.mjs';
 
 const appSchema = JSON.parse(readFileSync(new URL('../docs/app-v1.schema.json', import.meta.url), 'utf8'));
 const release = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
@@ -86,7 +86,7 @@ export function exportCatalog(registry) {
   });
   if (!capabilities.length) schema.$defs.block = { not: {} };
   return { catalogVersion: 1, runtimeVersion: release, definitionVersion: 1, capabilities, schema,
-    limits: { definitionBytes: maxBlueprintBytes, blocksPerApp: 500, itemsPerList: 100 },
+    limits: { definitionBytes: maxBlueprintBytes, translationLocaleBytes: maxTranslationLocaleBytes, translationsTotalBytes: maxTranslationsTotalBytes, blocksPerApp: 500, itemsPerList: 100 },
     packs: registry.installedPacks().sort((a, b) => a.id.localeCompare(b.id)),
     connectors: registry.catalogConnectors() };
 }

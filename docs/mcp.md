@@ -57,8 +57,11 @@ Optional pack flags (`--mock-catalog`, `--pallattu-table`, `--pallattu-charts`, 
 | `sintheto_diff_blueprint` | Yes | Validate two blueprints and report structural changes plus whether a data migration is required. |
 | `sintheto_rehearse_workflow` | Yes | Run isolated workflow intake rule tests using auto-planned threshold boundary cases or explicit numeric test cases. |
 | `sintheto_preview_blueprint` | No | Start or hot-update an isolated loopback (`127.0.0.1`) preview server (`url` and `appUrl`), or stop it (`stop: true`). |
-| `sintheto_list_workspace_apps` | Yes | List validated blueprints currently stored in `--apps-dir`. |
-| `sintheto_save_blueprint` | No | Create `<id>.json` inside `--apps-dir`, or replace that exact reviewed revision using `expectedFingerprint`. |
+| `sintheto_list_workspace_apps` | Yes | List validated single-file and folder-per-app blueprints currently stored in `--apps-dir`. |
+| `sintheto_get_workspace_app` | Yes | Inspect summary, layout (`file` or `folder`), fingerprint, and optional full definition for an app in `--apps-dir`. |
+| `sintheto_get_blueprint_slice` | Yes | Read one slice (`meta`, `page`, `entity`, `workflow`, or `translations`) without fetching the full JSON. |
+| `sintheto_update_blueprint_slice` | No | Update or remove a single slice by reviewed fingerprint, keeping folder-per-app files modular. |
+| `sintheto_save_blueprint` | No | Create `<id>.json` inside `--apps-dir`, or replace that exact reviewed single-file revision using `expectedFingerprint`. |
 
 ## Resources and prompts
 
@@ -73,7 +76,7 @@ Optional pack flags (`--mock-catalog`, `--pallattu-table`, `--pallattu-charts`, 
 ## Safety boundaries
 
 - **Read-only by default**: Without `--apps-dir`, `sintheto_save_blueprint` refuses to write to the filesystem.
-- **No path traversal or symlink writes**: When `--apps-dir` is configured, targets must be regular `<app-id>.json` files inside the real directory; symbolic links and oversized blueprints (> 128 KiB) are rejected, and writes use temporary files with atomic rename.
+- **No path traversal or symlink writes**: When `--apps-dir` is configured, targets must be regular `<app-id>.json` files or folder-per-app entries (`<app-id>/app.json`) inside the real directory; symbolic links and oversized structures (> 128 KiB core structure or > 512 KiB translations) are rejected, and writes use temporary files with atomic rename.
 - **Create-only unless explicitly reviewed**: With no `expectedFingerprint`, save refuses an existing app ID. To replace, read the workspace JSON, validate and review the diff, and pass the fingerprint of that exact baseline. `sintheto_list_workspace_apps`, the validation summary, and the save response expose fingerprints. If another edit wins, reload and review the new diff. Never just refresh the fingerprint and replay a stale edit.
 - **Migration guard on overwrite**: A schema or state change that requires migration needs both the reviewed fingerprint and explicit `allowMigration: true`. Saving a blueprint does not migrate any records. App and protected workflow access changes are not allowed through this tool.
 - **Workspace ownership**: Use a host-controlled local directory. MCP saves use a per-app lock and recheck the file before replacement. Other editors do not share this lock, so stop direct editing during a reviewed replacement. If a crash leaves `.<app-id>.mcp-save.lock`, check that no MCP instance still owns it before removing it.

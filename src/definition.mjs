@@ -1,8 +1,7 @@
-import { readFile, readdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { inspectWorkspaceEntries, loadBlueprintSource } from './blueprint-files.mjs';
 
 import { validateAppAccess, validateAccessLinks } from './access.mjs';
-import { fail, id, list, maxBlueprintBytes, shape, text } from './validation.mjs';
+import { assertBlueprintSize, fail, id, list, shape, text } from './validation.mjs';
 
 import { validateTranslations } from './localization.mjs';
 import { validTimeZone } from './data-semantics.mjs';
@@ -20,6 +19,7 @@ export function validate(app, registry) {
   if (Object.hasOwn(app, 'blocks') === hasPages) fail('app must have either blocks or pages');
   if (hasPages) list(app.pages, 'app.pages');
   if (Object.hasOwn(app, 'translations')) validateTranslations(app.translations);
+  assertBlueprintSize(app);
   validateAppAccess(app);
   const entities = validateEntities(app);
   const actionIds = new Set();
@@ -69,16 +69,13 @@ export class DefinitionLimitError extends Error {
 }
 
 export async function loadApps(directory, registry, { maxFiles = Infinity, registryForApp = () => registry } = {}) {
-  const entries = await readdir(directory, { withFileTypes: true });
-  const files = entries.filter(entry => entry.isFile() && /\.json$/i.test(entry.name));
-  if (files.length > maxFiles) throw new DefinitionLimitError();
+  const entries = await inspectWorkspaceEntries(directory);
+  if (entries.length > maxFiles) throw new DefinitionLimitError();
   const groups = new Map();
   const errors = [];
-  for (const entry of files.sort((a, b) => a.name.localeCompare(b.name))) {
+  for (const entry of entries) {
     try {
-      const data = await readFile(join(directory, entry.name));
-      if (data.length > maxBlueprintBytes) fail('definition exceeds 128 KiB');
-      const candidate = JSON.parse(data.toString('utf8'));
+      const { definition: candidate } = await loadBlueprintSource(entry.path, { rootDir: directory });
       const app = validate(candidate, registryForApp(candidate?.id));
       if (!groups.has(app.id)) groups.set(app.id, []);
       groups.get(app.id).push(app);

@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs';
 import { pallattuVersion, supportedPallattuVersions } from './packs/pallattu-assets.mjs';
 
+const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+
 export const compatibilityMatrix = Object.freeze({
-  runtimeVersion: '0.0.1',
+  runtimeVersion: pkg.version,
   blueprintVersion: 1,
   connectorContract: 'v1',
   pallattuDefaultVersion: pallattuVersion,

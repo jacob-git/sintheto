@@ -1,5 +1,8 @@
 import { once } from 'node:events';
+import { readFileSync } from 'node:fs';
 import { createTenantServer } from './tenant.mjs';
+
+const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
 if (!process.send) throw new Error('A tenant supervisor is required');
 
@@ -31,6 +34,6 @@ const server = createTenantServer({ ...options, root, tenantId });
 const listening = once(server, 'listening');
 server.listen(Number(port), '127.0.0.1');
 await listening;
-process.send({ port: server.address().port, metrics: sampleMetrics() }, error => {
+process.send({ port: server.address().port, runtimeVersion: pkg.version, metrics: sampleMetrics() }, error => {
   if (error) process.exit(1);
 });

@@ -1,14 +1,15 @@
 import { appPages, studioPath } from './application.mjs';
+import { validateTranslations } from './localization.mjs';
 import { esc } from './render.mjs';
 import { lightPalette, sinthetoMark, uiFont } from './ui-design.mjs';
 import { tokenCss } from './theme.mjs';
-import { text } from './validation.mjs';
+import { assertBlueprintSize, text } from './validation.mjs';
 import { workflowFields } from './workflow-fields.mjs';
 import { workflowComparisonLabels as operatorLabels } from './workflow-rules.mjs';
 
 export const structurePath = studioPath + '/structure';
 const sections = {
-  pages: 'Pages and navigation', forms: 'Forms and fields', data: 'Data and views', workflow: 'Workflow'
+  pages: 'Pages and navigation', forms: 'Forms and fields', data: 'Data and views', workflow: 'Workflow', translations: 'Translations'
 };
 export const structureSection = value => Object.hasOwn(sections, value) ? value : 'pages';
 
@@ -26,7 +27,7 @@ function structure(app) {
     .map(([key, block]) => ({ key, block, page })));
   const entities = app.entities ?? [];
   const workflows = blocks.filter(entry => entry.block.type === 'workflow');
-  return { pages, blocks, entities, workflows };
+  return { app, pages, blocks, entities, workflows };
 }
 
 function numericRules(events) {
@@ -207,6 +208,47 @@ export function editStructure(app, form) {
       else delete action.reasonLabel;
       return 'Updated decision action ' + name;
     }
+    case 'add-locale': {
+      const locale = label('locale', 'Locale code', 32);
+      const sourceText = label('key', 'Source text', 4000);
+      const translatedText = label('value', 'Translated text', 4000);
+      const existing = app.translations ?? {};
+      if (Object.keys(existing).some(item => item.toLowerCase() === locale.toLowerCase())) {
+        throw new Error('Locale ' + locale + ' is already configured.');
+      }
+      const nextTranslations = structuredClone(existing);
+      nextTranslations[locale] = { [sourceText]: translatedText };
+      validateTranslations(nextTranslations);
+      assertBlueprintSize({ ...app, translations: nextTranslations });
+      app.translations = nextTranslations;
+      return 'Added translation locale ' + locale;
+    }
+    case 'set-translation': {
+      const existing = app.translations ?? {};
+      const locale = find(Object.keys(existing), 'locale', 'locale', item => item);
+      const sourceText = label('key', 'Source text', 4000);
+      const translatedText = label('value', 'Translated text', 4000);
+      const nextTranslations = structuredClone(existing);
+      nextTranslations[locale] = { ...nextTranslations[locale], [sourceText]: translatedText };
+      validateTranslations(nextTranslations);
+      assertBlueprintSize({ ...app, translations: nextTranslations });
+      app.translations = nextTranslations;
+      return 'Saved translation in ' + locale;
+    }
+    case 'remove-translation': {
+      const existing = app.translations ?? {};
+      const locale = find(Object.keys(existing), 'locale', 'locale', item => item);
+      const sourceText = form.get('key')?.trim();
+      if (!sourceText || !Object.hasOwn(existing[locale], sourceText)) {
+        throw new Error('Choose a translation entry from this locale.');
+      }
+      const nextTranslations = structuredClone(existing);
+      delete nextTranslations[locale][sourceText];
+      if (!Object.keys(nextTranslations[locale]).length) delete nextTranslations[locale];
+      if (Object.keys(nextTranslations).length) app.translations = nextTranslations;
+      else delete app.translations;
+      return 'Removed translation from ' + locale;
+    }
     default: throw new Error('Choose a change from the editor.');
   }
 }
@@ -319,6 +361,35 @@ function renderWorkflows({ workflows }, form, disclosure) {
   }).join('');
 }
 
+function renderTranslations({ app }, form, disclosure) {
+  const translations = app.translations ?? {};
+  const locales = Object.entries(translations);
+  return '<section><h2>Configured locales</h2>' +
+    (locales.length ? locales.map(([locale, dictionary]) => {
+      const entries = Object.entries(dictionary);
+      return disclosure(locale, entries.map(([sourceText, translatedText]) =>
+        disclosure(sourceText,
+          form('set-translation', { locale },
+            input('Source text', 'key', sourceText, 'maxlength="4000" required') +
+            input('Translated text', 'value', translatedText, 'maxlength="4000" required'),
+            'Save translation') +
+          form('remove-translation', { locale, key: sourceText }, '', 'Remove entry'),
+          translatedText)).join('') +
+        disclosure('Add translation entry',
+          form('set-translation', { locale },
+            input('Source text', 'key', '', 'maxlength="4000" required') +
+            input('Translated text', 'value', '', 'maxlength="4000" required'),
+            'Add translation')),
+        entries.length + (entries.length === 1 ? ' entry' : ' entries'));
+    }).join('') : note('No additional locales configured. English labels from the blueprint are used by default.')) +
+    '</section><section><h2>Add a locale</h2>' +
+    form('add-locale', {},
+      input('Locale tag (for example es or fr-CA)', 'locale', '', 'maxlength="32" required') +
+      input('First source text', 'key', '', 'maxlength="4000" required') +
+      input('Translated text', 'value', '', 'maxlength="4000" required'),
+      'Add locale') + '</section>';
+}
+
 const css = `
   :root{color-scheme:light;${tokenCss(lightPalette)}}
   *{box-sizing:border-box}
@@ -367,7 +438,7 @@ const css = `
   @media(max-width:32rem){.page-list li{flex-wrap:wrap}.tabs a{padding:.45rem .55rem}.bar .wrap{min-height:3.6rem}}
 `;
 
-const controlKeys = ['page', 'direction', 'block', 'link', 'entity', 'field', 'type', 'state', 'rule', 'actionId'];
+const controlKeys = ['page', 'direction', 'block', 'link', 'entity', 'field', 'type', 'state', 'rule', 'actionId', 'locale', 'key'];
 function controlId(command, fields) {
   const identity = controlKeys.map(key => key === 'type' && fields[key] !== 'reference' ? '' : String(fields[key] ?? ''));
   return 'edit-' + Buffer.from(JSON.stringify([command, ...identity])).toString('base64url');
@@ -381,7 +452,7 @@ export function structurePage(app, { section, revision, notice, canUndo, error, 
     hidden('revision', revision) + hidden('command', command) +
     Object.entries(fields).map(([key, value]) => hidden(key, value)).join('') + content +
     '<button type="submit"' + (accessible ? ' aria-label="' + esc(accessible) + '"' : '') + '>' + esc(label) + '</button></form>';
-  const render = { pages: renderPages, forms: renderForms, data: renderData, workflow: renderWorkflows }[section];
+  const render = { pages: renderPages, forms: renderForms, data: renderData, workflow: renderWorkflows, translations: renderTranslations }[section];
   const containsControl = body => Boolean(requested && body.includes(' id="' + requested + '"'));
   const controls = render(structure(app), form, (title, body, subtitle = '') =>
     disclosure(title, body, subtitle, containsControl(body)));

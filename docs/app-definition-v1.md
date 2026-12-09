@@ -1,6 +1,6 @@
 # Sintheto app definition v1
 
-Sintheto reads UTF-8 JSON files from the apps directory on each request. Keep definitions at or below 128 KiB. The [JSON Schema](app-v1.schema.json) describes the built-in vocabulary for editor tooling; the runtime uses its own dependency-free validator and also checks references between fields. App files do not need a `$schema` property. To use a schema in your editor, associate the relevant files with `docs/app-v1.schema.json` in the editor configuration.
+Sintheto reads UTF-8 JSON files (and optional modular app folders) from the apps directory on each request. Keep core blueprint definitions at or below 128 KiB (with up to 128 KiB per locale and 512 KiB total for `translations`; see [modular JSON blueprints](modular-blueprints.md)). The [JSON Schema](app-v1.schema.json) describes the built-in vocabulary for editor tooling; the runtime uses its own dependency-free validator and also checks references between fields. App files do not need a `$schema` property. To use a schema in your editor, associate the relevant files with `docs/app-v1.schema.json` in the editor configuration.
 
 ## Application
 

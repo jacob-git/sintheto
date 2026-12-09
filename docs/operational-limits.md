@@ -15,7 +15,7 @@ Use `node scripts/benchmark-limits.mjs` to measure request response latency, wor
 
 ## Configured runtime and tenant defaults
 
-- **Blueprint definition size**: `128 KiB` maximum (`maxBlueprintBytes`), capped at `100` fields/states/entries per list and up to `500` managed releases (`50` snapshots / `32 MiB` history in `releases.json`).
+- **Blueprint definition size**: `128 KiB` maximum for core structure (`maxBlueprintBytes`), `128 KiB` per translation locale (`maxTranslationLocaleBytes`) up to `512 KiB` total translations (`maxTranslationsTotalBytes`), capped at `100` fields/states/entries per list and up to `500` managed releases (`50` snapshots / `32 MiB` history in `releases.json`). See [modular JSON blueprints](modular-blueprints.md) for splitting large apps across files.
 - **Tenant & file collection caps** (`createTenantServer` / `createFileStorage`): default `maxRows = 1,000` (configurable up to `50,000`), `maxBytes = 1 MiB` (configurable up to `16 MiB`), `activeRequests = 16` (up to `256`), `maxReceipts = 2,000` (up to `20,000`), `maxReceiptBytes = 8 MiB` (up to `64 MiB`).
 - **Scaling guidance**:
   - Always set `pageSize` on `workflow` and `entity-list` queues expected to grow past 100 rows so HTML responses stay bounded around ~6 KiB.

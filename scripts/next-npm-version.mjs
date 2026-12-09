@@ -27,34 +27,97 @@ export function computeNextVersion(localVersion, publishedVersion) {
   return publishedParts[0] + '.' + publishedParts[1] + '.' + (publishedParts[2] + 1);
 }
 
-export function fetchPublishedVersion(packageName, registry = 'https://registry.npmjs.org') {
+export function computeCanaryVersion(localVersion, publishedLatest, publishedCanary) {
+  const base = computeNextVersion(localVersion, publishedLatest);
+  if (typeof publishedCanary === 'string') {
+    const match = new RegExp('^' + base.replace(/\./g, '\\.') + '-canary\\.(\\d+)$').exec(publishedCanary.trim());
+    if (match) {
+      return base + '-canary.' + (Number(match[1]) + 1);
+    }
+  }
+  return base + '-canary.1';
+}
+
+export function resolvePublishPlan({
+  channel = 'latest',
+  tagName,
+  localVersion,
+  publishedLatest = null,
+  publishedCanary = null
+}) {
+  if (channel !== 'canary' && channel !== 'latest') {
+    throw new Error('Unsupported npm publish channel: ' + String(channel));
+  }
+  if (tagName !== undefined && tagName !== '') {
+    if (channel !== 'latest') {
+      throw new Error('Tagged releases must publish to the latest channel.');
+    }
+    const cleanTag = String(tagName).trim().replace(/^v/, '');
+    const tagParts = parseSemver(cleanTag, 'Release tag version');
+    if (publishedLatest) {
+      const latestParts = parseSemver(publishedLatest, 'Published npm latest version');
+      if (compareSemver(tagParts, latestParts) <= 0) {
+        throw new Error('Release tag ' + cleanTag + ' must be greater than published latest ' + publishedLatest + '.');
+      }
+    }
+    return { version: cleanTag, distTag: 'latest' };
+  }
+  if (channel === 'canary') {
+    return { version: computeCanaryVersion(localVersion, publishedLatest, publishedCanary), distTag: 'canary' };
+  }
+  return { version: computeNextVersion(localVersion, publishedLatest), distTag: 'latest' };
+}
+
+export function fetchPublishedDistTags(packageName, registry = 'https://registry.npmjs.org') {
   const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-  const res = spawnSync(npmCmd, ['view', packageName, 'version', '--registry=' + registry], {
+  const res = spawnSync(npmCmd, ['view', packageName, 'dist-tags', '--json', '--registry=' + registry], {
     encoding: 'utf8',
     shell: process.platform === 'win32'
   });
   if (res.status === 0) {
-    const version = (res.stdout || '').trim();
-    return version || null;
+    const raw = (res.stdout || '').trim();
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
   }
   const combined = (res.stderr || '') + '\n' + (res.stdout || '');
   if (/E404|404 Not Found|is not in this registry/i.test(combined)) {
-    return null;
+    return {};
   }
-  throw new Error('Unable to query npm registry: ' + (combined.trim() || 'exit ' + res.status));
+  throw new Error('Unable to query npm dist-tags: ' + (combined.trim() || 'exit ' + res.status));
+}
+
+export function fetchPublishedVersion(packageName, registry = 'https://registry.npmjs.org') {
+  const tags = fetchPublishedDistTags(packageName, registry);
+  return typeof tags.latest === 'string' ? tags.latest : null;
+}
+
+function readFlagValue(argv, name) {
+  const index = argv.indexOf(name);
+  if (index === -1) return undefined;
+  return argv[index + 1];
 }
 
 function runCli(argv = process.argv.slice(2)) {
   const apply = argv.includes('--apply');
+  const jsonOutput = argv.includes('--json');
+  const channel = readFlagValue(argv, '--channel') ?? 'latest';
+  const tagName = readFlagValue(argv, '--tag');
   const pkgPath = resolve('package.json');
   const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
-  const published = fetchPublishedVersion(pkg.name);
-  const next = computeNextVersion(pkg.version, published);
-  if (apply && next !== pkg.version) {
-    pkg.version = next;
+  const tags = fetchPublishedDistTags(pkg.name);
+  const plan = resolvePublishPlan({
+    channel,
+    tagName,
+    localVersion: pkg.version,
+    publishedLatest: tags.latest ?? null,
+    publishedCanary: tags.canary ?? null
+  });
+  if (apply && plan.version !== pkg.version) {
+    pkg.version = plan.version;
     writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n', 'utf8');
   }
-  console.log(next);
+  console.log(jsonOutput ? JSON.stringify(plan) : plan.version);
 }
 
 const isEntry = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);

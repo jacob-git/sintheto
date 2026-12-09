@@ -117,6 +117,11 @@ runtime.exited.then(status => reportTenantStopped('acme', status));
 The host module exports a default setup function that accepts `{ tenantId }`
 and returns the trusted `authenticate` and optional `configure` functions
 from the embedding example. Keep this module outside blueprint storage.
+To run multiple Sintheto runtime versions side by side across tenants (for
+canary or staged rollouts), pass optional `runtimeWorker` (path to another
+trusted build's `tenant-process-worker.mjs`) and `runtimeChannel` label;
+`runtime.ready` resolves with `runtimeVersion` and `runtimeChannel`. See
+[hosted runtime versioning](runtime-versioning.md).
 The child binds to loopback on an available port, or the explicit `port`.
 It does not inherit the supervisor's environment or Node flags; pass only
 necessary tenant-scoped values in `env`. Use an explicit host diagnostics

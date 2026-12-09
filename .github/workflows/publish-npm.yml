@@ -3,7 +3,18 @@ name: Publish to npm
 on:
   push:
     branches: [main]
+    tags:
+      - 'v*.*.*'
   workflow_dispatch:
+    inputs:
+      channel:
+        description: npm dist-tag to publish
+        required: true
+        default: canary
+        type: choice
+        options:
+          - canary
+          - latest
 
 concurrency:
   group: publish-npm
@@ -23,11 +34,27 @@ jobs:
           node-version: "22"
       - name: Verify release candidate before publishing
         run: node scripts/verify-release.mjs --output release-evidence.json
-      - name: Determine next npm package version
+      - name: Determine npm publish version and dist-tag
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_CHANNEL: ${{ inputs.channel }}
         run: |
-          NEXT_VERSION=$(node scripts/next-npm-version.mjs --apply)
+          if [ "$REF_TYPE" = "tag" ]; then
+            CHANNEL="latest"
+            PLAN_JSON=$(node scripts/next-npm-version.mjs --apply --channel latest --tag "$REF_NAME" --json)
+          elif [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            CHANNEL="${INPUT_CHANNEL:-canary}"
+            PLAN_JSON=$(node scripts/next-npm-version.mjs --apply --channel "$CHANNEL" --json)
+          else
+            PLAN_JSON=$(node scripts/next-npm-version.mjs --apply --channel canary --json)
+          fi
+          NEXT_VERSION=$(node -e "const p=JSON.parse(process.argv[1]); console.log(p.version);" "$PLAN_JSON")
+          DIST_TAG=$(node -e "const p=JSON.parse(process.argv[1]); console.log(p.distTag);" "$PLAN_JSON")
           echo "NEXT_VERSION=${NEXT_VERSION}" >> "$GITHUB_ENV"
-          echo "Publishing @pallattu/sintheto@${NEXT_VERSION}"
+          echo "DIST_TAG=${DIST_TAG}" >> "$GITHUB_ENV"
+          echo "Publishing @pallattu/sintheto@${NEXT_VERSION} (tag: ${DIST_TAG})"
       - name: Publish package to npm
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
@@ -37,4 +64,4 @@ jobs:
           else
             npm install -g npm@latest
           fi
-          npm publish --access public --provenance
+          npm publish --tag "${DIST_TAG}" --access public --provenance

@@ -1,11 +1,12 @@
 import { fork } from 'node:child_process';
-import { mkdirSync, realpathSync } from 'node:fs';
+import { lstatSync, mkdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { id } from './validation.mjs';
 
 const worker = new URL('./tenant-process-worker.mjs', import.meta.url);
+const channelPattern = /^[a-zA-Z0-9._-]{1,64}$/;
 const active = new Set();
 
 function integer(value, label, min, max) {
@@ -18,11 +19,28 @@ function integer(value, label, min, max) {
 // outside the process that handles tenant requests and background work.
 export function startTenantProcess({
   root, tenantId, hostModule, port = 0, startupMs = 10_000, heartbeatMs = 2_000,
-  maxMemoryMb, maxHeapMb, maxCpuMs, cpuWindowMs, env = {}
+  maxMemoryMb, maxHeapMb, maxCpuMs, cpuWindowMs, runtimeWorker, runtimeChannel, env = {}
 }) {
   id(tenantId, 'tenant ID');
   if (typeof root !== 'string' || !root.trim()) throw new TypeError('A host-controlled tenant root is required');
   if (typeof hostModule !== 'string' || !hostModule.trim()) throw new TypeError('A trusted host module path is required');
+  if (runtimeChannel !== undefined && (typeof runtimeChannel !== 'string' || !channelPattern.test(runtimeChannel))) {
+    throw new TypeError('runtimeChannel must be 1 to 64 letters, digits, dots, underscores, or hyphens');
+  }
+  let workerTarget = worker;
+  if (runtimeWorker !== undefined) {
+    const workerPath = runtimeWorker instanceof URL ? fileURLToPath(runtimeWorker)
+      : (typeof runtimeWorker === 'string' && runtimeWorker.trim() ? runtimeWorker : null);
+    if (!workerPath) throw new TypeError('runtimeWorker must be a path string or file URL');
+    const info = lstatSync(workerPath);
+    if (info.isSymbolicLink() || !info.isFile()) {
+      throw new TypeError('runtimeWorker must point to a regular file, not a symbolic link');
+    }
+    if (!/\.(?:mjs|js)$/i.test(workerPath)) {
+      throw new TypeError('runtimeWorker must point to a JavaScript module');
+    }
+    workerTarget = workerPath;
+  }
   integer(port, 'port', 0, 65535);
   integer(startupMs, 'startupMs', 100, 120_000);
   integer(heartbeatMs, 'heartbeatMs', 100, 60_000);
@@ -41,7 +59,7 @@ export function startTenantProcess({
   const key = join(canonicalRoot, tenantId);
   if (active.has(key)) throw new Error('A tenant process already owns this path in this supervisor');
   const heapLimitMb = maxHeapMb ?? maxMemoryMb;
-  const child = fork(worker, [pathToFileURL(hostModule).href, canonicalRoot, tenantId, String(port)], {
+  const child = fork(workerTarget, [pathToFileURL(hostModule).href, canonicalRoot, tenantId, String(port)], {
     execArgv: heapLimitMb !== undefined ? ['--max-old-space-size=' + heapLimitMb] : [],
     env,
     stdio: ['ignore', 'ignore', 'pipe', 'ipc']
@@ -135,7 +153,12 @@ export function startTenantProcess({
     if (done || reason) return;
     if (!address && Number.isInteger(message?.port) && message.port > 0 && message.port <= 65535) {
       clearTimeout(timer);
-      address = Object.freeze({ port: message.port, url: 'http://127.0.0.1:' + message.port });
+      address = Object.freeze({
+        port: message.port,
+        url: 'http://127.0.0.1:' + message.port,
+        runtimeVersion: typeof message.runtimeVersion === 'string' ? message.runtimeVersion : null,
+        ...(runtimeChannel ? { runtimeChannel } : {})
+      });
       evaluateMetrics(message.metrics);
       if (!reason) {
         ready.resolve(address);
@@ -168,6 +191,7 @@ export function startTenantProcess({
   return Object.freeze({
     ready: ready.promise,
     exited: exited.promise,
+    runtimeChannel: runtimeChannel ?? null,
     metrics() { return latestMetrics; },
     stop() { terminate('stopped'); return exited.promise; }
   });

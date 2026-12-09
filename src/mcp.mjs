@@ -1,24 +1,24 @@
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { closeSync, constants, fstatSync, linkSync, lstatSync, openSync, readSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
-import { lstat, readFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { lstat, mkdir, readdir, readFile, realpath, unlink } from 'node:fs/promises';
+import { join, relative, resolve } from 'node:path';
 import { appPages, walkBlocks } from './application.mjs';
 import { acceptAuthoringResponse, AuthoringMigrationError, createAuthoringRequest } from './authoring.mjs';
+import { assertSafeInsideRoot, inspectWorkspaceEntries, loadBlueprintSource } from './blueprint-files.mjs';
 import { createBuiltinRegistry } from './capabilities/builtins.mjs';
 import { exportCatalog } from './catalog.mjs';
-import { loadApps, validate } from './definition.mjs';
+import { validate } from './definition.mjs';
 import { fingerprint } from './fingerprint.mjs';
 import { compareBlueprints, createPreviewWorkspace } from './preview.mjs';
 import { loadStarter, loadStarterCatalog, loadStarterManifest } from './starter-templates.mjs';
-import { inspectStudioImport } from './studio-repair.mjs';
-import { id, maxBlueprintBytes } from './validation.mjs';
+import { assertBlueprintSize, id, maxBlueprintTotalBytes } from './validation.mjs';
 import { planWorkflowRehearsal, runWorkflowRehearsal } from './workflow-rehearsal.mjs';
 import flagshipThemes from '../examples/flagship-themes.json' with { type: 'json' };
 import pkg from '../package.json' with { type: 'json' };
 
 const supportedVersions = ['2025-06-18', '2025-03-26', '2024-11-05'];
-const maxMessageBytes = 512 * 1024;
+const maxMessageBytes = 1024 * 1024;
 const fingerprintPattern = /^[a-f0-9]{64}$/;
 const schemaUrl = new URL('../docs/app-v1.schema.json', import.meta.url);
 
@@ -138,15 +138,15 @@ function workspaceBlueprintBytes(path) {
   try {
     const info = fstatSync(file);
     if (!info.isFile()) throw new Error('Target blueprint must be a regular file.');
-    if (info.size > maxBlueprintBytes) throw new Error('Target blueprint exceeds the 128 KiB limit.');
-    const bytes = Buffer.alloc(maxBlueprintBytes + 1);
+    if (info.size > maxBlueprintTotalBytes) throw new Error('Target blueprint exceeds the 640 KiB limit.');
+    const bytes = Buffer.alloc(maxBlueprintTotalBytes + 1);
     let length = 0;
     while (length < bytes.length) {
       const count = readSync(file, bytes, length, bytes.length - length, null);
       if (!count) break;
       length += count;
     }
-    if (length > maxBlueprintBytes) throw new Error('Target blueprint exceeds the 128 KiB limit.');
+    if (length > maxBlueprintTotalBytes) throw new Error('Target blueprint exceeds the 640 KiB limit.');
     return bytes.subarray(0, length);
   } finally { closeSync(file); }
 }
@@ -268,14 +268,70 @@ const toolDefinitions = [
   {
     name: 'sintheto_list_workspace_apps',
     title: 'List workspace apps',
-    description: 'List validated JSON blueprints currently present in the configured --apps-dir folder.',
+    description: 'List validated single-file and folder-per-app blueprints currently present in the configured --apps-dir folder.',
     annotations: { readOnlyHint: true, idempotentHint: true },
     inputSchema: { type: 'object', properties: {}, additionalProperties: false }
   },
   {
+    name: 'sintheto_get_workspace_app',
+    title: 'Get workspace app',
+    description: 'Load summary, layout (file or folder), fingerprint, and optional full definition for an app in --apps-dir.',
+    annotations: { readOnlyHint: true, idempotentHint: true },
+    inputSchema: {
+      type: 'object',
+      required: ['appId'],
+      additionalProperties: false,
+      properties: {
+        appId: { type: 'string', description: 'Workspace app ID.' },
+        includeDefinition: { type: 'boolean', description: 'Include the assembled JSON definition when true.' }
+      }
+    }
+  },
+  {
+    name: 'sintheto_get_blueprint_slice',
+    title: 'Get blueprint slice',
+    description: 'Read a single section (meta, page, entity, workflow, or translations) of a workspace app without loading the full JSON.',
+    annotations: { readOnlyHint: true, idempotentHint: true },
+    inputSchema: {
+      type: 'object',
+      required: ['appId', 'section'],
+      additionalProperties: false,
+      properties: {
+        appId: { type: 'string', description: 'Workspace app ID.' },
+        section: { type: 'string', enum: ['meta', 'page', 'entity', 'workflow', 'translations'] },
+        pageId: { type: 'string', description: 'Required when section is page.' },
+        entityId: { type: 'string', description: 'Required when section is entity.' },
+        workflowId: { type: 'string', description: 'Required when section is workflow.' },
+        locale: { type: 'string', description: 'Optional locale tag when section is translations.' }
+      }
+    }
+  },
+  {
+    name: 'sintheto_update_blueprint_slice',
+    title: 'Update blueprint slice',
+    description: 'Update or remove one slice (meta, page, entity, or translations) of an existing workspace app by reviewed fingerprint, keeping folder layouts modular.',
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
+    inputSchema: {
+      type: 'object',
+      required: ['appId', 'expectedFingerprint', 'section'],
+      additionalProperties: false,
+      properties: {
+        appId: { type: 'string', description: 'Workspace app ID.' },
+        expectedFingerprint: { type: 'string', pattern: '^[a-f0-9]{64}$', description: 'Reviewed fingerprint of the current workspace app.' },
+        section: { type: 'string', enum: ['meta', 'page', 'entity', 'translations'] },
+        operation: { type: 'string', enum: ['upsert', 'delete'], description: 'Defaults to upsert.' },
+        pageId: { type: 'string', description: 'Page ID for page slice updates or deletion.' },
+        entityId: { type: 'string', description: 'Entity ID for entity slice updates or deletion.' },
+        locale: { type: 'string', description: 'Locale code for translations slice updates or deletion.' },
+        value: { type: 'object', description: 'Slice JSON payload for upsert operations.' },
+        allowMigration: { type: 'boolean', description: 'Allow breaking schema or state changes that require data migration.' }
+      }
+    }
+  },
+  {
     name: 'sintheto_save_blueprint',
     title: 'Save blueprint to workspace',
-    description: 'Create a new blueprint or replace a reviewed workspace revision by fingerprint. Existing files are never overwritten implicitly.',
+    description: 'Create a new blueprint or replace a reviewed single-file workspace revision by fingerprint. Existing files are never overwritten implicitly.',
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
     inputSchema: {
       type: 'object',
@@ -362,13 +418,75 @@ export function createMcpServer({
     if (!isPlainObject(input)) {
       return { ok: false, error: { message: label + ' must be a JSON object.' } };
     }
-    const issue = inspectStudioImport(input, registry);
-    if (issue) return { ok: false, error: issue };
     try {
+      assertBlueprintSize(input);
       return { ok: true, app: validate(structuredClone(input), registry) };
     } catch (error) {
-      return { ok: false, error: { message: error.message } };
+      return { ok: false, error: { message: error.message, path: error.path, code: error.code, capability: error.capability } };
     }
+  }
+
+  async function scanWorkspaceApps(dirPath) {
+    const entries = await inspectWorkspaceEntries(dirPath);
+    const groups = new Map();
+    const errors = [];
+    for (const entry of entries) {
+      try {
+        const loaded = await loadBlueprintSource(entry.path, { rootDir: dirPath });
+        const app = validate(loaded.definition, registry);
+        if (!groups.has(app.id)) groups.set(app.id, []);
+        groups.get(app.id).push({ entry, app, layout: entry.kind, fingerprint: fingerprint(app) });
+      } catch (error) {
+        errors.push(entry.name + ': ' + error.message);
+      }
+    }
+    const apps = new Map();
+    for (const [appId, items] of groups) {
+      if (items.length === 1) apps.set(appId, items[0]);
+      else errors.push('Duplicate app id: ' + appId);
+    }
+    return { apps, errors };
+  }
+
+  async function writeAtomicWorkspaceFile(filePath, content, canonicalRoot) {
+    const info = await lstat(filePath).catch(error => {
+      if (error.code === 'ENOENT') return null;
+      throw error;
+    });
+    if (info && (info.isSymbolicLink() || !info.isFile())) {
+      throw new Error('Target blueprint file must be a regular file, not a symbolic link.');
+    }
+    if (info) await assertSafeInsideRoot(filePath, canonicalRoot);
+    const dir = join(filePath, '..');
+    const tempPath = join(dir, '.mcp-' + randomUUID() + '.tmp');
+    writeFileSync(tempPath, content, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
+    try {
+      renameSync(tempPath, filePath);
+    } finally {
+      cleanup(tempPath);
+    }
+  }
+
+  async function findSubdirItemPath(subdirPath, canonicalRoot, targetId) {
+    const info = await lstat(subdirPath).catch(error => {
+      if (error.code === 'ENOENT') return null;
+      throw error;
+    });
+    if (!info) return null;
+    if (info.isSymbolicLink() || !info.isDirectory()) {
+      throw new Error('Blueprint section directory cannot be a symbolic link.');
+    }
+    await assertSafeInsideRoot(subdirPath, canonicalRoot);
+    const entries = await readdir(subdirPath, { withFileTypes: true });
+    for (const item of entries.filter(e => !e.name.startsWith('.') && /\.json$/i.test(e.name)).sort((a, b) => a.name.localeCompare(b.name))) {
+      const fullPath = join(subdirPath, item.name);
+      if (item.isSymbolicLink() || !item.isFile()) {
+        throw new Error('Blueprint section entry must be a regular file: ' + item.name);
+      }
+      const parsed = JSON.parse(await readFile(fullPath, 'utf8'));
+      if (parsed?.id === targetId) return { path: fullPath, name: item.name, parsed };
+    }
+    return null;
   }
 
   async function callTool(name, rawArgs) {
@@ -577,18 +695,421 @@ export function createMcpServer({
           });
         }
         await ensureDirectory(resolvedAppsDir);
-        const { apps, errors } = await loadApps(resolvedAppsDir, registry);
+        const { apps, errors } = await scanWorkspaceApps(resolvedAppsDir);
         return toolResult({
           configured: true,
           appsDir: resolvedAppsDir,
-          apps: [...apps.values()].map(app => ({
+          apps: [...apps.values()].map(({ app, layout, fingerprint: appFingerprint }) => ({
             id: app.id,
             title: app.title,
             version: app.version,
-            fingerprint: fingerprint(app)
+            layout,
+            pages: appPages(app).length,
+            entities: (app.entities ?? []).length,
+            locales: Object.keys(app.translations ?? {}),
+            fingerprint: appFingerprint
           })),
           errors
         });
+      }
+
+      case 'sintheto_get_workspace_app': {
+        if (!resolvedAppsDir) {
+          return toolResult({
+            error: 'No workspace apps directory configured. Start sintheto mcp with --apps-dir <directory>.'
+          }, true);
+        }
+        if (typeof args.appId !== 'string' || !args.appId.trim()) {
+          throw new JsonRpcError(-32602, 'appId is required.');
+        }
+        await ensureDirectory(resolvedAppsDir);
+        const { apps } = await scanWorkspaceApps(resolvedAppsDir);
+        const found = apps.get(args.appId.trim());
+        if (!found) {
+          return toolResult({
+            error: 'Workspace app not found: ' + args.appId,
+            availableApps: [...apps.keys()]
+          }, true);
+        }
+        return toolResult({
+          appId: found.app.id,
+          title: found.app.title,
+          version: found.app.version,
+          layout: found.layout,
+          path: found.entry.path,
+          fingerprint: found.fingerprint,
+          locales: Object.keys(found.app.translations ?? {}),
+          summary: summarizeBlueprint(found.app, registry),
+          ...(args.includeDefinition ? { definition: found.app } : {})
+        });
+      }
+
+      case 'sintheto_get_blueprint_slice': {
+        if (!resolvedAppsDir) {
+          return toolResult({
+            error: 'No workspace apps directory configured. Start sintheto mcp with --apps-dir <directory>.'
+          }, true);
+        }
+        if (typeof args.appId !== 'string' || !args.appId.trim()) {
+          throw new JsonRpcError(-32602, 'appId is required.');
+        }
+        if (!['meta', 'page', 'entity', 'workflow', 'translations'].includes(args.section)) {
+          throw new JsonRpcError(-32602, 'section must be meta, page, entity, workflow, or translations.');
+        }
+        await ensureDirectory(resolvedAppsDir);
+        const { apps } = await scanWorkspaceApps(resolvedAppsDir);
+        const found = apps.get(args.appId.trim());
+        if (!found) {
+          return toolResult({ error: 'Workspace app not found: ' + args.appId, availableApps: [...apps.keys()] }, true);
+        }
+        const { app, layout, fingerprint: appFingerprint } = found;
+        let slice;
+        if (args.section === 'meta') {
+          slice = {
+            version: app.version,
+            id: app.id,
+            title: app.title,
+            ...(app.presentation ? { presentation: app.presentation } : {}),
+            ...(app.timeZone ? { timeZone: app.timeZone } : {}),
+            ...(app.access ? { access: app.access } : {}),
+            pageIds: appPages(app).map(page => page.id),
+            entityIds: (app.entities ?? []).map(entity => entity.id),
+            locales: Object.keys(app.translations ?? {})
+          };
+        } else if (args.section === 'page') {
+          if (typeof args.pageId !== 'string' || !args.pageId.trim()) {
+            throw new JsonRpcError(-32602, 'pageId is required when section is page.');
+          }
+          const page = appPages(app).find(item => item.id === args.pageId.trim());
+          if (!page) {
+            return toolResult({ error: 'Page not found: ' + args.pageId, availablePageIds: appPages(app).map(item => item.id) }, true);
+          }
+          slice = page;
+        } else if (args.section === 'entity') {
+          if (typeof args.entityId !== 'string' || !args.entityId.trim()) {
+            throw new JsonRpcError(-32602, 'entityId is required when section is entity.');
+          }
+          const entity = (app.entities ?? []).find(item => item.id === args.entityId.trim());
+          if (!entity) {
+            return toolResult({ error: 'Entity not found: ' + args.entityId, availableEntityIds: (app.entities ?? []).map(item => item.id) }, true);
+          }
+          slice = entity;
+        } else if (args.section === 'workflow') {
+          if (typeof args.workflowId !== 'string' || !args.workflowId.trim()) {
+            throw new JsonRpcError(-32602, 'workflowId is required when section is workflow.');
+          }
+          const workflows = [];
+          for (const page of appPages(app)) {
+            for (const { block } of walkBlocks(page.blocks, registry)) {
+              if (block.type === 'workflow') workflows.push({ pageId: page.id, workflow: block });
+            }
+          }
+          const match = workflows.find(item => item.workflow.id === args.workflowId.trim());
+          if (!match) {
+            return toolResult({ error: 'Workflow not found: ' + args.workflowId, availableWorkflowIds: workflows.map(item => item.workflow.id) }, true);
+          }
+          slice = match;
+        } else {
+          if (typeof args.locale === 'string' && args.locale.trim()) {
+            const locale = args.locale.trim();
+            slice = {
+              locale,
+              entries: app.translations?.[locale] ?? null,
+              availableLocales: Object.keys(app.translations ?? {})
+            };
+          } else {
+            slice = {
+              locales: Object.fromEntries(Object.entries(app.translations ?? {}).map(([k, v]) => [k, Object.keys(v).length]))
+            };
+          }
+        }
+        return toolResult({
+          appId: app.id,
+          layout,
+          fingerprint: appFingerprint,
+          section: args.section,
+          slice
+        });
+      }
+
+      case 'sintheto_update_blueprint_slice': {
+        if (!resolvedAppsDir) {
+          return toolResult({
+            error: 'No workspace apps directory configured. Start sintheto mcp with --apps-dir <directory>.'
+          }, true);
+        }
+        if (typeof args.appId !== 'string' || !args.appId.trim()) {
+          throw new JsonRpcError(-32602, 'appId is required.');
+        }
+        const appId = args.appId.trim();
+        id(appId, 'appId');
+        const expected = args.expectedFingerprint;
+        if (typeof expected !== 'string' || !fingerprintPattern.test(expected)) {
+          return toolResult({ error: 'Use a full reviewed workspace fingerprint.' }, true);
+        }
+        if (!['meta', 'page', 'entity', 'translations'].includes(args.section)) {
+          throw new JsonRpcError(-32602, 'section must be meta, page, entity, or translations.');
+        }
+        const operation = args.operation ?? 'upsert';
+        if (!['upsert', 'delete'].includes(operation)) {
+          throw new JsonRpcError(-32602, 'operation must be upsert or delete.');
+        }
+        if (args.allowMigration !== undefined && typeof args.allowMigration !== 'boolean') {
+          return toolResult({ error: 'allowMigration must be a boolean.' }, true);
+        }
+        await ensureDirectory(resolvedAppsDir);
+        const canonicalRoot = await realpath(resolvedAppsDir);
+        const lockPath = join(resolvedAppsDir, '.' + appId + '.mcp-save.lock');
+        let lock;
+        try { lock = openSync(lockPath, 'wx', 0o600); }
+        catch (error) {
+          if (error.code === 'EEXIST') {
+            return toolResult({
+              code: 'workspace-save-busy',
+              error: 'Another editor save owns this blueprint. Wait for it to finish, then review the current fingerprint.'
+            }, true);
+          }
+          throw error;
+        }
+        try {
+          const { apps } = await scanWorkspaceApps(resolvedAppsDir);
+          const found = apps.get(appId);
+          if (!found) {
+            return toolResult({ error: 'Workspace app not found: ' + appId, availableApps: [...apps.keys()] }, true);
+          }
+          const { entry, app: existing, layout, fingerprint: currentFingerprint } = found;
+          if (currentFingerprint !== expected) {
+            return toolResult({
+              code: 'workspace-revision-conflict',
+              error: 'The target is not the reviewed workspace revision. Read the current blueprint, review its changes, and retry with the matching fingerprint.'
+            }, true);
+          }
+
+          const candidate = structuredClone(existing);
+          let sliceTargetId = null;
+          if (args.section === 'meta') {
+            if (operation !== 'upsert' || !isPlainObject(args.value)) {
+              return toolResult({ error: 'meta slice requires operation upsert and a JSON object value.' }, true);
+            }
+            for (const key of Object.keys(args.value)) {
+              if (!['title', 'presentation', 'timeZone'].includes(key)) {
+                return toolResult({ error: 'meta slice only updates title, presentation, or timeZone (found: ' + key + ').' }, true);
+              }
+            }
+            Object.assign(candidate, args.value);
+          } else if (args.section === 'page') {
+            const pagesList = candidate.pages ? candidate.pages : [{ id: 'home', title: candidate.title, blocks: candidate.blocks }];
+            if (operation === 'upsert') {
+              if (!isPlainObject(args.value)) return toolResult({ error: 'page upsert requires a page JSON object value.' }, true);
+              const targetPageId = args.pageId?.trim() || args.value.id;
+              if (typeof targetPageId !== 'string' || !targetPageId) {
+                return toolResult({ error: 'page upsert requires value.id.' }, true);
+              }
+              if (args.value.id !== targetPageId) {
+                return toolResult({ error: 'pageId does not match value.id.' }, true);
+              }
+              sliceTargetId = targetPageId;
+              const idx = pagesList.findIndex(item => item.id === targetPageId);
+              if (idx >= 0) pagesList[idx] = structuredClone(args.value);
+              else pagesList.push(structuredClone(args.value));
+              if (!candidate.pages) {
+                if (pagesList.length === 1 && targetPageId === 'home' && !args.value.recordSource && !args.value.selections) {
+                  candidate.title = args.value.title;
+                  candidate.blocks = structuredClone(args.value.blocks);
+                } else {
+                  delete candidate.blocks;
+                  candidate.pages = pagesList;
+                }
+              }
+            } else {
+              const targetPageId = args.pageId?.trim();
+              if (!targetPageId) return toolResult({ error: 'page delete requires pageId.' }, true);
+              if (!candidate.pages) return toolResult({ error: 'Cannot delete the only page of a single-page app.' }, true);
+              const idx = candidate.pages.findIndex(item => item.id === targetPageId);
+              if (idx < 0) return toolResult({ error: 'Page not found: ' + targetPageId }, true);
+              candidate.pages.splice(idx, 1);
+              sliceTargetId = targetPageId;
+            }
+          } else if (args.section === 'entity') {
+            candidate.entities ??= [];
+            if (operation === 'upsert') {
+              if (!isPlainObject(args.value)) return toolResult({ error: 'entity upsert requires an entity JSON object value.' }, true);
+              const targetEntityId = args.entityId?.trim() || args.value.id;
+              if (typeof targetEntityId !== 'string' || !targetEntityId) {
+                return toolResult({ error: 'entity upsert requires value.id.' }, true);
+              }
+              if (args.value.id !== targetEntityId) {
+                return toolResult({ error: 'entityId does not match value.id.' }, true);
+              }
+              sliceTargetId = targetEntityId;
+              const idx = candidate.entities.findIndex(item => item.id === targetEntityId);
+              if (idx >= 0) candidate.entities[idx] = structuredClone(args.value);
+              else candidate.entities.push(structuredClone(args.value));
+            } else {
+              const targetEntityId = args.entityId?.trim();
+              if (!targetEntityId) return toolResult({ error: 'entity delete requires entityId.' }, true);
+              const idx = candidate.entities.findIndex(item => item.id === targetEntityId);
+              if (idx < 0) return toolResult({ error: 'Entity not found: ' + targetEntityId }, true);
+              candidate.entities.splice(idx, 1);
+              if (!candidate.entities.length) delete candidate.entities;
+              sliceTargetId = targetEntityId;
+            }
+          } else {
+            const locale = args.locale?.trim();
+            if (!locale) return toolResult({ error: 'translations slice requires locale.' }, true);
+            sliceTargetId = locale;
+            candidate.translations ??= {};
+            if (operation === 'upsert') {
+              if (!isPlainObject(args.value)) return toolResult({ error: 'translations upsert requires a dictionary object value.' }, true);
+              candidate.translations[locale] = structuredClone(args.value);
+            } else {
+              if (!Object.hasOwn(candidate.translations, locale)) {
+                return toolResult({ error: 'Locale not found: ' + locale }, true);
+              }
+              delete candidate.translations[locale];
+              if (!Object.keys(candidate.translations).length) delete candidate.translations;
+            }
+          }
+
+          const checked = validateOrReport(candidate, 'definition');
+          if (!checked.ok) return toolResult({ error: checked.error }, true);
+          if (accessPolicy(existing, registry) !== accessPolicy(checked.app, registry)) {
+            return toolResult({ error: 'Workspace saves cannot change the app or protected workflow access policy.' }, true);
+          }
+          const compatibility = checkEditCompatibility(existing, checked.app, registry);
+          if (!compatibility.compatible && !(compatibility.migrationRequired && args.allowMigration === true)) {
+            return toolResult({
+              error: compatibility.issue,
+              migrationRequired: compatibility.migrationRequired,
+              ...(compatibility.migration ? { migration: compatibility.migration } : {})
+            }, true);
+          }
+
+          const updatedFiles = [];
+          if (layout === 'file') {
+            const content = JSON.stringify(checked.app, null, 2) + '\n';
+            await writeAtomicWorkspaceFile(entry.path, content, canonicalRoot);
+            updatedFiles.push(relative(canonicalRoot, entry.path));
+          } else {
+            const folderPath = entry.path;
+            const appJsonPath = join(folderPath, 'app.json');
+            const rawApp = JSON.parse(await readFile(appJsonPath, 'utf8'));
+            if (args.section === 'meta') {
+              Object.assign(rawApp, args.value);
+              await writeAtomicWorkspaceFile(appJsonPath, JSON.stringify(rawApp, null, 2) + '\n', canonicalRoot);
+              updatedFiles.push(relative(canonicalRoot, appJsonPath));
+            } else if (args.section === 'page') {
+              const pagesDir = join(folderPath, 'pages');
+              const match = await findSubdirItemPath(pagesDir, canonicalRoot, sliceTargetId);
+              if (operation === 'upsert') {
+                if (match) {
+                  await writeAtomicWorkspaceFile(match.path, JSON.stringify(args.value, null, 2) + '\n', canonicalRoot);
+                  updatedFiles.push(relative(canonicalRoot, match.path));
+                } else if (Array.isArray(rawApp.pages)) {
+                  const idx = rawApp.pages.findIndex(item => item.id === sliceTargetId);
+                  if (idx >= 0) rawApp.pages[idx] = args.value;
+                  else rawApp.pages.push(args.value);
+                  await writeAtomicWorkspaceFile(appJsonPath, JSON.stringify(rawApp, null, 2) + '\n', canonicalRoot);
+                  updatedFiles.push(relative(canonicalRoot, appJsonPath));
+                } else {
+                  await mkdir(pagesDir, { recursive: true, mode: 0o755 });
+                  if (rawApp.blocks) {
+                    const homePage = { id: 'home', title: rawApp.title, blocks: rawApp.blocks };
+                    delete rawApp.blocks;
+                    const homePath = join(pagesDir, '01-home.json');
+                    await writeAtomicWorkspaceFile(homePath, JSON.stringify(homePage, null, 2) + '\n', canonicalRoot);
+                    updatedFiles.push(relative(canonicalRoot, homePath));
+                    await writeAtomicWorkspaceFile(appJsonPath, JSON.stringify(rawApp, null, 2) + '\n', canonicalRoot);
+                    updatedFiles.push(relative(canonicalRoot, appJsonPath));
+                  }
+                  const existingCount = (await readdir(pagesDir).catch(() => [])).filter(name => /\.json$/i.test(name)).length;
+                  const nextFile = join(pagesDir, String(existingCount + 1).padStart(2, '0') + '-' + sliceTargetId + '.json');
+                  await writeAtomicWorkspaceFile(nextFile, JSON.stringify(args.value, null, 2) + '\n', canonicalRoot);
+                  updatedFiles.push(relative(canonicalRoot, nextFile));
+                }
+              } else if (match) {
+                await assertSafeInsideRoot(match.path, canonicalRoot);
+                await unlink(match.path);
+                updatedFiles.push(relative(canonicalRoot, match.path));
+              } else if (Array.isArray(rawApp.pages)) {
+                rawApp.pages = rawApp.pages.filter(item => item.id !== sliceTargetId);
+                await writeAtomicWorkspaceFile(appJsonPath, JSON.stringify(rawApp, null, 2) + '\n', canonicalRoot);
+                updatedFiles.push(relative(canonicalRoot, appJsonPath));
+              }
+            } else if (args.section === 'entity') {
+              const entitiesDir = join(folderPath, 'entities');
+              const match = await findSubdirItemPath(entitiesDir, canonicalRoot, sliceTargetId);
+              if (operation === 'upsert') {
+                if (match) {
+                  await writeAtomicWorkspaceFile(match.path, JSON.stringify(args.value, null, 2) + '\n', canonicalRoot);
+                  updatedFiles.push(relative(canonicalRoot, match.path));
+                } else if (Array.isArray(rawApp.entities) && rawApp.entities.some(item => item.id === sliceTargetId)) {
+                  rawApp.entities = rawApp.entities.map(item => item.id === sliceTargetId ? args.value : item);
+                  await writeAtomicWorkspaceFile(appJsonPath, JSON.stringify(rawApp, null, 2) + '\n', canonicalRoot);
+                  updatedFiles.push(relative(canonicalRoot, appJsonPath));
+                } else {
+                  await mkdir(entitiesDir, { recursive: true, mode: 0o755 });
+                  const existingFiles = (await readdir(entitiesDir).catch(() => [])).filter(name => /\.json$/i.test(name));
+                  const usesNumericPrefix = existingFiles.some(name => /^\d+-/.test(name));
+                  const fileName = usesNumericPrefix
+                    ? String(existingFiles.length + 1).padStart(2, '0') + '-' + sliceTargetId + '.json'
+                    : sliceTargetId + '.json';
+                  const targetFile = join(entitiesDir, fileName);
+                  await writeAtomicWorkspaceFile(targetFile, JSON.stringify(args.value, null, 2) + '\n', canonicalRoot);
+                  updatedFiles.push(relative(canonicalRoot, targetFile));
+                }
+              } else if (match) {
+                await assertSafeInsideRoot(match.path, canonicalRoot);
+                await unlink(match.path);
+                updatedFiles.push(relative(canonicalRoot, match.path));
+              } else if (Array.isArray(rawApp.entities)) {
+                rawApp.entities = rawApp.entities.filter(item => item.id !== sliceTargetId);
+                if (!rawApp.entities.length) delete rawApp.entities;
+                await writeAtomicWorkspaceFile(appJsonPath, JSON.stringify(rawApp, null, 2) + '\n', canonicalRoot);
+                updatedFiles.push(relative(canonicalRoot, appJsonPath));
+              }
+            } else {
+              const translationsDir = join(folderPath, 'translations');
+              const localeFile = join(translationsDir, sliceTargetId + '.json');
+              const hasInlineLocale = isPlainObject(rawApp.translations) && Object.hasOwn(rawApp.translations, sliceTargetId);
+              if (operation === 'upsert') {
+                if (hasInlineLocale) {
+                  rawApp.translations[sliceTargetId] = args.value;
+                  await writeAtomicWorkspaceFile(appJsonPath, JSON.stringify(rawApp, null, 2) + '\n', canonicalRoot);
+                  updatedFiles.push(relative(canonicalRoot, appJsonPath));
+                } else {
+                  await mkdir(translationsDir, { recursive: true, mode: 0o755 });
+                  await writeAtomicWorkspaceFile(localeFile, JSON.stringify(args.value, null, 2) + '\n', canonicalRoot);
+                  updatedFiles.push(relative(canonicalRoot, localeFile));
+                }
+              } else if (hasInlineLocale) {
+                delete rawApp.translations[sliceTargetId];
+                if (!Object.keys(rawApp.translations).length) delete rawApp.translations;
+                await writeAtomicWorkspaceFile(appJsonPath, JSON.stringify(rawApp, null, 2) + '\n', canonicalRoot);
+                updatedFiles.push(relative(canonicalRoot, appJsonPath));
+              } else {
+                await assertSafeInsideRoot(localeFile, canonicalRoot);
+                await unlink(localeFile);
+                updatedFiles.push(relative(canonicalRoot, localeFile));
+              }
+            }
+          }
+
+          return toolResult({
+            saved: true,
+            appId: checked.app.id,
+            layout,
+            section: args.section,
+            operation,
+            updatedFiles,
+            previousFingerprint: expected,
+            fingerprint: fingerprint(checked.app)
+          });
+        } catch (error) {
+          return toolResult({ error: error.message }, true);
+        } finally {
+          try { closeSync(lock); } finally { cleanup(lockPath); }
+        }
       }
 
       case 'sintheto_save_blueprint': {
@@ -601,11 +1122,18 @@ export function createMcpServer({
         const candidate = validateOrReport(args.definition, 'definition');
         if (!candidate.ok) return toolResult({ error: candidate.error }, true);
         id(candidate.app.id, 'app.id');
+        const folderConflict = await lstat(join(resolvedAppsDir, candidate.app.id, 'app.json')).then(() => true, error => {
+          if (error.code === 'ENOENT') return false;
+          throw error;
+        });
+        if (folderConflict) {
+          return toolResult({
+            code: 'workspace-folder-layout',
+            error: 'This app uses a modular folder layout (' + candidate.app.id + '/). Use sintheto_update_blueprint_slice to edit slices safely.'
+          }, true);
+        }
         const content = JSON.stringify(candidate.app, null, 2) + '\n';
         const bytes = Buffer.byteLength(content, 'utf8');
-        if (bytes > maxBlueprintBytes) {
-          return toolResult({ error: 'Serialized blueprint exceeds the 128 KiB limit.' }, true);
-        }
         const filename = candidate.app.id + '.json';
         const targetPath = join(resolvedAppsDir, filename);
         const expected = args.expectedFingerprint;
@@ -749,7 +1277,7 @@ export function createMcpServer({
     let message;
     if (typeof raw === 'string') {
       if (Buffer.byteLength(raw, 'utf8') > maxMessageBytes) {
-        return { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Message exceeds 512 KiB limit.' } };
+        return { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Message exceeds 1 MiB limit.' } };
       }
       try { message = JSON.parse(raw); }
       catch { return { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }; }
@@ -892,7 +1420,7 @@ export function serveMcpStdio({
             output.write(JSON.stringify({
               jsonrpc: '2.0',
               id: null,
-              error: { code: -32600, message: 'Message exceeds 512 KiB limit.' }
+              error: { code: -32600, message: 'Message exceeds 1 MiB limit.' }
             }) + '\n');
           });
         } else {
@@ -905,7 +1433,7 @@ export function serveMcpStdio({
           output.write(JSON.stringify({
             jsonrpc: '2.0',
             id: null,
-            error: { code: -32600, message: 'Message exceeds 512 KiB limit.' }
+            error: { code: -32600, message: 'Message exceeds 1 MiB limit.' }
           }) + '\n');
         });
       }

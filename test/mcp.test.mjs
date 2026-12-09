@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { createMcpServer } from '../src/index.mjs';
+import { createBuiltinRegistry, createMcpServer, splitBlueprint } from '../src/index.mjs';
 
 function northlineThresholdRemix(base, threshold) {
   const edited = structuredClone(base);
@@ -61,7 +61,7 @@ test('MCP lists and serves tools, resources, and prompts', async t => {
   t.after(() => server.close());
 
   const tools = (await server.handleMessage({ jsonrpc: '2.0', id: 1, method: 'tools/list' })).result.tools;
-  assert.equal(tools.length, 9);
+  assert.equal(tools.length, 12);
   assert.ok(tools.every(tool => tool.name && tool.inputSchema && tool.annotations));
 
   const resources = (await server.handleMessage({ jsonrpc: '2.0', id: 2, method: 'resources/list' })).result.resources;
@@ -422,7 +422,7 @@ test('sintheto mcp CLI communicates cleanly over stdio and exits 0 when stdin cl
   const lines = stdout.trim().split('\n').map(line => JSON.parse(line));
   assert.deepEqual(lines.map(item => item.id), [1, 2, 3, 4, 5]);
   assert.equal(lines[0].result.serverInfo.name, 'sintheto');
-  assert.equal(lines[1].result.tools.length, 9);
+  assert.equal(lines[1].result.tools.length, 12);
   assert.equal(lines[2].result.structuredContent.valid, true);
   assert.equal(lines[3].result.structuredContent.saved, true);
   assert.equal(lines[4].result.structuredContent.code, 'workspace-revision-conflict');
@@ -481,4 +481,78 @@ test('MCP save requires the reviewed revision and protects edits made by another
   await rm(lock);
   const updated = await save(first, { ...actual, title: 'Freshly reviewed edit' }, { expectedFingerprint: winner.fingerprint });
   assert.equal(updated.structuredContent.title, 'Freshly reviewed edit');
+});
+
+test('MCP slice tools inspect and update single-file and folder-per-app blueprints safely', async t => {
+  const appsDir = await mkdtemp(join(tmpdir(), 'sintheto-mcp-slices-'));
+  t.after(() => rm(appsDir, { recursive: true, force: true }));
+
+  const registry = createBuiltinRegistry();
+  const northline = JSON.parse(await readFile('apps/northline.json', 'utf8'));
+  const split = await splitBlueprint(northline, join(appsDir, 'northline'), { registry });
+
+  const server = createMcpServer({ appsDir });
+  t.after(() => server.close());
+  const call = (name, args) => server.handleMessage({
+    jsonrpc: '2.0', id: name, method: 'tools/call', params: { name, arguments: args }
+  }).then(res => res.result);
+
+  const list = await call('sintheto_list_workspace_apps', {});
+  assert.equal(list.structuredContent.apps.length, 1);
+  assert.equal(list.structuredContent.apps[0].layout, 'folder');
+
+  const appMeta = await call('sintheto_get_workspace_app', { appId: 'northline' });
+  assert.equal(appMeta.structuredContent.layout, 'folder');
+  assert.equal(appMeta.structuredContent.fingerprint, split.fingerprint);
+  assert.equal(appMeta.structuredContent.definition, undefined);
+
+  const metaSlice = await call('sintheto_get_blueprint_slice', { appId: 'northline', section: 'meta' });
+  assert.equal(metaSlice.structuredContent.slice.id, 'northline');
+  assert.ok(metaSlice.structuredContent.slice.pageIds.includes('requests'));
+
+  const pageSlice = await call('sintheto_get_blueprint_slice', { appId: 'northline', section: 'page', pageId: 'requests' });
+  assert.equal(pageSlice.structuredContent.slice.id, 'requests');
+
+  const wfSlice = await call('sintheto_get_blueprint_slice', { appId: 'northline', section: 'workflow', workflowId: 'spend' });
+  assert.equal(wfSlice.structuredContent.slice.pageId, 'requests');
+
+  // Whole-file overwrite is blocked for folder-layout apps so edits stay modular.
+  const clobberBlocked = await call('sintheto_save_blueprint', { definition: northline });
+  assert.equal(clobberBlocked.isError, true);
+  assert.equal(clobberBlocked.structuredContent.code, 'workspace-folder-layout');
+
+  // Stale fingerprint fails safely.
+  const staleSlice = await call('sintheto_update_blueprint_slice', {
+    appId: 'northline',
+    expectedFingerprint: '0'.repeat(64),
+    section: 'meta',
+    value: { title: 'Should Not Apply' }
+  });
+  assert.equal(staleSlice.isError, true);
+  assert.equal(staleSlice.structuredContent.code, 'workspace-revision-conflict');
+
+  // Add Spanish translation slice cleanly -> creates only translations/es.json inside folder!
+  const addEs = await call('sintheto_update_blueprint_slice', {
+    appId: 'northline',
+    expectedFingerprint: split.fingerprint,
+    section: 'translations',
+    locale: 'es',
+    value: { 'Northline Spend Desk': 'Mesa de Compras Northline' }
+  });
+  assert.equal(addEs.isError, undefined);
+  assert.equal(addEs.structuredContent.layout, 'folder');
+  assert.deepEqual(addEs.structuredContent.updatedFiles, ['northline/translations/es.json']);
+
+  const esSlice = await call('sintheto_get_blueprint_slice', { appId: 'northline', section: 'translations', locale: 'es' });
+  assert.equal(esSlice.structuredContent.slice.entries['Northline Spend Desk'], 'Mesa de Compras Northline');
+
+  // Update metadata slice on the folder app.
+  const updateMeta = await call('sintheto_update_blueprint_slice', {
+    appId: 'northline',
+    expectedFingerprint: addEs.structuredContent.fingerprint,
+    section: 'meta',
+    value: { title: 'Northline Operations Desk' }
+  });
+  assert.equal(updateMeta.isError, undefined);
+  assert.deepEqual(updateMeta.structuredContent.updatedFiles, ['northline/app.json']);
 });

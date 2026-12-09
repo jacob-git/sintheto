@@ -7,6 +7,7 @@ import { exportCatalog } from './catalog.mjs';
 import { loadApps, validate } from './definition.mjs';
 import { fingerprint } from './fingerprint.mjs';
 import { assessReleaseData } from './release-data.mjs';
+import { describeIncompatibility, isSemverCompatible } from './semver.mjs';
 
 const maxBytes = 32 * 1024 * 1024;
 const maxReleases = 50;
@@ -115,9 +116,125 @@ async function openLedger(directory, allowMissing = false, snapshot) {
 
 function activeRelease(ledger) { return ledger.releases.find(entry => entry.id === ledger.active); }
 
-function checkedApps(release, pin, registry) {
-  if (fingerprint(release.pin) !== fingerprint(pin)) {
-    throw new Error('Release capability pin does not match this runtime. Use the original runtime version and pack configuration.');
+export function evaluateReleasePin(releasePin, currentPin, { strictPin = false } = {}) {
+  if (!releasePin || typeof releasePin !== 'object' || !currentPin || typeof currentPin !== 'object') {
+    return {
+      compatible: false,
+      exactMatch: false,
+      mode: strictPin ? 'strict' : 'semver',
+      pinnedRuntime: releasePin?.version ?? null,
+      currentRuntime: currentPin?.version ?? null,
+      issues: [{
+        code: 'invalid-pin',
+        target: 'runtime',
+        pinned: releasePin?.version ?? null,
+        current: currentPin?.version ?? null,
+        message: 'Release or runtime capability pin is missing.'
+      }]
+    };
+  }
+  if (fingerprint(releasePin) === fingerprint(currentPin)) {
+    return {
+      compatible: true,
+      exactMatch: true,
+      mode: strictPin ? 'strict' : 'semver',
+      pinnedRuntime: releasePin.version,
+      currentRuntime: currentPin.version,
+      issues: []
+    };
+  }
+  if (strictPin) {
+    return {
+      compatible: false,
+      exactMatch: false,
+      mode: 'strict',
+      pinnedRuntime: releasePin.version,
+      currentRuntime: currentPin.version,
+      issues: [{
+        code: 'strict-pin-mismatch',
+        target: 'runtime',
+        pinned: releasePin.version,
+        current: currentPin.version,
+        message: 'Release capability pin does not match this runtime exactly (strict pin mode).'
+      }]
+    };
+  }
+  const issues = [];
+  if (!isSemverCompatible(releasePin.version, currentPin.version)) {
+    issues.push({
+      code: 'runtime-incompatible',
+      target: 'runtime',
+      pinned: releasePin.version,
+      current: currentPin.version,
+      message: describeIncompatibility('Runtime', releasePin.version, currentPin.version)
+    });
+  }
+  const pinnedCapabilities = Array.isArray(releasePin.capabilities) ? releasePin.capabilities : [];
+  const currentCapabilities = Array.isArray(currentPin.capabilities) ? currentPin.capabilities : [];
+  const currentByType = new Map(currentCapabilities.map(cap => [cap.type, cap]));
+  const pinnedByType = new Map(pinnedCapabilities.map(cap => [cap.type, cap]));
+
+  for (const pinnedCap of pinnedCapabilities) {
+    const currentCap = currentByType.get(pinnedCap.type);
+    if (!currentCap) {
+      issues.push({
+        code: 'missing-capability',
+        target: pinnedCap.type,
+        pinned: pinnedCap.version,
+        current: null,
+        message: 'Pinned capability "' + pinnedCap.type + '" is missing from this runtime.'
+      });
+      continue;
+    }
+    if (currentCap.provider !== pinnedCap.provider) {
+      issues.push({
+        code: 'provider-mismatch',
+        target: pinnedCap.type,
+        pinned: pinnedCap.provider,
+        current: currentCap.provider,
+        message: 'Capability "' + pinnedCap.type + '" provider changed from "' + pinnedCap.provider + '" to "' + currentCap.provider + '".'
+      });
+      continue;
+    }
+    if (!isSemverCompatible(pinnedCap.version, currentCap.version)) {
+      issues.push({
+        code: 'capability-version-incompatible',
+        target: pinnedCap.type,
+        pinned: pinnedCap.version,
+        current: currentCap.version,
+        message: describeIncompatibility('Capability "' + pinnedCap.type + '"', pinnedCap.version, currentCap.version)
+      });
+    }
+  }
+
+  for (const currentCap of currentCapabilities) {
+    if (currentCap.provider !== 'sintheto' && !pinnedByType.has(currentCap.type)) {
+      issues.push({
+        code: 'pack-configuration-drift',
+        target: currentCap.type,
+        pinned: null,
+        current: currentCap.provider + '@' + currentCap.version,
+        message: 'Optional capability "' + currentCap.type + '" (' + currentCap.provider + ') was not part of the pinned release configuration.'
+      });
+    }
+  }
+
+  return {
+    compatible: issues.length === 0,
+    exactMatch: false,
+    mode: 'semver',
+    pinnedRuntime: releasePin.version,
+    currentRuntime: currentPin.version,
+    issues
+  };
+}
+
+function checkedReleaseState(release, pin, registry, { strictPin = false } = {}) {
+  const pinCheck = evaluateReleasePin(release.pin, pin, { strictPin });
+  if (!pinCheck.compatible) {
+    throw new Error('Release capability pin does not match this runtime. ' +
+      pinCheck.issues.map(issue => issue.message).join(' ') +
+      ' Use a compatible runtime version and pack configuration.');
   }
   const apps = new Map();
   for (const definition of release.definitions) {
@@ -125,7 +242,11 @@ function checkedApps(release, pin, registry) {
     if (apps.has(app.id)) throw new Error('Duplicate released app: ' + app.id);
     apps.set(app.id, app);
   }
-  return apps;
+  return { apps, pinCheck };
+}
+
+function checkedApps(release, pin, registry, options) {
+  return checkedReleaseState(release, pin, registry, options).apps;
 }
 
 function persistedContract(apps, registry) {
@@ -188,16 +309,16 @@ const requireDirect = ledger => {
   if (ledger.reviewRequired) throw new Error('This release directory requires a separate review. Stage the change and approve it from another host account.');
 };
 
-function inspectTarget(ledger, target, pin, registry, storage) {
-  const after = checkedApps(target, pin, registry);
+function inspectTarget(ledger, target, pin, registry, storage, options) {
+  const after = checkedApps(target, pin, registry, options);
   const active = activeRelease(ledger);
-  const before = active && checkedApps(active, pin, registry);
+  const before = active && checkedApps(active, pin, registry, options);
   const contractCompatible = !before || compatible(before, after, registry);
   return { current: ledger.active, candidate: target.id, contractCompatible,
     ...(storage ? assessReleaseData({ before, after, registry, storage }) : {}) };
 }
 
-function checkTarget(ledger, target, pin, registry, storage) {
+function checkTarget(ledger, target, pin, registry, storage, options) {
   if ((ledger.dataCheckRequired || ledger.pending?.dataChecked) && !storage) {
     throw new Error('This release requires a record storage check. Provide the active record store.');
   }
@@ -206,7 +327,7 @@ function checkTarget(ledger, target, pin, registry, storage) {
   }
   if (storage?.releaseIdentity !== undefined && (typeof storage.releaseIdentity !== 'string' ||
     !digestPattern.test(storage.releaseIdentity))) throw new TypeError('Invalid record store identity.');
-  const report = inspectTarget(ledger, target, pin, registry, storage);
+  const report = inspectTarget(ledger, target, pin, registry, storage, options);
   if (report.issues) throw new ReleaseDataError(report);
   if (!report.contractCompatible) {
     throw new Error('This release changes app IDs, access, entities, or actions. Managed rollback requires a compatible data contract.');
@@ -215,11 +336,11 @@ function checkTarget(ledger, target, pin, registry, storage) {
   if (storage?.releaseIdentity) ledger.recordStore = storage.releaseIdentity;
 }
 
-export async function checkRelease({ drafts, directory, registry, storage }) {
+export async function checkRelease({ drafts, directory, registry, storage, strictPin = false }) {
   if (!storage || typeof storage.read !== 'function') throw new TypeError('A record storage reader is required.');
   const pin = runtimePin(registry);
   const ledger = await openLedger(directory, true);
-  return inspectTarget(ledger, await prepareSnapshot(drafts, registry, pin), pin, registry, storage);
+  return inspectTarget(ledger, await prepareSnapshot(drafts, registry, pin), pin, registry, storage, { strictPin });
 }
 
 function activate(ledger, target, type, review) {
@@ -233,19 +354,19 @@ function activate(ledger, target, type, review) {
   return true;
 }
 
-export async function publishRelease({ drafts, directory, registry, storage }) {
+export async function publishRelease({ drafts, directory, registry, storage, strictPin = false }) {
   const pin = runtimePin(registry);
   return editLedger(directory, async ledger => {
     requireDirect(ledger);
     const target = await prepareSnapshot(drafts, registry, pin);
     const [wasRequired, wasBound] = [ledger.dataCheckRequired, ledger.recordStore];
-    checkTarget(ledger, target, pin, registry, storage);
+    checkTarget(ledger, target, pin, registry, storage, { strictPin });
     return activate(ledger, target, 'publish') || wasRequired !== ledger.dataCheckRequired || wasBound !== ledger.recordStore;
   });
 }
 
 // resolveOperator belongs to trusted host code. The CLI never accepts an actor from arguments or environment.
-export async function stageRelease({ drafts, rollbackId, directory, registry, storage, resolveOperator = localIdentity }) {
+export async function stageRelease({ drafts, rollbackId, directory, registry, storage, resolveOperator = localIdentity, strictPin = false }) {
   if ((drafts === undefined) === (rollbackId === undefined) || (rollbackId !== undefined &&
       (typeof rollbackId !== 'string' || !digestPattern.test(rollbackId)))) {
     throw new Error('Choose a drafts directory or a full rollback release ID.');
@@ -258,7 +379,7 @@ export async function stageRelease({ drafts, rollbackId, directory, registry, st
       await prepareSnapshot(drafts, registry, pin);
     if (!target) throw new Error('Release ID was not found.');
     if (target.id === ledger.active) throw new Error('This snapshot is already active.');
-    checkTarget(ledger, target, pin, registry, storage);
+    checkTarget(ledger, target, pin, registry, storage, { strictPin });
     ledger.reviewRequired = true;
     const supersedes = ledger.pending?.id;
     ledger.pending = { id: randomUUID(), type, target, previous: ledger.active, preparedBy,
@@ -271,14 +392,14 @@ export async function stageRelease({ drafts, rollbackId, directory, registry, st
   return result;
 }
 
-export async function approveRelease({ reviewId, directory, registry, storage, resolveOperator = localIdentity }) {
+export async function approveRelease({ reviewId, directory, registry, storage, resolveOperator = localIdentity, strictPin = false }) {
   if (typeof reviewId !== 'string' || !reviewPattern.test(reviewId)) throw new Error('Use the full release review ID.');
   const approver = effectiveOperator(resolveOperator), pin = runtimePin(registry);
   return editLedger(directory, ledger => {
     const pending = ledger.pending;
     if (pending?.id !== reviewId) throw new Error('Release review is missing or no longer current.');
     if (pending.preparedBy.uid === approver.uid) throw new Error('A different host account must approve this release.');
-    checkTarget(ledger, pending.target, pin, registry, storage);
+    checkTarget(ledger, pending.target, pin, registry, storage, { strictPin });
     const review = { id: pending.id, preparedBy: pending.preparedBy, preparedAt: pending.preparedAt, approver };
     if (!activate(ledger, pending.target, pending.type, review)) throw new Error('The reviewed release is already active.');
     delete ledger.pending;
@@ -286,14 +407,14 @@ export async function approveRelease({ reviewId, directory, registry, storage, r
   });
 }
 
-export async function rollbackRelease({ id, directory, registry, storage }) {
+export async function rollbackRelease({ id, directory, registry, storage, strictPin = false }) {
   if (typeof id !== 'string' || !digestPattern.test(id)) throw new Error('Use the full release ID.');
   const pin = runtimePin(registry);
   return editLedger(directory, ledger => {
     requireDirect(ledger);
     const target = ledger.releases.find(entry => entry.id === id);
     if (!target) throw new Error('Release ID was not found.');
-    checkTarget(ledger, target, pin, registry, storage);
+    checkTarget(ledger, target, pin, registry, storage, { strictPin });
     if (ledger.active === id) return Boolean(storage);
     recordOperation(ledger, 'rollback', id);
     ledger.active = id;
@@ -319,7 +440,55 @@ export async function releaseStatus(directory) {
   };
 }
 
-export function releaseDefinitions({ directory, registry, cache = true, recordStore }) {
+export async function checkRuntimeUpgrade({ directory, registry, storage, strictPin = false }) {
+  if (storage !== undefined && typeof storage.read !== 'function') {
+    throw new TypeError('storage must provide a read function.');
+  }
+  const ledger = await openLedger(directory);
+  const release = activeRelease(ledger);
+  if (!release) throw new Error('No release is published in ' + directory);
+  const currentPin = runtimePin(registry);
+  const pinCheck = evaluateReleasePin(release.pin, currentPin, { strictPin });
+  const appChecks = [];
+  const apps = new Map();
+  let duplicateAppError = false;
+  for (const definition of release.definitions) {
+    const appId = definition?.id ?? null;
+    try {
+      const app = validate(definition, registry);
+      if (apps.has(app.id)) {
+        duplicateAppError = true;
+        appChecks.push({ appId: app.id, ok: false, error: 'Duplicate released app: ' + app.id });
+      } else {
+        apps.set(app.id, app);
+        appChecks.push({ appId: app.id, ok: true });
+      }
+    } catch (error) {
+      appChecks.push({ appId, ok: false, error: error.message });
+    }
+  }
+  const definitionsOk = !duplicateAppError && appChecks.every(check => check.ok);
+  let dataCheck;
+  if (storage && definitionsOk) {
+    if (ledger.recordStore && storage.releaseIdentity && storage.releaseIdentity !== ledger.recordStore) {
+      throw new Error('Use the record directory enrolled for this release ledger.');
+    }
+    dataCheck = assessReleaseData({ before: apps, after: apps, registry, storage });
+  }
+  return {
+    ok: pinCheck.compatible && definitionsOk && (!dataCheck || !dataCheck.issues),
+    releaseId: release.id,
+    pinnedRuntime: pinCheck.pinnedRuntime,
+    currentRuntime: pinCheck.currentRuntime,
+    exactPinMatch: pinCheck.exactMatch,
+    pinMode: pinCheck.mode,
+    pinIssues: pinCheck.issues,
+    appChecks,
+    ...(dataCheck ? { dataCheck } : {})
+  };
+}
+
+export function releaseDefinitions({ directory, registry, cache = true, recordStore, strictPin = false }) {
   const pin = runtimePin(registry);
   const build = ledger => {
     if (ledger.recordStore && recordStore !== undefined && recordStore !== ledger.recordStore) {
@@ -327,7 +496,8 @@ export function releaseDefinitions({ directory, registry, cache = true, recordSt
     }
     const release = activeRelease(ledger);
     if (!release) throw new Error('No release is published. Approve the staged release first.');
-    return { apps: checkedApps(release, pin, registry), errors: [], releaseId: release.id };
+    const { apps, pinCheck } = checkedReleaseState(release, pin, registry, { strictPin });
+    return { apps, errors: [], releaseId: release.id, pinCheck };
   };
   const snapshot = cache ? { build, revision: null, definitions: null } : null;
   return snapshot ? () => openLedger(directory, false, snapshot) : async () => build(await openLedger(directory));

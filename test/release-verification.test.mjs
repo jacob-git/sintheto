@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { computeNextVersion } from '../scripts/next-npm-version.mjs';
+import { computeCanaryVersion, computeNextVersion, resolvePublishPlan } from '../scripts/next-npm-version.mjs';
 
 test('repeatable release verification emits traceable evidence and blocks regressions', t => {
   const dir = mkdtempSync(join(tmpdir(), 'sintheto-rel-verify-'));
@@ -75,4 +75,23 @@ test('auto-publish version calculation handles first publish, patch increments, 
   assert.equal(computeNextVersion('0.2.0', '0.0.7'), '0.2.0');
   assert.equal(computeNextVersion('1.0.0', '0.9.4'), '1.0.0');
   assert.throws(() => computeNextVersion('0.0.1-alpha', '0.0.1'), /semantic version/);
+});
+
+test('split npm channel planner separates @canary main builds from tagged @latest releases', () => {
+  assert.equal(computeCanaryVersion('0.0.1', '0.0.1', null), '0.0.2-canary.1');
+  assert.equal(computeCanaryVersion('0.0.1', '0.0.1', '0.0.2-canary.1'), '0.0.2-canary.2');
+  assert.equal(computeCanaryVersion('0.1.0', '0.0.1', '0.0.2-canary.3'), '0.1.0-canary.1');
+
+  assert.deepEqual(
+    resolvePublishPlan({ channel: 'canary', localVersion: '0.0.1', publishedLatest: '0.0.1', publishedCanary: '0.0.2-canary.4' }),
+    { version: '0.0.2-canary.5', distTag: 'canary' }
+  );
+  assert.deepEqual(
+    resolvePublishPlan({ channel: 'latest', tagName: 'v0.1.0', localVersion: '0.0.1', publishedLatest: '0.0.1', publishedCanary: '0.0.2-canary.5' }),
+    { version: '0.1.0', distTag: 'latest' }
+  );
+  assert.throws(
+    () => resolvePublishPlan({ channel: 'latest', tagName: 'v0.0.1', localVersion: '0.0.1', publishedLatest: '0.0.1' }),
+    /greater than published latest/
+  );
 });
