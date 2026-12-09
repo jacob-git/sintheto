@@ -28,5 +28,5 @@ One summary for the owner to review completed engineering gates alongside the re
 - [x] Owner selects and commits software license (`Apache-2.0` in [LICENSE](../LICENSE), [NOTICE](../NOTICE), and [CITATION.cff](../CITATION.cff)).
 - [x] Full Git commit history audited for private material, credentials, or oversized binaries (clean single-author history `Jacob George <jacob.ptpm@gmail.com>`).
 - [x] Private vulnerability reporting channel updated in [SECURITY.md](../SECURITY.md) (`https://github.com/jacob-git/sintheto/security/advisories/new`; enable Private Vulnerability Reporting in GitHub repository Settings when switching to public).
-- [ ] Owner verifies `@pallattu/sintheto` npm registry account authorization, flips `"private": false` in [package.json](../package.json), and publishes to npm.
+- [ ] Owner verifies `@pallattu/sintheto` npm registry account authorization and publishes to npm (`"private": false` set in [package.json](../package.json)).
 - [ ] Owner records explicit launch / visibility change decision (`SIN-805`).

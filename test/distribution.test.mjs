@@ -61,7 +61,7 @@ test('one offline tarball installation runs the CLI and the Node.js quickstart',
   command(host, npm, ['--cache', cache, 'install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', join(root, packed.filename)]);
   const installed = join(host, 'node_modules', '@pallattu', 'sintheto');
   const manifest = JSON.parse(await readFile(join(installed, 'package.json'), 'utf8'));
-  assert.equal(manifest.private, true);
+  assert.equal(manifest.private, false);
   assert.ok(!manifest.dependencies || !Object.keys(manifest.dependencies).length);
   const blueprints = join(host, 'blueprints');
   await mkdir(blueprints);
