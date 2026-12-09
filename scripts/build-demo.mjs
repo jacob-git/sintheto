@@ -3,10 +3,11 @@ import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import flagshipThemes from '../examples/flagship-themes.json' with { type: 'json' };
-import { appPages, getStartedPath } from '../src/application.mjs';
+import { appPages, docsPath, getStartedPath } from '../src/application.mjs';
 import { blueprintScriptPath, blueprintsPath } from '../src/blueprints.mjs';
 import { createBuiltinRegistry } from '../src/capabilities/builtins.mjs';
 import { validate } from '../src/definition.mjs';
+import { docsSchemaPath, docsScriptPath, listDocEntries } from '../src/docs-site.mjs';
 import { setupCopyPath, starterDownloadPath } from '../src/get-started.mjs';
 import { createMemoryStorage } from '../src/preview.mjs';
 import { createAppServer } from '../src/server.mjs';
@@ -103,6 +104,9 @@ export async function buildDemoSite(outDir = 'dist-demo') {
       { req: starterDownloadPath, out: 'get-started/welcome.json', kind: 'raw' },
       { req: setupCopyPath, out: 'assets/get-started-copy.js', kind: 'raw' },
       { req: blueprintScriptPath, out: 'assets/blueprints-copy.js', kind: 'raw' },
+      { req: docsPath, out: 'docs/index.html', kind: 'html', fallback: 'docs/index.html' },
+      { req: docsScriptPath, out: 'assets/docs.js', kind: 'raw' },
+      { req: docsSchemaPath, out: 'docs/app-v1.schema.json', kind: 'raw' },
       { req: '/__sintheto/catalog', out: 'catalog.json', kind: 'raw' },
       { req: '/__sintheto/studio', out: 'studio/index.html', kind: 'html' },
       { req: '/__sintheto/studio/guide', out: 'studio/guide/index.html', kind: 'html' },
@@ -179,7 +183,17 @@ export async function buildDemoSite(outDir = 'dist-demo') {
       }
     }
 
+    for (const doc of listDocEntries()) {
+      entries.push({
+        req: docsPath + '/' + doc.slug,
+        out: 'docs/' + doc.slug + '/index.html',
+        kind: 'html',
+        fallback: 'docs/index.html'
+      });
+    }
+
     const routeMap = new Map(entries.map(entry => [entry.req, entry.out]));
+    routeMap.set(docsPath + '/', 'docs/index.html');
     const written = new Set();
 
     await writeFile(join(targetDir, '.nojekyll'), '', 'utf8');
@@ -194,12 +208,18 @@ export async function buildDemoSite(outDir = 'dist-demo') {
         throw new Error('Failed to export ' + entry.req + ' (HTTP ' + response.status + ')');
       }
       const raw = await response.text();
-      const body = entry.kind === 'html'
+      let body = entry.kind === 'html'
         ? rewriteHtml(raw, entry.req, entry.out, routeMap, {
             injectStaticScript: !entry.iframe,
             fallbackOutPath: entry.fallback ?? 'index.html'
           })
         : raw;
+      if (entry.out === 'index.html') {
+        body = body.replace(
+          '<span class="runtime-label"><span></span>Local workspace</span>',
+          '<a class="runtime-label" href="https://github.com/jacob-git/sintheto" target="_blank" rel="noopener"><span></span>Live demo · GitHub</a>'
+        );
+      }
       const dest = join(targetDir, entry.out);
       await mkdir(dirname(dest), { recursive: true });
       await writeFile(dest, body, 'utf8');

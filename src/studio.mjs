@@ -12,7 +12,7 @@ import { applyStudioRepair, inspectStudioImport, repairPath, studioRepairPage } 
 import { guidePath, guidedMaintenanceId, guidedActors, guidedPage, recognizeGuidedGoal, buildGuidedMaintenance } from './guided-authoring.mjs';
 import { createPreviewTargetCheck } from './preview-target.mjs';
 import { createDemoIdentity, demoActors } from './demo-identity.mjs';
-import { appPages, handoffPath, pagePath, previewPath, remixStarterPath, studioPath as route, studioPreviewPath } from './application.mjs';
+import { appPages, handoffPath, pagePath, previewPath, remixStarterPath, studioPath as route, studioPreviewPath, docsPath } from './application.mjs';
 import { blankStarterFixtures, loadStarter, loadStarterBlueprint, loadStarterCards, loadStarterManifest } from './starter-templates.mjs';
 import flagshipThemes from '../examples/flagship-themes.json' with { type: 'json' };
 import { blueprintDownload, blueprintPage, matchBlueprintRoute } from './blueprints.mjs';
@@ -43,6 +43,7 @@ const css = `
   .brand svg{width:2rem;height:2rem;flex:none}
   .mode{font-size:.8rem;color:var(--sin-muted)}
   .showcase-link{font-size:.9rem;font-weight:650;text-underline-offset:.2em}
+  .bar-nav{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
   main{padding-block:clamp(1.7rem,4.7vw,4rem) 4rem}
   .intro{padding:clamp(1.35rem,4vw,3rem);border:1px solid var(--sin-border);border-radius:1.2rem;background:radial-gradient(ellipse at 96% 0%,var(--sin-accent-surface),var(--sin-surface) 76%);margin-bottom:clamp(1.5rem,4vw,3rem)}
   h1,h2,h3{line-height:1.1;overflow-wrap:anywhere;text-wrap:balance}
@@ -316,8 +317,9 @@ function studioPage(starterCards, draft, revision, error, goal = '', actor = nul
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<title>Sintheto Studio</title><style>' + css + '</style></head><body><header class="bar"><div>' +
     '<a class="brand" href="' + route + '">' + sinthetoMark + '<span>Sintheto Studio</span></a>' +
+    '<nav class="bar-nav" aria-label="Studio"><a class="showcase-link" href="' + docsPath + '">Docs</a>' +
     (showcase ? '<a class="showcase-link" href="/">Back to showcase</a>' : '<span class="mode">Local workspace</span>') +
-    '</div></header><main>' +
+    '</nav></div></header><main>' +
     '<header class="intro"><h1>Build the app. <em>Keep the blueprint.</em></h1>' +
     '<p class="muted">Start with a working template, or describe what you need. Try it with sample data and export the blueprint when it’s ready.</p></header>' +
     (error ? '<p id="studio-error" role="alert" class="error">' + esc(error) +

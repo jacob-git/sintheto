@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import manifest from '../package.json' with { type: 'json' };
-import { getStartedPath, studioPath } from './application.mjs';
+import { docsPath, getStartedPath, studioPath } from './application.mjs';
 import { esc } from './render.mjs';
 import { tokenCss } from './theme.mjs';
 import { lightPalette, sinthetoMark, uiFont } from './ui-design.mjs';
@@ -45,6 +45,7 @@ const css = `
   .wrap{width:min(100% - 2rem,62rem);margin-inline:auto}
   .bar{background:var(--sin-surface);border-bottom:1px solid var(--sin-border)}
   .bar .wrap{min-height:4rem;display:flex;justify-content:space-between;align-items:center;gap:.75rem}
+  .bar-nav{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
   .brand{display:flex;align-items:center;gap:.55rem;color:inherit;text-decoration:none;font-weight:740}
   .brand svg{width:2rem;height:2rem;flex:none}
   main{padding-block:clamp(1.7rem,5vw,3.8rem) 3.5rem}
@@ -79,7 +80,7 @@ export function getStartedPage(path, studio) {
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<title>' + title + ' | Sintheto</title><style>' + css + '</style></head><body>' +
     '<header class="bar"><div class="wrap"><a class="brand" href="/">' + sinthetoMark + '<span>Sintheto</span></a>' +
-    '<a href="/">Back to homepage</a></div></header><main class="wrap">' +
+    '<nav class="bar-nav" aria-label="Workspace"><a href="' + docsPath + '">Docs</a><a href="/">Back to homepage</a></nav></div></header><main class="wrap">' +
     '<header class="intro"><h1>' + title + '</h1><p>' + description + '</p></header>' +
     '<nav class="paths" aria-label="Setup paths"><a href="' + getStartedPath + '"' + (!embedding ? ' aria-current="page"' : '') +
     '>Run it yourself</a><a href="' + getStartedPath + '?path=embed"' + (embedding ? ' aria-current="page"' : '') +

@@ -46,6 +46,7 @@
     "LICENSE",
     "NOTICE",
     "CITATION.cff",
+    "CHANGELOG.md",
     "examples/"
   ]
 }

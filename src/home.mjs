@@ -1,6 +1,6 @@
 import flagshipThemes from '../examples/flagship-themes.json' with { type: 'json' };
 import northlineFixtures from '../examples/northline-fixtures.json' with { type: 'json' };
-import { appPages, getStartedPath } from './application.mjs';
+import { appPages, docsPath, getStartedPath } from './application.mjs';
 import { showcaseStarters, starterInfo } from './starter-entries.mjs';
 import { appMonogram, lightPalette, sinthetoMark, uiFont } from './ui-design.mjs';
 
@@ -131,7 +131,7 @@ export function homeContent({ apps, errors, blueprints = new Map(), appThemes = 
     <header class="home-header">
       <div class="header-inner">
         <a class="brand" href="/" aria-label="Sintheto home">${sinthetoMark}<span>Sintheto</span></a>
-        <nav aria-label="Workspace"><a href="#apps">Apps</a>${studioHref ? '<a href="' + escape(studioHref) + '">Open Studio</a>' : ''}<a href="#how-it-works">How it works</a></nav>
+        <nav aria-label="Workspace"><a href="#apps">Apps</a>${studioHref ? '<a href="' + escape(studioHref) + '">Open Studio</a>' : ''}<a href="${docsPath}">Docs</a><a href="#how-it-works">How it works</a></nav>
         <span class="runtime-label"><span></span>Local workspace</span>
       </div>
     </header>

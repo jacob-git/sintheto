@@ -8,7 +8,7 @@ import { entityListReturnQuery } from './capabilities/entity-list.mjs';
 import { serializeEntityCsv } from './entity-csv.mjs';
 import { createBuiltinRegistry } from './capabilities/builtins.mjs';
 import { CollectionLimitError, createFileStorage } from './storage.mjs';
-import { appAction, appPages, getStartedPath, pagePath, previewPath, remixStarterPath, studioPath, walkBlocks } from './application.mjs';
+import { appAction, appPages, docsPath, getStartedPath, pagePath, previewPath, remixStarterPath, studioPath, walkBlocks } from './application.mjs';
 import { entityCollection } from './entities.mjs';
 import { exportCatalog } from './catalog.mjs';
 import { DefinitionLimitError, loadApps } from './definition.mjs';
@@ -21,6 +21,7 @@ import { actionFormLimit } from './form-limits.mjs';
 import { blueprintDownload, blueprintPage, blueprintsPath, blueprintScript, blueprintScriptPath, matchBlueprintRoute } from './blueprints.mjs';
 import { sampleRemixStarter } from './starter-templates.mjs';
 import { getStartedPage, setupCopyPath, setupCopyScript, starterDownloadPath, welcomeBlueprint } from './get-started.mjs';
+import { docsSchemaJson, docsSchemaPath, docsScript, docsScriptPath, renderDocPage, renderDocsIndex } from './docs-site.mjs';
 
 const headers = {
   'content-type': 'text/html; charset=utf-8',
@@ -249,6 +250,23 @@ export function attachAppRuntime(server, { directory, dataDirectory, registry = 
         }
         if (url.pathname === setupCopyPath) {
           return respond(res, 200, setupCopyScript, { 'content-type': 'text/javascript; charset=utf-8' });
+        }
+        if (url.pathname === docsPath || url.pathname === docsPath + '/') {
+          return respond(res, 200, renderDocsIndex({ studioHref: showcaseStudio ? studioPath : undefined }), scriptHeaders);
+        }
+        if (url.pathname === docsScriptPath) {
+          return respond(res, 200, docsScript, { 'content-type': 'text/javascript; charset=utf-8' });
+        }
+        if (url.pathname === docsSchemaPath) {
+          return respond(res, 200, docsSchemaJson, { 'content-type': 'application/json; charset=utf-8' });
+        }
+        if (url.pathname.startsWith(docsPath + '/')) {
+          const slug = url.pathname.slice(docsPath.length + 1).replace(/\/+$/, '');
+          const html = /^[a-z0-9-]+$/.test(slug)
+            ? renderDocPage(slug, { studioHref: showcaseStudio ? studioPath : undefined })
+            : null;
+          if (html) return respond(res, 200, html, scriptHeaders);
+          return problem(res, 404, 'Documentation page not found.', { href: docsPath, label: 'All documentation' });
         }
       }
       if (req.method === 'GET' && url.pathname === blueprintScriptPath && (studioRoutes || showcaseStudio || sharedDefinitions.size)) {

@@ -21,6 +21,7 @@ export const handoffPath = studioPath + '/handoff';
 export const remixStarterPath = id => handoffPath + '?starter=' + encodeURIComponent(id);
 export const previewPath = '/__sintheto/preview';
 export const getStartedPath = '/__sintheto/get-started';
+export const docsPath = '/__sintheto/docs';
 export const studioPreviewPath = studioPath + '/preview';
 export const studioAppPrefix = studioPath + '/apps';
 
