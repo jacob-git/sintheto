@@ -37,6 +37,15 @@ export function deadlineMatches(block, record, at, filter) {
   return status === filter || filter === 'overdue' && status === 'escalation';
 }
 
+function formatDuration(ms) {
+  const mins = Math.max(1, Math.round(ms / 60_000));
+  if (mins < 60) return mins + 'm';
+  if (mins < 24 * 60) return Math.round(mins / 60) + 'h';
+  const days = Math.floor(mins / 1440);
+  const hrs = Math.round((mins % 1440) / 60);
+  return hrs > 0 && hrs < 24 ? days + 'd ' + hrs + 'h' : (hrs >= 24 ? (days + 1) + 'd' : days + 'd');
+}
+
 export function deadlineMarkup(block, record, { locale: { msg, dateLabel }, renderedAt = Date.now() }) {
   if (!block?.deadline) return '';
   if (!validDeadline(record.dueAt)) return esc(msg('workflow.noDeadlineRecorded'));
@@ -44,5 +53,16 @@ export function deadlineMarkup(block, record, { locale: { msg, dateLabel }, rend
   const date = '<time datetime="' + new Date(record.dueAt).toISOString() + '">' + esc(dateLabel(record.dueAt)) + '</time>';
   const label = ({ overdue: 'workflow.overdue', escalation: 'workflow.needsEscalation' })[status];
   const tone = status === 'escalation' ? 'danger' : 'warning';
-  return label ? '<strong data-tone="' + tone + '" class="workflow-deadline-tag">' + esc(msg(label)) + '</strong> · ' + date : date;
+  if (label) {
+    const rel = formatDuration(renderedAt - record.dueAt);
+    return '<strong data-tone="' + tone + '" class="workflow-deadline-tag">' + esc(msg(label)) +
+      '</strong> <span class="workflow-deadline-rel">' + esc(msg('workflow.overdueBy', { duration: rel })) +
+      '</span> <span class="workflow-deadline-exact">(' + date + ')</span>';
+  }
+  if (status === 'on-track') {
+    const rel = formatDuration(record.dueAt - renderedAt);
+    return '<span class="workflow-deadline-rel">' + esc(msg('workflow.dueIn', { duration: rel })) +
+      '</span> <span class="workflow-deadline-exact">(' + date + ')</span>';
+  }
+  return date;
 }

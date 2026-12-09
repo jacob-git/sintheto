@@ -5,7 +5,7 @@ import { workflowTextLimit, workflowTitleLimit } from '../form-limits.mjs';
 import { fingerprint } from '../fingerprint.mjs';
 import { recordLabel } from '../entities.mjs';
 import { confirmationDescription, confirmationMarkup, esc } from '../render.mjs';
-import { semanticTone } from '../ui-design.mjs';
+import { actionIcon, semanticTone } from '../ui-design.mjs';
 import { fail, id, list, shape, text } from '../validation.mjs';
 import { checkExclusiveActive, readWorkflowReferences, readWorkflowTextFields, validateWorkflowReferences, validateWorkflowTextFields, workflowFields, workflowValue } from '../workflow-fields.mjs';
 import { deadlineMarkup, deadlineMatches, initialDeadline, validateDeadline } from '../workflow-deadline.mjs';
@@ -291,13 +291,18 @@ export const workflowCapability = {
       const namedActions = named.map(action => {
         const label = t(action.label);
         const accessibleLabel = esc(label + ' · ' + record.text);
-        const form = decisionForm(action, '<button type="submit" aria-label="' + accessibleLabel + '">' + esc(label) + '</button>');
+        const actionTone = semanticTone(action.to) || semanticTone(action.id);
+        const icon = actionIcon(actionTone);
+        const submitButton = '<button type="submit"' + (actionTone ? ' data-action-tone="' + actionTone + '"' : '') +
+          ' aria-label="' + accessibleLabel + '">' + icon + '<span>' + esc(label) + '</span></button>';
+        const form = decisionForm(action, submitButton);
         if (!block.compactDecisions) return form;
         // Native disclosure works without scripts. Open the attempted action
         // before browser autofocus runs on a returned validation error.
         return '<details name="' + esc(anchor + '-decisions') + '"' +
           (rowError && action.id === attempted ? ' open' : '') + '><summary aria-label="' +
-          accessibleLabel + '">' + esc(label) + '</summary>' + form + '</details>';
+          accessibleLabel + '">' + icon + '<span' + (actionTone ? ' data-action-tone="' + actionTone + '"' : '') + '>' +
+          esc(label) + '</span></summary>' + form + '</details>';
       }).join('');
       let assignmentForm = '';
       if (mayAssign) {
@@ -307,7 +312,8 @@ export const workflowCapability = {
         const label = msg(currentOwner ? 'workflow.reassignRequest' : 'workflow.assignRequest');
         const inputId = anchor + '-assignee';
         assignmentForm = '<div class="workflow-decision-options"><details' + (assignmentError ? ' open' : '') +
-          '><summary aria-label="' + esc(label + ' · ' + record.text) + '">' + esc(label) + '</summary>' +
+          '><summary aria-label="' + esc(label + ' · ' + record.text) + '">' + actionIcon('assign') +
+          '<span data-action-tone="assign">' + esc(label) + '</span></summary>' +
           (choices.length ? '<form method="post" action="' + route + '/' + esc(record.id) + esc(result.actionQuery) + '">' +
             focusControl + '<input type="hidden" name="' + revisionField + '" value="' + revision + '">' +
             '<label for="' + esc(inputId) + '">' + esc(t(assigned.label)) + '</label><select id="' + esc(inputId) +
@@ -320,8 +326,10 @@ export const workflowCapability = {
         '<div class="workflow-decision-options">' + namedActions + '</div>' : namedActions);
       const values = workflowFields(block).filter(field => record.values?.[field.id] !== undefined)
         .map(field => {
-          const textValue = workflowValue(field, record.values[field.id], context);
-          const valueTone = semanticTone(record.values[field.id]) || semanticTone(textValue);
+          const explicit = context.workflowFieldCurrency?.(block.id, field.id) ?? (/\((USD|EUR|GBP)\)/.exec(field.label ?? '')?.[1] ?? null);
+          const rawValue = record.values[field.id];
+          const textValue = workflowValue(explicit && typeof rawValue === 'number' ? { ...field, currency: explicit } : field, rawValue, context);
+          const valueTone = semanticTone(rawValue) || semanticTone(textValue);
           return '<div' + (valueTone ? ' data-tone="' + valueTone + '"' : '') + '><dt>' + esc(t(field.label)) + '</dt><dd>' + esc(textValue) + '</dd></div>';
         }).join('');
       const confirmed = result.confirmationRow === record.id;

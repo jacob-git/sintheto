@@ -4,6 +4,7 @@ import { allEntityFields } from '../entities.mjs';
 import { esc } from '../render.mjs';
 import { semanticTone } from '../ui-design.mjs';
 import { fail, id, list, shape, text } from '../validation.mjs';
+import { deadlineStatus } from '../workflow-deadline.mjs';
 
 function metricTone(metric) {
   if (metric.where?.presence === 'missing') return 'warning';
@@ -45,16 +46,104 @@ function breakdownMarkup(block, rows, context) {
   const legend = segments.map(item => {
     const pct = Math.round((item.count / total) * 100);
     return '<li' + (item.tone ? ' data-tone="' + item.tone + '"' : '') + '>' +
-      '<span class="ops-legend-dot" aria-hidden="true"></span>' +
-      '<span class="ops-legend-label">' + esc(item.label) + '</span>' +
-      '<strong class="ops-legend-count">' + esc(number(item.count)) + '</strong>' +
-      '<span class="ops-legend-pct">' + esc(number(pct)) + '%</span></li>';
+      '<span class="ops-legend-meta"><span class="ops-legend-dot" aria-hidden="true"></span>' +
+      '<span class="ops-legend-label">' + esc(item.label) + '</span></span>' +
+      '<span class="ops-legend-track" aria-hidden="true"><span class="ops-legend-fill" style="width:' + pct + '%"></span></span>' +
+      '<span class="ops-legend-nums"><strong class="ops-legend-count">' + esc(number(item.count)) + '</strong>' +
+      '<span class="ops-legend-pct">' + esc(number(pct)) + '%</span></span></li>';
   }).join('');
   return '<div class="ops-breakdown" role="region" aria-label="' + esc(title) + '">' +
     '<div class="ops-breakdown-head"><span class="ops-breakdown-title">' + esc(title) + '</span>' +
     '<span class="ops-breakdown-total">' + esc(msg('overview.totalCount', { count: number(total) })) + '</span></div>' +
     '<div class="ops-breakdown-bar" aria-hidden="true">' + bars + '</div>' +
     '<ul class="ops-breakdown-legend">' + legend + '</ul></div>';
+}
+
+function categoryBreakdownMarkup(block, rows, context) {
+  if (!block.source || !rows.length) return '';
+  const { workflowDefinition, locale: { lang, t, msg, number } } = context;
+  const workflow = workflowDefinition?.(block.source);
+  const categorical = workflow?.textFields?.find(field => Array.isArray(field.choices) && field.choices.length > 1 && field.choices.length <= 8);
+  if (!categorical) return '';
+  const sumMetric = block.metrics.find(metric => metric.sum && metric.currency);
+  const items = categorical.choices.map(choice => {
+    const matching = rows.filter(row => row.values?.[categorical.id] === choice);
+    const amount = sumMetric ? sumCurrency(matching.map(row => row.values?.[sumMetric.sum]), sumMetric.currency) : matching.length;
+    return { choice, label: t(choice), count: matching.length, amount };
+  }).filter(item => item.count > 0).sort((a, b) => b.amount - a.amount);
+  const totalAmount = items.reduce((sum, item) => sum + item.amount, 0);
+  if (!items.length || !totalAmount) return '';
+  const title = msg('overview.byField', { field: t(categorical.label) });
+  const listMarkup = items.map(item => {
+    const pct = Math.max(2, Math.round((item.amount / totalAmount) * 100));
+    const displayValue = sumMetric ? formatCurrency(item.amount, sumMetric.currency, lang) : number(item.count);
+    return '<li><span class="ops-cat-label">' + esc(item.label) + '</span>' +
+      '<span class="ops-legend-track" aria-hidden="true"><span class="ops-legend-fill" style="width:' + pct + '%"></span></span>' +
+      '<span class="ops-cat-nums"><strong>' + esc(displayValue) + '</strong><span>' + esc(number(item.count)) + '</span></span></li>';
+  }).join('');
+  return '<div class="ops-breakdown ops-category-breakdown" role="region" aria-label="' + esc(title) + '">' +
+    '<div class="ops-breakdown-head"><span class="ops-breakdown-title">' + esc(title) + '</span>' +
+    '<span class="ops-breakdown-total">' + esc(sumMetric ? formatCurrency(totalAmount, sumMetric.currency, lang) : msg('overview.totalCount', { count: number(rows.length) })) + '</span></div>' +
+    '<ul class="ops-cat-list">' + listMarkup + '</ul></div>';
+}
+
+function attentionMarkup(block, rows, context) {
+  if (!block.source || !rows.length) return '';
+  const { appId, appPrefix, renderedAt = Date.now(), workflowDefinition, locale: { lang, t, msg } } = context;
+  const workflow = workflowDefinition?.(block.source);
+  if (!workflow) return '';
+  const activeIds = workflow.queuePriority?.length
+    ? workflow.queuePriority
+    : workflow.states.filter(state => state.next?.length).map(state => state.id);
+  const activeSet = new Set(activeIds);
+  const activeRows = rows.filter(row => activeSet.has(row.state));
+  if (!activeRows.length) return '';
+
+  const queueMetric = block.metrics.find(metric => metric.page && metric.page !== 'register');
+  const queuePageId = queueMetric?.page ?? block.links.find(link => link.page !== 'intake' && link.page !== 'register')?.page;
+  const queueHref = queuePageId ? pagePath(appId, queuePageId, undefined, appPrefix) : null;
+  const priorityRank = new Map(activeIds.map((state, index) => [state, index]));
+  const deadlineRank = row => {
+    const status = deadlineStatus(workflow, row, renderedAt);
+    return status === 'escalation' ? 0 : status === 'overdue' ? 1 : 2;
+  };
+  const ordered = activeRows.slice().reverse().sort((a, b) =>
+    deadlineRank(a) - deadlineRank(b) || (priorityRank.get(a.state) ?? 99) - (priorityRank.get(b.state) ?? 99)
+  );
+  const top = ordered.slice(0, 4);
+  const currencyMetric = block.metrics.find(metric => metric.sum && metric.currency);
+  const statesById = new Map(workflow.states.map(state => [state.id, state]));
+  const firstText = workflow.textFields?.[0];
+  const itemMarkup = top.map(row => {
+    const state = statesById.get(row.state);
+    const tone = semanticTone(row.state);
+    const dlStatus = deadlineStatus(workflow, row, renderedAt);
+    const metaParts = [];
+    if (firstText && row.values?.[firstText.id]) metaParts.push(t(String(row.values[firstText.id])));
+    if (dlStatus === 'overdue' || dlStatus === 'escalation') {
+      metaParts.push(msg(dlStatus === 'escalation' ? 'workflow.needsEscalation' : 'workflow.overdue'));
+    }
+    const href = workflow.detailPage
+      ? pagePath(appId, workflow.detailPage, row.id, appPrefix)
+      : queueHref ? queueHref + '#workflow-' + encodeURIComponent(workflow.id + '.' + row.id) : null;
+    const titleNode = href
+      ? '<a class="ops-attention-title" href="' + esc(href) + '">' + esc(row.text) + '</a>'
+      : '<span class="ops-attention-title">' + esc(row.text) + '</span>';
+    const rawAmount = currencyMetric ? row.values?.[currencyMetric.sum] : undefined;
+    const amountNode = Number.isFinite(rawAmount)
+      ? '<span class="ops-attention-amount">' + esc(formatCurrency(rawAmount, currencyMetric.currency, lang)) + '</span>'
+      : '';
+    return '<li' + (tone ? ' data-tone="' + tone + '"' : '') + '>' +
+      '<div class="ops-attention-main">' + titleNode +
+      (metaParts.length ? '<span class="ops-attention-meta">' + esc(metaParts.join(' · ')) + '</span>' : '') + '</div>' +
+      '<div class="ops-attention-right">' + amountNode +
+      '<span class="record-state">' + esc(state ? t(state.label) : row.state) + '</span></div></li>';
+  }).join('');
+
+  return '<section class="ops-attention" aria-label="' + esc(msg('overview.needsAttention')) + '">' +
+    '<div class="ops-breakdown-head"><span class="ops-breakdown-title">' + esc(msg('overview.needsAttention')) + '</span>' +
+    (queueHref ? '<a class="ops-attention-all" href="' + esc(queueHref) + '">' + esc(msg('overview.viewAll')) + '<span aria-hidden="true">&nbsp;→</span></a>' : '') +
+    '</div><ul class="ops-attention-list">' + itemMarkup + '</ul></section>';
 }
 
 function metricHref(block, metric, context) {
@@ -170,8 +259,15 @@ export const operationsOverview = {
         '<span aria-hidden="true">&nbsp;→</span></a></dd></div>';
     }).join('');
     const links = block.links.map(link => '<a href="' + esc(pagePath(appId, link.page, undefined, appPrefix)) + '">' + esc(t(link.label)) + '</a>').join('');
-    return '<div class="ops-overview"><header class="ops-hero"><p class="ops-eyebrow">' + esc(t(block.eyebrow)) + '</p><h2>' +
-      esc(t(block.heading)) + '</h2><p>' + esc(t(block.body)) + '</p><div class="ops-actions">' + links +
-      '</div></header><dl class="ops-metrics">' + metrics + '</dl>' + breakdownMarkup(block, rows, context) + '</div>';
+    const attention = attentionMarkup(block, rows, context);
+    const breakdown = breakdownMarkup(block, rows, context);
+    const category = categoryBreakdownMarkup(block, rows, context);
+    const sidePanels = [breakdown, category].filter(Boolean).join('');
+    const insights = attention && sidePanels
+      ? '<div class="ops-insights">' + attention + '<div class="ops-insights-side">' + sidePanels + '</div></div>'
+      : (attention + sidePanels);
+    return '<div class="ops-overview"><header class="ops-hero"><div class="ops-hero-copy"><p class="ops-eyebrow">' + esc(t(block.eyebrow)) + '</p><h2>' +
+      esc(t(block.heading)) + '</h2><p>' + esc(t(block.body)) + '</p></div><div class="ops-actions">' + links +
+      '</div></header><dl class="ops-metrics">' + metrics + '</dl>' + insights + '</div>';
   }
 };

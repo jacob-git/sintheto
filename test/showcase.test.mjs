@@ -97,6 +97,9 @@ test('one showcase serves four curated workspaces with independent fixtures and 
   assert.match(overview, /data-tone="warning"><dt>Escalated review<\/dt>/);
   assert.match(overview, /data-tone="success"><dt>Approved spend<\/dt>/);
   assert.match(overview, /class="ops-breakdown" role="region" aria-label="Status breakdown"[\s\S]*class="ops-bar-segment"/);
+  assert.match(overview, /class="ops-attention" aria-label="Needs attention"[\s\S]*Rugged tablets for the night shift/);
+  assert.match(overview, /class="ops-breakdown ops-category-breakdown" role="region" aria-label="Breakdown by Department"/);
+  assert.match(overview, /class="app-nav-count" data-alert="true">14<\/span>/);
   assert.match(overview, /href="\/northline\/register"[^>]*aria-label="Requests in register: 24 · Open Purchase register"/);
   assert.match(overview, /href="\/northline\/requests\?spend\.state=escalated-review"[^>]*aria-label="Escalated review: 4 · Filter in Review queue"/);
   assert.match(await get('/northline/requests?spend.state=escalated-review'), /4 matching requests/);
@@ -134,7 +137,8 @@ test('one showcase serves four curated workspaces with independent fixtures and 
   assert.match(queue, /data-tone="warning"><div class="workflow-record-heading"><strong><a[^>]+>Inventory scanners/);
   assert.match(queue, /Inventory scanners<\/a><\/strong><span class="record-state">Escalated review[\s\S]*Storage crates<\/a><\/strong><span class="record-state">Standard review/);
   assert.match(queue, /Page 1 of 2/);
-  assert.match(queue, /<details name="workflow-spend\.[0-9a-f-]{36}-decisions"><summary aria-label="Approve purchase · Inventory scanners">/);
+  assert.match(queue, /<details name="workflow-spend\.[0-9a-f-]{36}-decisions"><summary aria-label="Approve purchase · Inventory scanners"><svg class="action-icon"[^>]+>[\s\S]*?<span data-action-tone="success">Approve purchase<\/span><\/summary>/);
+  assert.match(queue, /\$5,480\.00/);
   assert.doesNotMatch(queue, /<details name="workflow-spend\.[^"]+" open/);
   assert.match(queue, /<select name="spend\.deadline">[\s\S]*<option value="overdue">Overdue<\/option>/);
   assert.doesNotMatch(queue, /Needs escalation/);
@@ -242,6 +246,7 @@ test('one showcase serves four curated workspaces with independent fixtures and 
   assert.match(studioPage, /href="\/">Back to showcase/);
   assert.match(studioPage, /Featured walkthroughs[\s\S]*Purchase approvals[\s\S]*More operational and reference starters[\s\S]*Asset register/);
   assert.match(studioPage, /class="starter-art" aria-label="Template preview" style="background:#e6eaff;color:#18243a/);
+  assert.match(studioPage, /class="starter-mini-metrics">[\s\S]*?<strong[^>]*>24<\/strong><span>Requests in register<\/span>/);
   assert.match(studioPage, /href="\/__sintheto\/studio\/starter-preview\/purchase-approvals">Preview starter/);
   assert.match(await get(studio + '/blueprints/purchase-approvals'), /If Estimated cost is at least \$5,000/);
   assert.equal(await post(studio + '/template', { template: 'purchase-approvals', revision: '0' }), 303);

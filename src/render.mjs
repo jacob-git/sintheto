@@ -1,6 +1,7 @@
 import { appCss, editorialCss, workspaceCss } from './workspace-ui.mjs';
 import { appMonogram, navIcon } from './ui-design.mjs';
 import { appPages, pagePath, walkBlocks } from './application.mjs';
+import { deadlineStatus } from './workflow-deadline.mjs';
 
 import { createPageState } from './page-state.mjs';
 import { defaultPresentation } from './presentation.mjs';
@@ -36,16 +37,26 @@ export function render(app, current, registry, readRecords, record, entityAccess
   const { t, msg } = locale;
   const { formIssue, confirmation, appPrefix = '', ...dataAccess } = entityAccess ?? {};
   const detailConfirmation = record?.id && record.id === confirmation?.recordId && current.recordSource === confirmation.blockId;
+  const renderedAt = entityAccess?.renderedAt ?? Date.now();
   const workflows = new Map();
+  const fieldCurrencies = new Map();
   for (const appPage of appPages(app)) {
     for (const { block } of walkBlocks(appPage.blocks, registry)) {
       if (block.type === 'workflow') workflows.set(block.id, block);
+      if (block.type === 'operations-overview' && block.source) {
+        const cur = fieldCurrencies.get(block.source) ?? new Map();
+        for (const metric of block.metrics ?? []) {
+          if (metric.sum && metric.currency) cur.set(metric.sum, metric.currency);
+        }
+        fieldCurrencies.set(block.source, cur);
+      }
     }
   }
   const context = {
     locale, presentation,
     workflowStates: id => workflows.get(id)?.states ?? [],
     workflowDefinition: id => workflows.get(id),
+    workflowFieldCurrency: (workflowId, fieldId) => fieldCurrencies.get(workflowId)?.get(fieldId) ?? null,
     recordSource: current.recordSource,
     confirmation: detailConfirmation ? undefined : confirmation,
     appId: app.id, appPrefix, pageId: current.id, readRecords, record, registry, ...dataAccess,
@@ -60,9 +71,40 @@ export function render(app, current, registry, readRecords, record, entityAccess
       return tokens ? '<div class="theme-component" style="' + tokenCss(tokens) + '">' + markup + '</div>' : markup;
     }).join('')
   };
+  function pageBadge(appPage) {
+    if (app.presentation !== 'workspace' || typeof readRecords !== 'function') return '';
+    const blocks = [...walkBlocks(appPage.blocks, registry)].map(({ block }) => block);
+    const workflow = blocks.find(b => b.type === 'workflow');
+    if (workflow) {
+      let rows;
+      try { rows = readRecords(workflow.id) ?? []; } catch { return ''; }
+      const activeStates = new Set(workflow.queuePriority?.length
+        ? workflow.queuePriority
+        : workflow.states.filter(s => s.next?.length).map(s => s.id));
+      const activeRows = rows.filter(row => activeStates.has(row.state));
+      if (!activeRows.length) return '';
+      const hasAlert = workflow.deadline && activeRows.some(row => ['overdue', 'escalation'].includes(deadlineStatus(workflow, row, renderedAt)));
+      return '<span class="app-nav-count"' + (hasAlert ? ' data-alert="true"' : '') + '>' + esc(locale.number(activeRows.length)) + '</span>';
+    }
+    const entityBlock = blocks.find(b => b.type === 'entity-list' || b.type === 'browse-detail');
+    if (entityBlock && typeof entityAccess?.readEntity === 'function') {
+      try {
+        const count = entityAccess.readEntity(entityBlock.entity).filter(r => !r.archivedAt).length;
+        return count > 0 ? '<span class="app-nav-count app-nav-count-muted">' + esc(locale.number(count)) + '</span>' : '';
+      } catch { return ''; }
+    }
+    const recordsBlock = blocks.find(b => b.type === 'records');
+    if (recordsBlock) {
+      try {
+        const count = (readRecords(recordsBlock.source) ?? []).length;
+        return count > 0 ? '<span class="app-nav-count app-nav-count-muted">' + esc(locale.number(count)) + '</span>' : '';
+      } catch { return ''; }
+    }
+    return '';
+  }
   const localLinks = appPages(app).filter(p => !p.recordSource).map(p =>
     '<a href="' + esc(pagePath(app.id, p.id, undefined, appPrefix)) + '"' +
-    (p.id === current.id ? ' aria-current="page"' : '') + '>' + navIcon(p) + '<span>' + esc(t(p.title)) + '</span></a>'
+    (p.id === current.id ? ' aria-current="page"' : '') + '>' + navIcon(p) + '<span>' + esc(t(p.title)) + '</span>' + pageBadge(p) + '</a>'
   );
   const appTitle = t(app.title);
   const identity = '<a class="app-identity" href="' + esc(pagePath(app.id, 'home', undefined, appPrefix)) + '">' +

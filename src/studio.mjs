@@ -36,9 +36,9 @@ const css = `
   :root{color-scheme:light dark;${tokenCss(lightPalette)};--studio-gutter:clamp(1rem,4vw,3rem)}
   *{box-sizing:border-box}
   body{margin:0;color:var(--sin-text);background:var(--sin-canvas);font:1rem/1.55 ${uiFont}}
-  .bar{background:var(--sin-surface);border-bottom:1px solid var(--sin-border)}
+  .bar{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.86);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--sin-border)}
   .bar div,main{width:min(100%,74rem);margin-inline:auto;padding-inline:var(--studio-gutter)}
-  .bar div{min-height:4.5rem;display:flex;align-items:center;justify-content:space-between;gap:.75rem}
+  .bar div{min-height:4.2rem;display:flex;align-items:center;justify-content:space-between;gap:.75rem}
   .brand{display:inline-flex;align-items:center;gap:.6rem;font-size:1.2rem;font-weight:740;letter-spacing:-.045em;color:var(--sin-text);text-decoration:none}
   .brand svg{width:2rem;height:2rem;flex:none}
   .mode{font-size:.8rem;color:var(--sin-muted)}
@@ -86,9 +86,10 @@ const css = `
   .starter-mini-topbar{display:flex;align-items:center;justify-content:flex-end;gap:.35rem;padding:.45rem .72rem;border-bottom:1px solid var(--sin-border)}
   .starter-mini-topbar span{width:1.4rem;height:.3rem;border-radius:999px}
   .starter-mini-main{display:grid;gap:.48rem;padding:.72rem .82rem;min-width:0}
-  .starter-mini-bars{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem;margin-top:.12rem}
-  .starter-mini-bars span{display:flex;align-items:center;height:1.1rem;padding-inline:.35rem;border:1px solid var(--sin-border);border-radius:.35rem}
-  .starter-mini-bars i{display:block;width:58%;height:.28rem;border-radius:999px}
+  .starter-mini-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,4.2rem),1fr));gap:.35rem;margin-top:.12rem}
+  .starter-mini-metrics>div{display:grid;gap:.08rem;padding:.34rem .45rem;border:1px solid var(--sin-border);border-radius:.4rem}
+  .starter-mini-metrics strong{font-size:.82rem;font-weight:750;line-height:1.1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+  .starter-mini-metrics span{font-size:.63rem;line-height:1.2;color:var(--sin-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .starter-art strong{font-size:1.05rem;font-weight:735;letter-spacing:-.028em;line-height:1.18;text-wrap:balance;overflow-wrap:anywhere}
   .starter-art ul{display:flex;flex-wrap:wrap;gap:.25rem;margin:0;padding:0;list-style:none}
   .starter-art li{min-width:0;padding:.18rem .4rem;border:1px solid var(--sin-border);border-radius:.35rem;background:#ffffffd6;font-size:.68rem;font-weight:650;overflow-wrap:anywhere}
@@ -96,9 +97,10 @@ const css = `
   .starter h3{margin:0;font-size:1.15rem;letter-spacing:-.026em}
   .starter .starter-audience{margin:.35rem 0 0;color:var(--sin-text);font-size:.82rem}
   .starter p{margin:.42rem 0 .9rem;color:var(--sin-muted);font-size:.87rem}
-  .starter-actions{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.55rem .8rem;margin-top:auto;padding-top:.8rem;border-top:1px solid var(--sin-border)}
-  .starter-links{display:flex;align-items:center;flex-wrap:wrap;gap:.25rem .45rem}
-  .starter-link{display:inline-flex;align-items:center;min-height:2.1rem;padding:.25rem .5rem;border-radius:.45rem;font-size:.85rem;font-weight:650;text-decoration:none}
+  .starter-actions{display:grid;gap:.45rem;margin-top:auto;padding-top:.85rem;border-top:1px solid var(--sin-border)}
+  .starter-actions-primary{display:flex;align-items:center;flex-wrap:wrap;gap:.45rem}
+  .starter-links{display:flex;align-items:center;flex-wrap:wrap;gap:.2rem .75rem}
+  .starter-link{display:inline-flex;align-items:center;min-height:1.95rem;padding:.15rem .35rem;border-radius:.4rem;color:var(--sin-muted);font-size:.81rem;font-weight:630;text-decoration:none}
   .starter-link:hover{background:var(--sin-accent-surface);color:var(--sin-accent-text)}
   details{margin-top:1rem}summary{cursor:pointer}
   .error{padding:.8rem 1rem;border:1px solid #be8869;border-radius:.65rem;background:#fff3e9;color:#662d18}
@@ -128,6 +130,7 @@ const css = `
   @media(max-width:450px){.bar div{min-height:3.75rem}.mode{display:none}}
   @media(prefers-color-scheme:dark){
     :root{--sin-canvas:#101525;--sin-surface:#192237;--sin-text:#f2f4ff;--sin-muted:#c0cbe2;--sin-border:#344363;--sin-input-border:#8c9bbb;--sin-accent:#b6a8ff;--sin-accent-surface:#322858;--sin-accent-text:#f2eeff;--sin-focus:#d4caff;--sin-success-surface:#133829;--sin-success-text:#86efac;--sin-warning-surface:#3f2b0d;--sin-warning-text:#fcd34d;--sin-danger-surface:#451822;--sin-danger-text:#fda4af}
+    .bar{background:rgba(25,34,55,.86)}
     button,.button{color:#101525}
     .secondary{color:var(--sin-accent-text)}
     .error{background:#3a1d19;border-color:#9b5642;color:#ffd8cc}
@@ -172,7 +175,11 @@ function studioPage(starterCards, draft, revision, error, goal = '', actor = nul
     const railStyle = theme ? ' style="background:' + theme.navigationSurface + ';border-color:' + theme.border + '"' : '';
     const titleStyle = themeEntry?.typography === 'editorial' ? ' style="font-family:Iowan Old Style,Palatino Linotype,Palatino,Georgia,serif"' : '';
     const chipStyle = theme ? ' style="background:' + theme.surface + ';color:' + theme.accentText + ';border-color:' + theme.border + '"' : '';
-    const barStyle = theme ? ' style="background:' + theme.surface + ';border-color:' + theme.border + '"' : '';
+    const metricCardStyle = theme ? ' style="background:' + theme.surface + ';border-color:' + theme.border + '"' : '';
+    const metricValStyle = theme ? ' style="color:' + theme.accentText + '"' : '';
+    const metricTiles = (card.miniMetrics ?? []).map(metric =>
+      '<div' + metricCardStyle + '><strong' + metricValStyle + '>' + esc(metric.value) + '</strong><span>' + esc(metric.label) + '</span></div>'
+    ).join('');
     const swatches = theme ? '<span class="starter-swatches" aria-hidden="true">' +
       '<span style="background:' + theme.canvas + '"></span>' +
       '<span style="background:' + theme.navigationSurface + '"></span>' +
@@ -184,18 +191,14 @@ function studioPage(starterCards, draft, revision, error, goal = '', actor = nul
           '</div>' +
           '<div class="starter-mini-main"><strong' + titleStyle + '>' + esc(card.title) + '</strong><ul>' +
             card.pages.map(title => '<li' + chipStyle + '>' + esc(title) + '</li>').join('') +
-          '</ul></div></div>'
+          '</ul><div class="starter-mini-metrics">' + metricTiles + '</div></div></div>'
       : '<div class="starter-preview starter-preview-workspace"' + previewStyle + '>' +
           '<div class="starter-mini-rail" aria-hidden="true"' + railStyle + '>' +
             (theme ? '<span style="background:' + theme.accent + '"></span><span style="background:' + theme.border + '"></span><span style="background:' + theme.border + '"></span>' : '') +
           '</div>' +
           '<div class="starter-mini-main"><strong' + titleStyle + '>' + esc(card.title) + '</strong><ul>' +
             card.pages.map(title => '<li' + chipStyle + '>' + esc(title) + '</li>').join('') +
-          '</ul><div class="starter-mini-bars" aria-hidden="true">' +
-            (theme ? '<span' + barStyle + '><i style="background:' + theme.accent + '"></i></span>' +
-              '<span' + barStyle + '><i style="background:' + theme.muted + '"></i></span>' +
-              '<span' + barStyle + '><i style="background:' + theme.accentText + '"></i></span>' : '') +
-          '</div></div></div>';
+          '</ul><div class="starter-mini-metrics">' + metricTiles + '</div></div></div>';
     return `
     <form class="starter" data-kind="${card.kind}" method="post" action="${route}/template">
       ${version}<input type="hidden" name="template" value="${card.id}">
@@ -212,10 +215,12 @@ function studioPage(starterCards, draft, revision, error, goal = '', actor = nul
       <div class="starter-body"><h3>${esc(card.name)}</h3>
         <p class="starter-audience"><strong>For:</strong> ${esc(card.audience)}</p>
         <p>${esc(card.job)}</p>
-        <div class="starter-actions"><button type="submit" aria-label="Use ${esc(card.name)} template">Use template</button>
-          <div class="starter-links"><a class="starter-link" href="${route}/starter-preview/${card.id}">Preview starter</a>
-            <a class="starter-link" href="${blueprints}/${card.id}" aria-label="View blueprint for ${esc(card.name)}">View blueprint</a>
-            <a class="starter-link" href="${remixStarterPath(card.id)}" aria-label="Remix ${esc(card.name)} with AI">Remix with AI</a></div></div>
+        <div class="starter-actions">
+          <div class="starter-actions-primary"><button type="submit" aria-label="Use ${esc(card.name)} template">Use template</button>
+            <a class="button secondary" href="${route}/starter-preview/${card.id}">Preview starter</a></div>
+          <div class="starter-links"><a class="starter-link" href="${blueprints}/${card.id}" aria-label="View blueprint for ${esc(card.name)}">View blueprint</a>
+            <a class="starter-link" href="${remixStarterPath(card.id)}" aria-label="Remix ${esc(card.name)} with AI">Remix with AI</a></div>
+        </div>
       </div>
     </form>`;
   };

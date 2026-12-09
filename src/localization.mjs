@@ -15,6 +15,9 @@ export const runtimeMessages = Object.freeze({
   'overview.filterPage': 'Filter in {page}',
   'overview.statusMix': 'Status breakdown',
   'overview.totalCount': '{count} total',
+  'overview.needsAttention': 'Needs attention',
+  'overview.viewAll': 'View all',
+  'overview.byField': 'Breakdown by {field}',
 
   'workflow.submit': 'Submit',
   'workflow.submitAndView': 'Submit and view request',
@@ -62,6 +65,8 @@ export const runtimeMessages = Object.freeze({
   'workflow.receiptRetryPending': 'Receipt retry pending (attempts: {attempts})',
   'workflow.due': 'Due',
   'workflow.noDeadlineRecorded': 'No deadline recorded',
+  'workflow.dueIn': 'Due in {duration}',
+  'workflow.overdueBy': '{duration} overdue',
 
   'workflow.history.submitted': 'Submitted',
   'workflow.history.timer': 'Timer advanced',

@@ -82,4 +82,20 @@ export function navIcon(page = {}) {
   return iconSvg('<path d="M3.2 2.5h6.5l3.1 3.1v7.9a1 1 0 0 1-1 1H3.2a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1Z"/><path d="M9.5 2.5v3.2h3.3M5 8.5h6M5 11h4"/>');
 }
 
+const actionSvg = body =>
+  '<svg class="action-icon" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + body + '</svg>';
+
+export function actionIcon(tone = '') {
+  if (tone === 'success') {
+    return actionSvg('<circle cx="8" cy="8" r="6.2"/><path d="m5.4 8.2 1.8 1.8 3.6-3.8"/>');
+  }
+  if (tone === 'danger') {
+    return actionSvg('<circle cx="8" cy="8" r="6.2"/><path d="m5.8 5.8 4.4 4.4M10.2 5.8l-4.4 4.4"/>');
+  }
+  if (tone === 'assign') {
+    return actionSvg('<circle cx="6.2" cy="5.5" r="2.3"/><path d="M2.2 13a4 4 0 0 1 8 0M12.5 5.2v4M10.5 7.2h4"/>');
+  }
+  return actionSvg('<circle cx="8" cy="8" r="6.2"/><path d="M6 8h4M8.4 6l2 2-2 2"/>');
+}
+
 export const sinthetoMark = '<svg width="36" height="36" viewBox="0 0 40 40" fill="none" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#241d43"/><path d="m9 16 11-6 11 6-11 6-11-6Z" stroke="#e5ddff" stroke-width="1.55" stroke-linejoin="round"/><path d="m10 22 10 5.5L30 22m-20 5 10 5.5L30 27" stroke="#e5ddff" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"/></svg>';
