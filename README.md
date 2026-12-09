@@ -178,3 +178,7 @@ app's data and workflow. See the [starter gallery](docs/studio.md#starter-galler
 - **Integrations & packs**: [Connectors, connections, mapping, delivery & sync](docs/connectors.md) and [supported compatibility matrix](docs/compatibility.md).
 - **Operations & governance**: [Workspace administration](docs/workspace-admin.md), [operations runbook](docs/operations-runbook.md), [operational limits](docs/operational-limits.md), [data & security policy](docs/data-security-policy.md), and [support & issue reporting](docs/support.md).
 - **Pilot & launch readiness**: [Pilot charter](docs/pilot-charter.md), [flagship integration spec](docs/pilot-integration-spec.md), [device & accessibility matrix](docs/device-accessibility-matrix.md), and [launch readiness scorecard](docs/launch-readiness-scorecard.md).
+
+## License
+
+Sintheto is licensed under the [Apache License, Version 2.0](LICENSE). See [NOTICE](NOTICE) for attribution notices and [CITATION.cff](CITATION.cff) if you would like to cite this project.

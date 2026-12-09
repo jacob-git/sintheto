@@ -2,6 +2,7 @@
   "name": "@pallattu/sintheto",
   "version": "0.0.1",
   "private": true,
+  "license": "Apache-2.0",
   "description": "Run declarative apps from JSON without per-app source code.",
   "type": "module",
   "exports": "./src/index.mjs",
@@ -24,6 +25,9 @@
     "README.md",
     "CONTRIBUTING.md",
     "SECURITY.md",
+    "LICENSE",
+    "NOTICE",
+    "CITATION.cff",
     "examples/"
   ]
 }

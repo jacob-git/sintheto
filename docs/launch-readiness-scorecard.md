@@ -6,7 +6,7 @@ One summary for the owner to review completed engineering gates alongside the re
 
 | Gate | Ticket | Latest evidence | Status |
 | --- | --- | --- | --- |
-| Runtime test suite & CI release verification | `SIN-804` | `npm test` (`159/159` pass) and `npm run verify:release` (`ok: true`, zero runtime deps, compat fixture restore, tarball pack check) | Verified |
+| Runtime test suite & CI release verification | `SIN-804` | `npm test` (`173/173` pass) and `npm run verify:release` (`ok: true`, zero runtime deps, compat fixture restore, tarball pack check) | Verified |
 | Flagship functional, keyboard & theme checks | `SIN-009`, `SIN-304`, `SIN-308` | Desktop (`1280x720`) and phone (`390x844`) Chromium checks across Northline, Hospital Facilities, and Volunteer Signups | Verified |
 | Data integrity, lifecycle & CSV portability | `SIN-217`, `SIN-218` | Currency minor-unit math, time zones, computed fields, revision conflicts, archive/restore, RFC 4180 CSV preview/import | Verified |
 | Integrations, connections, mapping, delivery & sync | `SIN-702`–`SIN-705`, `SIN-707`, `SIN-708` | Async contracts, AES-256-GCM scoped vault, Studio mapping/reconciliation, idempotent queue, HMAC sync, Pallattu `0.5.0` browser check | Verified |
@@ -25,7 +25,7 @@ One summary for the owner to review completed engineering gates alongside the re
 
 ## 3. Public-release & legal checklist (`SIN-509b`, owner sign-off required)
 
-- [ ] Owner selects and commits software license (`LICENSE` untouched until owner decides).
+- [x] Owner selects and commits software license (`Apache-2.0` in [LICENSE](../LICENSE), [NOTICE](../NOTICE), and [CITATION.cff](../CITATION.cff)).
 - [ ] Owner verifies `@pallattu/sintheto` npm registry account authorization and package name reservation.
 - [ ] Full Git commit history audited for any private test data, email addresses, or local artifacts before changing repo visibility.
 - [ ] Private vulnerability reporting channel finalized in [SECURITY.md](../SECURITY.md).

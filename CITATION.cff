@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+title: "Sintheto"
+message: "If you use Sintheto in research, documentation, or software projects, please cite it using the metadata in this file."
+type: software
+authors:
+  - given-names: "Jacob"
+    family-names: "George"
+repository-code: "https://github.com/jacob-git/sintheto"
+license: "Apache-2.0"
+version: "0.0.1"
+date-released: "2026-12-08"
+abstract: "A zero-dependency Node.js runtime that executes internal tools and operational workflows directly from declarative versioned JSON blueprints without per-app source code generation."
+keywords:
+  - declarative-apps
+  - json-blueprints
+  - workflow-engine
+  - mcp-server
+  - nodejs
