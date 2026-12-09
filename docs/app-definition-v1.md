@@ -189,6 +189,32 @@ Start with `npx sintheto serve ./examples/mock-catalog/apps --mock-catalog`. Two
 
 A host installs a pack with `registry.installPack({ id, version, capabilities, connectors }, allowedPermissions)`. Versions are exact, an install grants nothing by itself, and names are scoped to the host registry. The mock only gets the explicit `fixtures:read` grant. Connector operations declare typed input fields and typed output row fields; this first contract supports synchronous read operations. Permission declarations are host policy checks, not a sandbox for arbitrary plug-in code. App JSON cannot install packs or request extra permissions. See [mock catalog source](../src/packs/mock-catalog.mjs) for the pack contract.
 
+## External API calls and integrations
+
+App JSON blueprints never contain raw HTTP URLs, API keys, auth headers, or `fetch()` scripts. Instead, the host registers typed connector operations in Node.js (`defineConnector`), stores scoped credentials outside blueprints in `createConnectionStore`, and grants specific operations per app using dot notation (for example, `connectorGrants: { 'equipment-catalog': ['demo-catalog.list'] }`).
+
+A read block in blueprint JSON references a declared connector operation and checked input/output fields:
+
+```json
+{
+  "type": "connector-table",
+  "heading": "Equipment availability",
+  "connector": "demo-catalog",
+  "operation": "list",
+  "input": { "catalog": "equipment" },
+  "columns": ["item", "units", "available"]
+}
+```
+
+Four integration patterns are supported across the blueprint and host layers:
+
+- **Read external APIs**: register `mode: 'read'` connector operations in host code, render synchronous packs with `connector-table`, or fetch async HTTP data via `invokeConnectorAsync` in host capabilities and endpoints.
+- **Push outbound API writes**: enqueue durable, idempotent write jobs on workflow approval or state change with `createDeliveryQueue` so rate limits (`429`), `401` expiry, and dropped responses retry or reconcile safely.
+- **Receive webhooks and scheduled sync**: verify incoming HTTP callbacks with `verifyWebhookSignature` and ingest paginated external updates with `createSyncEngine` without overwriting local edits.
+- **Map external records into entities**: configure and preview field transforms in Studio at `/__sintheto/studio/mapping` before publishing.
+
+See [Calling external APIs and connectors](connectors.md), [Webhook ERP connector example](../examples/webhook-connector/README.md), [Tenant isolation and connector grants](tenant-isolation.md), and [Pack and connector compatibility](compatibility.md).
+
 ## Optional Pallattu chart and dashboard
 
 With `--pallattu-charts`, a `chart` block takes `heading`, `data` (the ID of a workflow in the same app), and an optional `kind` of `bar`, `horizontalBar`, or `donut`. The runtime supplies only counts by declared state; record text and raw rows are not included in the chart payload.

@@ -100,6 +100,21 @@ test('server serves complete docs site and wires Docs header links across hub su
   assert.match(modularHtml, /id="docs-filter-mobile"/);
   assert.match(modularHtml, /\.doc-table td:first-child code\{white-space:nowrap\}/);
 
+  const appDefRes = await fetch(origin + docsPath + '/app-definition-v1');
+  assert.equal(appDefRes.status, 200);
+  const appDefHtml = await appDefRes.text();
+  assert.match(appDefHtml, /id="external-api-calls-and-integrations"/);
+  assert.match(appDefHtml, new RegExp('href="' + docsPath + '/connectors"'));
+  assert.match(appDefHtml, new RegExp('href="' + docsPath + '/webhook-connector"'));
+
+  const connectorsRes = await fetch(origin + docsPath + '/connectors');
+  assert.equal(connectorsRes.status, 200);
+  const connectorsHtml = await connectorsRes.text();
+  assert.match(connectorsHtml, /<h1 id="calling-external-apis-and-connectors">/);
+  assert.match(connectorsHtml, /createDeliveryQueue/);
+  assert.match(connectorsHtml, /verifyWebhookSignature/);
+  assert.match(connectorsHtml, /connector-table/);
+
   const schemaRes = await fetch(origin + docsPath + '/app-v1.schema.json');
   assert.equal(schemaRes.status, 200);
   assert.match(schemaRes.headers.get('content-type'), /application\/json/);
