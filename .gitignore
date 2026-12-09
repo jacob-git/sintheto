@@ -10,3 +10,4 @@ node_modules/
 /drafts/
 /blueprints/
 .mcp.json
+dist-demo/

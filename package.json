@@ -8,7 +8,7 @@
     "type": "git",
     "url": "git+https://github.com/jacob-git/sintheto.git"
   },
-  "homepage": "https://github.com/jacob-git/sintheto#readme",
+  "homepage": "https://jacob-git.github.io/sintheto/",
   "bugs": {
     "url": "https://github.com/jacob-git/sintheto/issues"
   },
@@ -33,6 +33,7 @@
     "start": "node src/cli.mjs serve ./apps",
     "test": "node --test",
     "showcase": "node src/cli.mjs showcase",
+    "build:demo": "node scripts/build-demo.mjs",
     "verify:release": "node scripts/verify-release.mjs"
   },
   "files": [
