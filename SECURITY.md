@@ -1,10 +1,8 @@
 # Security reports
 
-Sintheto is in private development. Report suspected security problems
-privately to the project owner through an existing private contact
-channel. Do not post sensitive details in public issues. If private
-vulnerability reporting is later enabled on GitHub, this page should be
-updated with that channel before launch.
+Please report suspected security vulnerabilities privately through
+[GitHub Private Vulnerability Reporting](https://github.com/jacob-git/sintheto/security/advisories/new).
+Do not open public GitHub issues for suspected security vulnerabilities.
 
 Include the affected commit or version, component, expected and observed
 behavior, and potential impact. Use synthetic records and redact tokens,

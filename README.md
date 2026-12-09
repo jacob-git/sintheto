@@ -10,23 +10,28 @@ blueprints in your repository and store records separately.
 
 You'll need Node.js 22 or newer. The runtime has no third-party dependencies.
 
-Install `@pallattu/sintheto` in a project or run the CLI directly:
+Clone the repository and run the built-in showcase and Studio locally:
 
 ```sh
-npm install @pallattu/sintheto
-npx @pallattu/sintheto showcase
+git clone https://github.com/jacob-git/sintheto.git
+cd sintheto
+npm run showcase
 ```
 
-- [Run it yourself](docs/self-hosting.md#serve-many-blueprints-with-one-command) uses `npx sintheto` to validate and serve a folder of blueprints.
+Once `@pallattu/sintheto` is installed as a package, you can also run it directly with `npm install @pallattu/sintheto` and `npx @pallattu/sintheto showcase`.
+
+- [Run it yourself](docs/self-hosting.md#serve-many-blueprints-with-one-command) uses `node src/cli.mjs` (or `npx sintheto`) to validate and serve a folder of blueprints.
 - [Embed in Node.js](docs/self-hosting.md#embed-once-in-an-existing-node-host) starts the same runtime from your own project.
 
 ## Try the showcase and Studio
 
-To try the built-in demos and visual Studio editor locally, run:
+To start the built-in demos and visual Studio editor locally:
 
 ```sh
-npx @pallattu/sintheto showcase
+npm run showcase
 ```
+
+(Or `npx @pallattu/sintheto showcase` when installed as an npm package.)
 
 Open **http://127.0.0.1:3000/**. The workspace homepage explains how Sintheto uses definitions and lists the installed apps:
 

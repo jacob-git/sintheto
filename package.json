@@ -4,6 +4,23 @@
   "private": true,
   "license": "Apache-2.0",
   "description": "Run declarative apps from JSON without per-app source code.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jacob-git/sintheto.git"
+  },
+  "homepage": "https://github.com/jacob-git/sintheto#readme",
+  "bugs": {
+    "url": "https://github.com/jacob-git/sintheto/issues"
+  },
+  "keywords": [
+    "declarative",
+    "json",
+    "blueprints",
+    "workflow",
+    "internal-tools",
+    "mcp",
+    "nodejs"
+  ],
   "type": "module",
   "exports": "./src/index.mjs",
   "bin": {

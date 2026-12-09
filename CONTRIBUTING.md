@@ -1,8 +1,8 @@
 # Contributing to Sintheto
 
-Sintheto is currently developed in a private repository. These
-guidelines are for invited contributors; public contribution terms and
-licensing have not been set.
+Contributions, bug reports, and pull requests are welcome. By submitting
+a contribution to this repository, you agree that your contribution is
+licensed under the [Apache License, Version 2.0](LICENSE) (Section 5).
 
 ## Local development
 
