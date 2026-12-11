@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -42,6 +43,8 @@ test('Visual Studio Builder serves three-pane workspace, starter payloads, and d
   assert.match(html, /id="builder-canvas-region"/);
   assert.match(html, /class="builder-right"/);
   assert.match(html, /id="builder-json-output"/);
+  assert.match(html, /data-view-mode="flow"/);
+  assert.match(html, /id="builder-flow-pane"/);
   assert.match(html, /draggable="true"/);
 
   const dataMatch = /<script type="application\/json" id="sintheto-builder-data">([\s\S]*?)<\/script>/.exec(html);
@@ -62,6 +65,7 @@ test('Visual Studio Builder serves three-pane workspace, starter payloads, and d
   assert.equal(jsRes.status, 200);
   assert.match(jsRes.headers.get('content-type') || '', /text\/javascript/);
   const js = await jsRes.text();
+  execFileSync(process.execPath, ['--check', '--input-type=module'], { input: js });
   assert.match(js, /application\/x-sintheto-palette/);
   assert.match(js, /application\/x-sintheto-block/);
   assert.match(js, /validateDraft/);
@@ -186,4 +190,60 @@ test('Visual Studio Builder validates and saves drafts on the local Studio serve
   const liveHtml = await liveRes.text();
   assert.match(liveHtml, /Builder Roundtrip Desk/);
   assert.match(liveHtml, /Hello Builder/);
+
+  // Validate multi-page blueprint using text.links, workflow.detailPage, and workflow.intakePage.
+  const multiPageFlowDef = {
+    version: 1,
+    id: 'builder-flow-check',
+    title: 'Builder Flow Check',
+    pages: [
+      {
+        id: 'home',
+        title: 'Home',
+        blocks: [{ type: 'text', heading: 'Start', body: 'Submit a request.', links: [{ page: 'intake', label: 'New request' }] }]
+      },
+      {
+        id: 'intake',
+        title: 'Intake',
+        blocks: [{ type: 'workflow-intake', heading: 'New request', source: 'requests' }]
+      },
+      {
+        id: 'queue',
+        title: 'Queue',
+        blocks: [
+          {
+            type: 'workflow',
+            id: 'requests',
+            heading: 'Requests',
+            fieldLabel: 'Title',
+            initial: 'new',
+            detailPage: 'detail',
+            intakePage: 'intake',
+            states: [{ id: 'new', label: 'New', next: [] }]
+          }
+        ]
+      },
+      {
+        id: 'detail',
+        title: 'Detail',
+        recordSource: 'requests',
+        blocks: [{ type: 'record', heading: 'Details' }]
+      }
+    ]
+  };
+  const flowOkRes = await fetch(origin + builderValidatePath, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin },
+    body: JSON.stringify({ definition: multiPageFlowDef })
+  });
+  assert.equal(flowOkRes.status, 200);
+
+  const badFlowDef = structuredClone(multiPageFlowDef);
+  badFlowDef.pages[0].blocks[0].links = [{ page: 'missing', label: 'Broken' }];
+  const flowBadRes = await fetch(origin + builderValidatePath, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin },
+    body: JSON.stringify({ definition: badFlowDef })
+  });
+  assert.equal(flowBadRes.status, 422);
 });

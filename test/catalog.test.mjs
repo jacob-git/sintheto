@@ -37,7 +37,7 @@ test('Studio repair controls, catalog fields, and runtime validation agree', () 
   const definition = { version: definitionVersion, id: 'catalog-proof', title: 'Catalog proof', blocks: [{ type: 'connector-table' }] };
   const issue = inspectStudioImport(definition, registry);
   const repaired = applyStudioRepair(definition, issue);
-  assert.deepEqual(Object.keys(repaired.blocks[0]).sort(), Object.keys(resolve(find('text').schemaRef).properties).sort());
+  assert.deepEqual(Object.keys(repaired.blocks[0]).sort(), [...resolve(find('text').schemaRef).required].sort());
   assert.equal(inspectStudioImport(repaired, registry), null);
   const workflow = structuredClone(find('workflow').example);
   workflow.numberFields = [{ id: 'quantity', label: 'Quantity' }];

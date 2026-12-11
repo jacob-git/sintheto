@@ -17,7 +17,7 @@ The app is available at `/<app-id>`. Unknown fields and unregistered block types
 
 ## Built-in blocks
 
-**Text:** `type: "text"`, `heading` (nonblank, up to 200 characters), and `body` (nonblank, up to 4,000 characters). Headings and body are plain text, not HTML or executable code.
+**Text:** `type: "text"`, `heading` (nonblank, up to 200 characters), `body` (nonblank, up to 4,000 characters), and optional `links` (1 to 4 `{ page, label }` page action buttons targeting regular app pages). Headings, body, and link labels are plain text, not HTML or executable code.
 
 **Workflow:** `type: "workflow"`, `id` (slug), `heading` and `fieldLabel` (nonblank, up to 200 characters), `initial` (the ID of an existing state), and `states` (1–100 objects). Each state has a unique slug `id`, a nonblank `label` of up to 200 characters, and optional `next`, an array of unique IDs for permitted target states. Omit `next` or use `[]` for a terminal state. Workflow IDs must be unique within the app because they bind both actions and storage. Keep app and workflow IDs stable to retain existing records.
 

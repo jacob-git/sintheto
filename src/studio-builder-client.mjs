@@ -15,6 +15,7 @@ const paletteGroupsEl = document.getElementById('builder-palette-groups');
 const centerEl = document.getElementById('builder-canvas-region');
 const canvasFrameEl = document.getElementById('builder-canvas-frame');
 const canvasContentEl = document.getElementById('builder-canvas-content');
+const flowPaneEl = document.getElementById('builder-flow-pane');
 const jsonBytesEl = document.getElementById('builder-json-bytes');
 const validationBoxEl = document.getElementById('builder-validation-box');
 const jsonOutputEl = document.getElementById('builder-json-output');
@@ -39,39 +40,7 @@ const deviceButtons = [...document.querySelectorAll('[data-device-mode]')];
 const themeButtons = [...document.querySelectorAll('[data-theme-mode]')];
 const themePresetSelect = document.getElementById('builder-theme-preset');
 
-const THEME_PRESETS = {
-  default: {
-    canvas: '#fcfbfe', surface: '#ffffff', text: '#211b34', muted: '#5a5072',
-    border: '#e1d9ee', inputBorder: '#7d6ca0', accent: '#6138d1',
-    accentSurface: '#f2ecfc', accentText: '#492aa6', font: 'system-ui,-apple-system,sans-serif'
-  },
-  northline: {
-    canvas: '#eef2f8', surface: '#ffffff', text: '#18243a', muted: '#45546b',
-    border: '#d3ddec', inputBorder: '#64748b', accent: '#4338ca',
-    accentSurface: '#e6eaff', accentText: '#312e81', font: 'system-ui,-apple-system,sans-serif'
-  },
-  facilities: {
-    canvas: '#f0f7f7', surface: '#ffffff', text: '#102c31', muted: '#3e5c60',
-    border: '#c9dfe1', inputBorder: '#5c7e85', accent: '#006b68',
-    accentSurface: '#dcf2ee', accentText: '#07524e', font: 'Avenir Next,Segoe UI,sans-serif'
-  },
-  'service-desk': {
-    canvas: '#f5f2ed', surface: '#ffffff', text: '#213047', muted: '#49596e',
-    border: '#e0d9cf', inputBorder: '#66758a', accent: '#1456a0',
-    accentSurface: '#e3edf8', accentText: '#164777', font: 'system-ui,-apple-system,sans-serif'
-  },
-  editorial: {
-    canvas: '#faf8f2', surface: '#ffffff', text: '#2b2418', muted: '#5c5240',
-    border: '#e2dac8', inputBorder: '#7d7057', accent: '#7a5311',
-    accentSurface: '#f4ead4', accentText: '#5d3e0a', font: 'Iowan Old Style,Palatino Linotype,Georgia,serif'
-  },
-  midnight: {
-    dark: true,
-    canvas: '#121626', surface: '#1a2138', text: '#f1f4ff', muted: '#b5c0dc',
-    border: '#344162', inputBorder: '#6c7fa3', accent: '#b6a8ff',
-    accentSurface: '#2c2452', accentText: '#dcd2ff', font: 'system-ui,-apple-system,sans-serif'
-  }
-};
+const THEME_PRESETS = payload.themePresets || {};
 
 function clone(value) {
   return structuredClone(value);
@@ -146,10 +115,7 @@ function toSlug(input, existingSet, fallback = 'item') {
   }
 }
 
-function getPages(app = blueprint) {
-  if (Array.isArray(app.pages)) return app.pages;
-  return [{ id: 'home', title: app.title || 'Home', blocks: Array.isArray(app.blocks) ? app.blocks : [] }];
-}
+const getPages = (app = blueprint) => getBlueprintPages(app);
 
 function ensureMultiPage(app = blueprint) {
   if (Array.isArray(app.pages)) return app.pages;
@@ -258,6 +224,20 @@ function ensureRecordDetailPage(app, workflowBlock) {
     blocks: [{ type: 'record', heading: 'Record details' }]
   });
   return detailId;
+}
+
+function createSplitIntakePage(app, workflowBlock) {
+  const pages = ensureMultiPage(app);
+  const detailPage = ensureRecordDetailPage(app, workflowBlock);
+  const intakeId = toSlug(workflowBlock.id + '-intake', new Set(pages.map(p => p.id)), 'intake');
+  pages.push({
+    id: intakeId,
+    title: 'Submit ' + (workflowBlock.heading || 'request').toLowerCase(),
+    blocks: [{ type: 'workflow-intake', heading: 'New ' + (workflowBlock.heading || 'request').toLowerCase(), source: workflowBlock.id }]
+  });
+  workflowBlock.detailPage = detailPage;
+  workflowBlock.intakePage = intakeId;
+  return intakeId;
 }
 
 function createBlockForType(type, app, activePage) {
@@ -378,6 +358,8 @@ function createBlockForType(type, app, activePage) {
       };
     }
     case 'operations-overview': {
+      const firstPage = getPages(app).find(p => !p.recordSource) || { id: 'home', title: 'Home' };
+      const defaultLinks = [{ page: firstPage.id, label: 'Open ' + firstPage.title }];
       const workflows = collectWorkflows(app);
       if (workflows.length) {
         const wf = workflows[0].block;
@@ -387,7 +369,7 @@ function createBlockForType(type, app, activePage) {
           heading: 'Live queue overview',
           body: 'Monitor active submissions and completed approvals across the team.',
           source: wf.id,
-          links: [],
+          links: defaultLinks,
           metrics: [
             { label: 'Active', states: [wf.initial] },
             { label: 'Total requests' }
@@ -401,7 +383,7 @@ function createBlockForType(type, app, activePage) {
         heading: 'Records overview',
         body: 'Track active records in ' + entity.label + '.',
         entitySource: entity.id,
-        links: [],
+        links: defaultLinks,
         metrics: [
           { label: 'Total ' + entity.label.toLowerCase() }
         ]
@@ -761,6 +743,7 @@ function validateDraft(app) {
     }
   }
 
+  errors.push(...validatePageFlows(app, pageMap, workflowMap));
   return { errors, bytes };
 }
 
@@ -926,57 +909,53 @@ function renderBlockList(blocks, containerPath) {
   return stack;
 }
 
-function renderPagesRail() {
-  const pages = getPages();
-  const active = getActivePage();
-  pagesListEl.textContent = '';
+function navigateToPage(pageId, { openCanvas = false } = {}) {
+  const target = getPages().find(p => p.id === pageId);
+  if (!target) return;
+  state.activePageId = pageId;
+  state.selectedPath = null;
+  if (openCanvas && state.viewMode === 'flow') state.viewMode = 'split';
+  renderAll();
+  setStatus('Opened page ' + target.title + '.');
+}
 
-  for (const page of pages) {
-    const li = document.createElement('li');
-    li.className = 'page-row';
-
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'page-btn';
-    if (page.id === active.id) btn.setAttribute('aria-current', 'page');
-
-    const titleSpan = document.createElement('span');
-    titleSpan.textContent = page.title + (page.recordSource ? ' (detail)' : '');
-    const countSpan = document.createElement('span');
-    countSpan.className = 'page-count';
-    countSpan.textContent = String((page.blocks || []).length);
-    btn.append(titleSpan, countSpan);
-    btn.addEventListener('click', () => {
-      state.activePageId = page.id;
-      state.selectedPath = null;
-      renderAll();
+function addNewPage() {
+  let newPageId = null;
+  commitMutation(() => {
+    const pages = ensureMultiPage(blueprint);
+    const title = 'Page ' + (pages.length + 1);
+    newPageId = toSlug('page-' + (pages.length + 1), new Set(pages.map(p => p.id)), 'page');
+    pages.push({
+      id: newPageId,
+      title,
+      blocks: [{ type: 'text', heading: title, body: 'Add components to this page from the left palette.' }]
     });
-    li.appendChild(btn);
-
-    if (page.id !== 'home' && pages.length > 1) {
-      const rmBtn = document.createElement('button');
-      rmBtn.type = 'button';
-      rmBtn.className = 'btn btn-sm page-remove';
-      rmBtn.textContent = 'x';
-      rmBtn.setAttribute('aria-label', 'Remove page ' + page.title);
-      rmBtn.addEventListener('click', () => {
-        commitMutation(() => {
-          const all = ensureMultiPage(blueprint);
-          const idx = all.findIndex(p => p.id === page.id);
-          if (idx >= 0) all.splice(idx, 1);
-          if (all.length === 1 && all[0].id === 'home') {
-            blueprint.blocks = all[0].blocks;
-            delete blueprint.pages;
-          }
-          if (state.activePageId === page.id) state.activePageId = 'home';
-        }, null);
-        setStatus('Removed page ' + page.title + '.');
-      });
-      li.appendChild(rmBtn);
-    }
-
-    pagesListEl.appendChild(li);
+  }, null);
+  if (newPageId) {
+    state.activePageId = newPageId;
+    renderAll();
+    setStatus('Added new page.');
   }
+}
+
+function renderPagesRail() {
+  renderPagesRailView({
+    pagesListEl,
+    pages: getPages(),
+    activePage: getActivePage(),
+    onSelect: id => navigateToPage(id),
+    onReorder: (id, delta) => {
+      commitMutation(() => { reorderPage(blueprint, id, delta); }, null);
+      setStatus('Updated page order.');
+    },
+    onRemove: page => {
+      commitMutation(() => {
+        removePageAndCleanRefs(blueprint, page.id);
+        if (state.activePageId === page.id) state.activePageId = 'home';
+      }, null);
+      setStatus('Removed page ' + page.title + '.');
+    }
+  });
 }
 
 const CHART_COLORS = ['#6138d1', '#0d9488', '#d97706', '#2563eb', '#be185d', '#475569'];
@@ -1148,6 +1127,14 @@ function renderBlockPreview(block) {
       p.className = 'preview-copy';
       p.textContent = block.body || '';
       wrap.appendChild(p);
+      if (block.links?.length) {
+        const bar = document.createElement('div');
+        bar.className = 'preview-toolbar';
+        for (const lnk of block.links) {
+          bar.appendChild(makeJumpBtn((lnk.label || lnk.page) + ' ->', lnk.page, 'preview-link-btn', navigateToPage));
+        }
+        wrap.appendChild(bar);
+      }
       return wrap;
     }
 
@@ -1306,6 +1293,9 @@ function renderBlockPreview(block) {
         q.appendChild(row);
       });
       wrap.appendChild(q);
+      if (block.detailPage) {
+        wrap.appendChild(makeJumpBtn('Open sample detail ->', block.detailPage, 'preview-row-link', navigateToPage));
+      }
       return wrap;
     }
 
@@ -1338,11 +1328,20 @@ function renderBlockPreview(block) {
       btn.textContent = 'Submit request';
       form.appendChild(btn);
       wrap.appendChild(form);
+      if (wf) {
+        const destId = wf.detailPage || collectWorkflows(blueprint).find(w => w.block.id === wf.id)?.page?.id;
+        if (destId) {
+          wrap.appendChild(makeJumpBtn(wf.detailPage ? 'After submit -> detail' : 'Open queue ->', destId, 'preview-link-btn', navigateToPage));
+        }
+      }
       return wrap;
     }
 
     case 'records': {
       wrap.appendChild(makeSampleTable(block.columns?.length ? block.columns : ['id', 'text', 'state']));
+      if (block.detailPage) {
+        wrap.appendChild(makeJumpBtn('Open sample detail ->', block.detailPage, 'preview-row-link', navigateToPage));
+      }
       return wrap;
     }
 
@@ -1363,8 +1362,12 @@ function renderBlockPreview(block) {
       grid.className = 'preview-kpi-grid';
       const curSymbols = { USD: '$', EUR: 'EUR ', GBP: 'GBP ' };
       (block.metrics ?? []).forEach((m, idx) => {
-        const card = document.createElement('div');
-        card.className = 'preview-kpi-card';
+        const card = document.createElement(m.page ? 'button' : 'div');
+        card.className = 'preview-kpi-card' + (m.page ? ' is-clickable' : '');
+        if (m.page) {
+          card.type = 'button';
+          card.addEventListener('click', event => { event.stopPropagation(); navigateToPage(m.page); });
+        }
         const val = document.createElement('strong');
         val.textContent = m.currency ? (curSymbols[m.currency] || '') + ((idx + 1) * 4250).toLocaleString('en-US')
           : m.sum ? String((idx + 2) * 140)
@@ -1379,10 +1382,7 @@ function renderBlockPreview(block) {
         const bar = document.createElement('div');
         bar.className = 'preview-toolbar';
         for (const lnk of block.links) {
-          const a = document.createElement('span');
-          a.className = 'preview-pill';
-          a.textContent = lnk.label;
-          bar.appendChild(a);
+          bar.appendChild(makeJumpBtn((lnk.label || lnk.page) + ' ->', lnk.page, 'preview-link-btn', navigateToPage));
         }
         wrap.appendChild(bar);
       }
@@ -1463,6 +1463,7 @@ function renderCanvas() {
   applyCanvasTheme();
 
   canvasContentEl.textContent = '';
+  canvasContentEl.appendChild(renderCanvasNavBar(blueprint, activePage, id => navigateToPage(id)));
 
   const header = document.createElement('div');
   header.className = 'canvas-app-header';
@@ -1475,13 +1476,6 @@ function renderCanvas() {
     : 'Page ID: ' + activePage.id;
   header.append(h1, sub);
   canvasContentEl.appendChild(header);
-
-  if (activePage.recordSource) {
-    const note = document.createElement('p');
-    note.className = 'canvas-notice';
-    note.textContent = 'This detail page renders records for workflow "' + activePage.recordSource + '".';
-    canvasContentEl.appendChild(note);
-  }
 
   canvasContentEl.appendChild(renderBlockList(activePage.blocks || [], []));
 }
@@ -1749,9 +1743,16 @@ function renderInspector() {
           if (val) blueprint.presentation = val;
           else delete blueprint.presentation;
         });
-      }),
-      hint
+      })
     );
+    renderPageSettingsExtras(card, blueprint, activePage, pages, commitMutation, {
+      clone,
+      makeTextInputRow,
+      setStatus,
+      onRenamed: nextId => { state.activePageId = nextId; renderAll(); },
+      renderInspector
+    });
+    card.appendChild(hint);
     inspectorEl.appendChild(card);
     return;
   }
@@ -1772,6 +1773,7 @@ function renderInspector() {
         const next = val.trim();
         if (next) commitMutation(() => { selectedBlock.body = next; });
       }, { multiline: true }));
+      renderTextLinksInspector(card, selectedBlock, regularPages, commitMutation, { makeDivider, makeSectionHead, makeTextInputRow, makeSelectRow });
       break;
     }
 
@@ -2030,6 +2032,16 @@ function renderInspector() {
         renderAll();
       });
       card.appendChild(manageBtn);
+      renderWorkflowFlowInspector(
+        card,
+        selectedBlock,
+        getActivePage(),
+        pages,
+        commitMutation,
+        wf => ensureRecordDetailPage(blueprint, wf),
+        wf => createSplitIntakePage(blueprint, wf),
+        { makeDivider, makeSectionHead, makeSelectRow }
+      );
       break;
     }
 
@@ -3108,6 +3120,7 @@ function renderAll() {
   renderDataPanel();
   renderWorkflowsPanel();
   renderCanvas();
+  renderFlowView(flowPaneEl, blueprint, state.activePageId, { onNavigate: navigateToPage, onAddPage: addNewPage });
   renderJsonPane();
   renderInspector();
 }
@@ -3174,24 +3187,7 @@ if (themePresetSelect) {
 undoBtn.addEventListener('click', undo);
 redoBtn.addEventListener('click', redo);
 
-addPageBtn.addEventListener('click', () => {
-  let newPageId = null;
-  commitMutation(() => {
-    const pages = ensureMultiPage(blueprint);
-    const title = 'Page ' + (pages.length + 1);
-    newPageId = toSlug('page-' + (pages.length + 1), new Set(pages.map(p => p.id)), 'page');
-    pages.push({
-      id: newPageId,
-      title,
-      blocks: [{ type: 'text', heading: title, body: 'Add components to this page from the left palette.' }]
-    });
-  }, null);
-  if (newPageId) {
-    state.activePageId = newPageId;
-    renderAll();
-    setStatus('Added new page.');
-  }
-});
+addPageBtn.addEventListener('click', addNewPage);
 
 if (paletteFilterEl && paletteGroupsEl) {
   paletteFilterEl.addEventListener('input', () => {
