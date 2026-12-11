@@ -53,9 +53,9 @@ test('Visual Studio Builder serves three-pane workspace, starter payloads, and d
   assert.equal(bootstrap.starters.length, 8);
   assert.ok(bootstrap.starters.every(s => s.definition?.version === 1 && s.definition?.id));
 
-  // All 15 palette component types are rendered in the palette.
+  // All 16 palette component types are rendered in the palette.
   const declaredTypes = paletteGroups.flatMap(g => g.items.map(i => i.type));
-  assert.equal(declaredTypes.length, 15);
+  assert.equal(declaredTypes.length, 16);
   for (const type of declaredTypes) {
     assert.ok(html.includes('data-palette-type="' + type + '"'), 'Missing palette item: ' + type);
   }
@@ -102,6 +102,7 @@ test('Visual Studio Builder serves three-pane workspace, starter payloads, and d
   assert.match(html, /\[hidden\]\{display:none !important\}/);
   assert.match(html, /id="builder-save-server"/);
   assert.match(html, /data-palette-type="chart"[^>]*>[\s\S]*?Optional pack/);
+  assert.match(html, /data-palette-type="pallattu-form"[^>]*>[\s\S]*?Optional pack/);
 
   // Static export query omits server-save controls and switches localMode off.
   const staticRes = await fetch(origin + builderPath + '?static=1');

@@ -276,11 +276,11 @@ function createBlockForType(type, app, activePage) {
         entity: entity.id
       };
     }
-    case 'form': {
+    case 'form': case 'pallattu-form': {
       const entity = ensureEntity(app);
       return {
-        type: 'form',
-        id: toSlug(entity.id + '-intake', actionIds, 'guided-form'),
+        type,
+        id: toSlug(entity.id + (type === 'pallattu-form' ? '-pallattu-form' : '-intake'), actionIds, 'guided-form'),
         heading: 'Submit ' + entity.label.toLowerCase(),
         entity: entity.id,
         intro: 'Complete the required fields below to record a new entry.'
@@ -724,7 +724,7 @@ function validateDraft(app) {
   for (const page of pages) {
     const selectionIds = new Set((page.selections ?? []).map(s => s.id));
     for (const { block } of walkBlockEntries(page.blocks)) {
-      if ((block.type === 'entity-form' || block.type === 'form' || block.type === 'entity-list') && !entityIds.has(block.entity)) {
+      if ((block.type === 'entity-form' || block.type === 'form' || block.type === 'pallattu-form' || block.type === 'entity-list') && !entityIds.has(block.entity)) {
         errors.push(block.type + ' "' + (block.heading || block.id) + '" points to unknown entity "' + block.entity + '".');
       }
       if (block.type === 'browse-detail') {
@@ -752,7 +752,7 @@ function summarizeBlock(block) {
   if (block.type === 'text') return (block.body || '').slice(0, 120);
   if (block.type === 'content-page') return (block.sections?.length || 0) + ' sections';
   if (block.type === 'layout') return 'Mode: ' + (block.mode || 'regions') + ' · ' + (block.blocks?.length || 0) + ' nested blocks';
-  if (block.type === 'entity-form' || block.type === 'form') return 'Entity: ' + block.entity;
+  if (block.type === 'entity-form' || block.type === 'form' || block.type === 'pallattu-form') return 'Entity: ' + block.entity;
   if (block.type === 'entity-list') return 'Entity: ' + block.entity + ' · Columns: ' + (block.columns || []).join(', ');
   if (block.type === 'browse-detail') return 'Entity: ' + block.entity + ' · Columns: ' + (block.list?.columns || []).join(', ');
   if (block.type === 'workflow') return (block.states?.length || 0) + ' states · Initial: ' + block.initial;
@@ -1157,8 +1157,7 @@ function renderBlockPreview(block) {
       return wrap;
     }
 
-    case 'entity-form':
-    case 'form': {
+    case 'entity-form': case 'form': case 'pallattu-form': {
       const ent = entities.find(e => e.id === block.entity);
       if (block.intro) {
         const intro = document.createElement('p');
@@ -1846,8 +1845,7 @@ function renderInspector() {
       break;
     }
 
-    case 'entity-form':
-    case 'form': {
+    case 'entity-form': case 'form': case 'pallattu-form': {
       card.appendChild(makeTextInputRow('Block ID slug', selectedBlock.id, val => {
         const next = val.trim();
         if (next) commitMutation(() => { selectedBlock.id = next; });
@@ -1856,7 +1854,7 @@ function renderInspector() {
         const next = val.trim();
         if (next) commitMutation(() => { selectedBlock.heading = next; });
       }));
-      if (selectedBlock.type === 'form') {
+      if (selectedBlock.type === 'form' || selectedBlock.type === 'pallattu-form') {
         card.appendChild(makeTextInputRow('Intro text', selectedBlock.intro || '', val => {
           const next = val.trim();
           commitMutation(() => {

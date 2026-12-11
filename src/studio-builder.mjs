@@ -36,6 +36,7 @@ export const paletteGroups = [
     items: [
       { type: 'entity-form', label: 'Entity form', detail: 'Validated record creation form' },
       { type: 'form', label: 'Guided form', detail: 'Intro plus typed entity inputs' },
+      { type: 'pallattu-form', label: 'Pallattu form', detail: 'Progressive @pallattu/forms entity form' },
       { type: 'workflow-intake', label: 'Workflow intake', detail: 'Dedicated request submission form' }
     ]
   },
