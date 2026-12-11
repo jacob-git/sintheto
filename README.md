@@ -81,6 +81,17 @@ npx sintheto serve ./blueprints --pallattu-deck
 
 The [chart example](examples/pallattu-charts/apps/status.json) and [dashboard example](examples/pallattu-deck/apps/overview.json) use only per-status workflow counts. Add a record and the counts update on the next page load. Browser modules and styles are served locally. The dashboard is view-only. Both keep server-rendered data tables visible as a fallback. See the [adapter contract](docs/app-definition-v1.md#optional-pallattu-chart-and-dashboard) and [compatibility matrix](docs/compatibility.md).
 
+## Optional Pallattu forms pack
+
+To progressively enhance entity forms in the browser with client-side validation, localized currency formatting, and accessible error summaries while keeping Sintheto's HTML fallback and server-side POST validation:
+
+```sh
+npm install --no-save --no-audit --no-fund @pallattu/forms@1.4.0
+npx sintheto serve ./blueprints --pallattu-forms
+```
+
+See [the form example definition](examples/pallattu-forms/apps/inventory-form.json) and [compatibility matrix](docs/compatibility.md).
+
 ## Optional mock connector pack
 
 Run `npx sintheto serve ./blueprints --mock-catalog` to try two catalogs built from one versioned, permissioned connector using built-in fixture data and no external service.

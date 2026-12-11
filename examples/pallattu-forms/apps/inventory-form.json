@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "id": "inventory-form",
+  "title": "Equipment Intake with Pallattu Forms",
+  "entities": [
+    {
+      "id": "items",
+      "label": "Equipment items",
+      "fields": [
+        { "id": "name", "label": "Item name", "type": "text", "required": true },
+        { "id": "cost", "label": "Unit cost", "type": "number", "currency": "USD", "required": true },
+        { "id": "active", "label": "Available for loan", "type": "boolean", "default": true }
+      ]
+    }
+  ],
+  "blocks": [
+    {
+      "type": "text",
+      "heading": "Add equipment",
+      "body": "Register an equipment item. Progressive validation runs in the browser while the server enforces entity rules on save."
+    },
+    {
+      "type": "pallattu-form",
+      "id": "add-item",
+      "heading": "Register equipment",
+      "intro": "Enter the item details and unit cost.",
+      "entity": "items"
+    }
+  ]
+}

@@ -9,6 +9,7 @@ const samples = new Map([
   ['../examples/mock-catalog/apps/', [['equipment', 'equipment-catalog'], ['supplies', 'supplies-catalog']]],
   ['../examples/pallattu-charts/apps/', [['status', 'status-chart']]],
   ['../examples/pallattu-deck/apps/', [['overview', 'operations-overview']]],
+  ['../examples/pallattu-forms/apps/', [['inventory-form', 'inventory-form']]],
   ['../examples/pallattu-table/apps/', [['requests', 'requests-table']]]
 ].map(([path, files]) => [resolve(fileURLToPath(new URL(path, import.meta.url))), files]));
 

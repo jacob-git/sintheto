@@ -24,7 +24,7 @@ const entityWireBytes = Object.freeze({
 export function actionFormLimit(block, segments, entities) {
   if (block.type === 'entity-list' && block.editable && segments[0] === 'import') return 512 * 1024;
   let bytes = overhead;
-  if (block.type === 'entity-form' || block.type === 'form' || block.type === 'entity-list' && block.editable) {
+  if (block.type === 'entity-form' || block.type === 'form' || block.type === 'pallattu-form' || block.type === 'entity-list' && block.editable) {
     for (const field of entities.get(block.entity)?.fields ?? []) {
       bytes += fieldBytes(field.id, entityWireBytes[field.type]);
     }

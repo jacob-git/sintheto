@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { pallattuVersion, supportedPallattuVersions } from './packs/pallattu-assets.mjs';
+import { pallattuFormsVersion, pallattuVersion, supportedPallattuFormsVersions, supportedPallattuVersions } from './packs/pallattu-assets.mjs';
 
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
@@ -53,6 +53,17 @@ export const compatibilityMatrix = Object.freeze({
       dataAccess: 'Receives aggregated workflow count datasets in locked view-only mode (showToolbar: false, allowEdit/Export/Share: false).',
       upgradeBehavior: 'Requires identical exact version across @pallattu/deck and all four sibling @pallattu/* packages.',
       fallback: 'Server-rendered HTML counts tables below [data-deck-mount] remain visible when deck enhancement is inactive.'
+    }),
+    '@pallattu/forms': Object.freeze({
+      id: '@pallattu/forms',
+      supportedVersions: supportedPallattuFormsVersions,
+      capabilities: Object.freeze(['pallattu-form']),
+      connectors: Object.freeze({}),
+      permissions: Object.freeze([]),
+      configuration: `Install @pallattu/forms (${pallattuFormsVersion}) and call registerPallattuForms(registry) on host startup.`,
+      dataAccess: 'Receives only declared entity field metadata and non-archived reference labels; submits through standard POST actions with server validation.',
+      upgradeBehavior: 'Enhances [data-form-mount] with PallattuForm while preserving fallback HTML form inside [data-form-fallback].',
+      fallback: 'Server-rendered HTML form inside [data-form-fallback] stays usable when client enhancement is inactive.'
     })
   })
 });

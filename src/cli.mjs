@@ -22,14 +22,15 @@ import { createBuiltinRegistry } from './capabilities/builtins.mjs';
 import { mockCatalogPack } from './packs/mock-catalog.mjs';
 import { registerPallattuDeck } from './capabilities/pallattu-deck.mjs';
 import { registerPallattuChart } from './capabilities/pallattu-chart.mjs';
+import { registerPallattuForms } from './capabilities/pallattu-forms.mjs';
 import { registerPallattuTable } from './capabilities/pallattu-table.mjs';
 import { serveMcpStdio } from './mcp.mjs';
 
-const usage = 'Usage: sintheto serve [apps-directory] [--port 3000] [--data-dir ./.sintheto] [--theme midnight | --theme-file theme.json]\n       sintheto serve --release-dir <directory> [--data-dir ./.sintheto] [--strict-pin]\n       sintheto check-release <draft-directory> --release-dir <directory> --data-dir <directory>\n       sintheto check-upgrade --release-dir <directory> [--data-dir <directory>] [--strict-pin]\n       sintheto publish <draft-directory> --release-dir <directory>\n       sintheto stage <draft-directory> --release-dir <directory>\n       sintheto stage-rollback <release-id> --release-dir <directory> [--strict-pin]\n       sintheto approve <review-id> --release-dir <directory> [--strict-pin]\n       sintheto releases --release-dir <directory>\n       sintheto rollback <release-id> --release-dir <directory> [--strict-pin]\n       sintheto validate [apps-directory]\n       sintheto bundle <app-dir-or-file> [--output <blueprint.json>] [pack flags]\n       sintheto split <blueprint.json> --output <target-app-dir> [--overwrite] [pack flags]\n       sintheto catalog [pack flags]\n       sintheto mcp [--apps-dir <directory>] [pack flags]\n       sintheto preview <draft.json> [--base existing.json] [--port 3001]\n       sintheto studio [--port 3002] [--draft-dir ./drafts]\n       sintheto showcase [--port 3000] [--draft-dir ./drafts]\n       Add --target-catalog <file> [--target-roles <file>] to preview, studio, or showcase for a release target check.\n       Add --rehearse-integrations to preview, studio, or showcase for fictional demo-catalog cases.\n       sintheto draft <goal> [--base existing.json]\n       sintheto author-request <goal> [--base existing.json]\n       sintheto author-apply <response.json> [--base existing.json]\n       Add --pallattu-table to enable the optional Pallattu table pack.\n       Add --mock-catalog to enable the local mock connector.\n       Add --pallattu-charts to enable the optional chart pack.\n       Add --pallattu-deck to enable the optional view-only dashboard pack.\n       sintheto backup <snapshot.json> [--data-dir ./.sintheto]\n       sintheto restore <snapshot.json> --data-dir <new-directory>\n       sintheto migrate <snapshot.json> --plan <plan.json> [--target-apps <directory>] (--dry-run | --output <new-snapshot.json> [--expect-digest <digest>])';
+const usage = 'Usage: sintheto serve [apps-directory] [--port 3000] [--data-dir ./.sintheto] [--theme midnight | --theme-file theme.json]\n       sintheto serve --release-dir <directory> [--data-dir ./.sintheto] [--strict-pin]\n       sintheto check-release <draft-directory> --release-dir <directory> --data-dir <directory>\n       sintheto check-upgrade --release-dir <directory> [--data-dir <directory>] [--strict-pin]\n       sintheto publish <draft-directory> --release-dir <directory>\n       sintheto stage <draft-directory> --release-dir <directory>\n       sintheto stage-rollback <release-id> --release-dir <directory> [--strict-pin]\n       sintheto approve <review-id> --release-dir <directory> [--strict-pin]\n       sintheto releases --release-dir <directory>\n       sintheto rollback <release-id> --release-dir <directory> [--strict-pin]\n       sintheto validate [apps-directory]\n       sintheto bundle <app-dir-or-file> [--output <blueprint.json>] [pack flags]\n       sintheto split <blueprint.json> --output <target-app-dir> [--overwrite] [pack flags]\n       sintheto catalog [pack flags]\n       sintheto mcp [--apps-dir <directory>] [pack flags]\n       sintheto preview <draft.json> [--base existing.json] [--port 3001]\n       sintheto studio [--port 3002] [--draft-dir ./drafts]\n       sintheto showcase [--port 3000] [--draft-dir ./drafts]\n       Add --target-catalog <file> [--target-roles <file>] to preview, studio, or showcase for a release target check.\n       Add --rehearse-integrations to preview, studio, or showcase for fictional demo-catalog cases.\n       sintheto draft <goal> [--base existing.json]\n       sintheto author-request <goal> [--base existing.json]\n       sintheto author-apply <response.json> [--base existing.json]\n       Add --pallattu-table to enable the optional Pallattu table pack.\n       Add --mock-catalog to enable the local mock connector.\n       Add --pallattu-charts to enable the optional chart pack.\n       Add --pallattu-deck to enable the optional view-only dashboard pack.\n       Add --pallattu-forms to enable the optional client-enhanced form pack.\n       sintheto backup <snapshot.json> [--data-dir ./.sintheto]\n       sintheto restore <snapshot.json> --data-dir <new-directory>\n       sintheto migrate <snapshot.json> --plan <plan.json> [--target-apps <directory>] (--dry-run | --output <new-snapshot.json> [--expect-digest <digest>])';
 async function run() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { 'dry-run': { type: 'boolean' }, 'target-apps': { type: 'string' }, 'expect-digest': { type: 'string' }, base: { type: 'string' }, theme: { type: 'string' }, 'theme-file': { type: 'string' }, plan: { type: 'string' }, output: { type: 'string' }, port: { type: 'string' }, 'data-dir': { type: 'string' }, 'draft-dir': { type: 'string' }, 'apps-dir': { type: 'string' }, 'target-catalog': { type: 'string' }, 'target-roles': { type: 'string' }, 'rehearse-integrations': { type: 'boolean' }, 'release-dir': { type: 'string' }, 'strict-pin': { type: 'boolean' }, overwrite: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, 'pallattu-table': { type: 'boolean' }, 'pallattu-charts': { type: 'boolean' }, 'pallattu-deck': { type: 'boolean' }, 'mock-catalog': { type: 'boolean' } }
+    options: { 'dry-run': { type: 'boolean' }, 'target-apps': { type: 'string' }, 'expect-digest': { type: 'string' }, base: { type: 'string' }, theme: { type: 'string' }, 'theme-file': { type: 'string' }, plan: { type: 'string' }, output: { type: 'string' }, port: { type: 'string' }, 'data-dir': { type: 'string' }, 'draft-dir': { type: 'string' }, 'apps-dir': { type: 'string' }, 'target-catalog': { type: 'string' }, 'target-roles': { type: 'string' }, 'rehearse-integrations': { type: 'boolean' }, 'release-dir': { type: 'string' }, 'strict-pin': { type: 'boolean' }, overwrite: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, 'pallattu-table': { type: 'boolean' }, 'pallattu-charts': { type: 'boolean' }, 'pallattu-deck': { type: 'boolean' }, 'pallattu-forms': { type: 'boolean' }, 'mock-catalog': { type: 'boolean' } }
   });
   if (values.help) { console.log(usage); return; }
   const [command, input] = positionals;
@@ -47,7 +48,7 @@ async function run() {
     const strictPinCommands = ['check-upgrade', 'rollback', 'stage-rollback', 'approve'];
     const allowed = [
       'release-dir',
-      ...(command === 'releases' ? [] : ['data-dir', 'mock-catalog', 'pallattu-table', 'pallattu-charts', 'pallattu-deck']),
+      ...(command === 'releases' ? [] : ['data-dir', 'mock-catalog', 'pallattu-table', 'pallattu-charts', 'pallattu-deck', 'pallattu-forms']),
       ...(strictPinCommands.includes(command) ? ['strict-pin'] : [])
     ];
     const expectedPositionals = command === 'releases' || command === 'check-upgrade' ? 1 : 2;
@@ -115,7 +116,7 @@ async function run() {
     return;
   }
   if (command === 'mcp') {
-    const allowed = ['apps-dir', 'mock-catalog', 'pallattu-table', 'pallattu-charts', 'pallattu-deck'];
+    const allowed = ['apps-dir', 'mock-catalog', 'pallattu-table', 'pallattu-charts', 'pallattu-deck', 'pallattu-forms'];
     if (input !== undefined || positionals.length !== 1 || Object.keys(values).some(key => !allowed.includes(key))) throw new Error(usage);
     const appsDir = values['apps-dir'] === undefined ? undefined : resolve(values['apps-dir']);
     if (appsDir !== undefined && !(await stat(appsDir).catch(() => null))?.isDirectory()) {
@@ -126,6 +127,7 @@ async function run() {
     if (values['pallattu-table']) registerPallattuTable(registry);
     if (values['pallattu-charts']) registerPallattuChart(registry);
     if (values['pallattu-deck']) registerPallattuDeck(registry);
+    if (values['pallattu-forms']) registerPallattuForms(registry);
     await serveMcpStdio({ registry, appsDir, rehearseIntegrations: Boolean(values['mock-catalog']) });
     return;
   }
@@ -144,14 +146,15 @@ async function run() {
   }
   if (command === 'bundle' || command === 'split') {
     const allowed = command === 'bundle'
-      ? ['output', 'mock-catalog', 'pallattu-table', 'pallattu-charts', 'pallattu-deck']
-      : ['output', 'overwrite', 'mock-catalog', 'pallattu-table', 'pallattu-charts', 'pallattu-deck'];
+      ? ['output', 'mock-catalog', 'pallattu-table', 'pallattu-charts', 'pallattu-deck', 'pallattu-forms']
+      : ['output', 'overwrite', 'mock-catalog', 'pallattu-table', 'pallattu-charts', 'pallattu-deck', 'pallattu-forms'];
     if (!input || positionals.length !== 2 || Object.keys(values).some(key => !allowed.includes(key))) throw new Error(usage);
     const registry = createBuiltinRegistry();
     if (values['mock-catalog']) registry.installPack(mockCatalogPack, ['fixtures:read']);
     if (values['pallattu-table']) registerPallattuTable(registry);
     if (values['pallattu-charts']) registerPallattuChart(registry);
     if (values['pallattu-deck']) registerPallattuDeck(registry);
+    if (values['pallattu-forms']) registerPallattuForms(registry);
     if (command === 'bundle') {
       const bundled = await bundleBlueprint(resolve(input), { registry });
       if (values.output !== undefined) {
@@ -175,7 +178,7 @@ async function run() {
     return;
   }
   if (['backup', 'restore', 'migrate'].includes(command)) {
-    if (!input || positionals.length !== 2 || values.port !== undefined || values['mock-catalog'] || values['pallattu-table'] || values['pallattu-charts'] || values['pallattu-deck']) {
+    if (!input || positionals.length !== 2 || values.port !== undefined || values['mock-catalog'] || values['pallattu-table'] || values['pallattu-charts'] || values['pallattu-deck'] || values['pallattu-forms']) {
       throw new Error(usage);
     }
     if (command === 'migrate') {
@@ -212,7 +215,8 @@ async function run() {
   const assets = new Map([
     ...(values['pallattu-table'] ? registerPallattuTable(registry) : []),
     ...(values['pallattu-charts'] ? registerPallattuChart(registry) : []),
-    ...(values['pallattu-deck'] ? registerPallattuDeck(registry) : [])
+    ...(values['pallattu-deck'] ? registerPallattuDeck(registry) : []),
+    ...(values['pallattu-forms'] ? registerPallattuForms(registry) : [])
   ]);
   if (releaseCommand) {
     const recordDir = values['data-dir'];

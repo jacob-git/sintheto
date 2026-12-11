@@ -54,6 +54,11 @@ const optional = {
       widgets: [{ id: 'counts', type: 'chart', title: 'Request counts', dataset: 'requests' }] },
     shape({ type: { const: 'dashboard' }, id, heading: label, datasets: list(shape({ id, workflow: id }), 8),
       widgets: list(shape({ id, type: { enum: ['chart', 'table'] }, title: label, dataset: id, kind }, ['id', 'type', 'title', 'dataset']), 12) })
+  ],
+  'pallattu-form': [
+    'Enhance an entity creation form on the client with @pallattu/forms.',
+    { id: 'add-item', heading: 'Add an item', entity: 'items' },
+    shape({ type: { const: 'pallattu-form' }, id, heading: label, entity: id, intro: label }, ['type', 'id', 'heading', 'entity'])
   ]
 };
 
@@ -66,7 +71,7 @@ export function exportCatalog(registry) {
   schema.$defs.block.oneOf = [];
   const capabilities = registry.catalogEntries().map(({ type, action, nested, metadata }) => {
     const builtin = metadata?.builtin === true ? refs.get(type) : undefined;
-    const known = { 'connector-table': 'mock-catalog', table: '@pallattu/table', chart: '@pallattu/charts', dashboard: '@pallattu/deck' };
+    const known = { 'connector-table': 'mock-catalog', table: '@pallattu/table', chart: '@pallattu/charts', dashboard: '@pallattu/deck', 'pallattu-form': '@pallattu/forms' };
     const source = Object.hasOwn(known, type) && metadata?.provider === known[type] ? optional[type] : null;
     const documented = builtin && Object.hasOwn(stock, type) ? stock[type] : source;
     let ref = builtin;

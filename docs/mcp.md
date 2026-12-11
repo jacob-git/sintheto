@@ -44,7 +44,7 @@ Register the same stdio command with your client's MCP configuration:
 node src/cli.mjs mcp --apps-dir ./apps
 ```
 
-Optional pack flags (`--mock-catalog`, `--pallattu-table`, `--pallattu-charts`, `--pallattu-deck`) can be appended so the MCP catalog and validator recognize installed optional packs.
+Optional pack flags (`--mock-catalog`, `--pallattu-table`, `--pallattu-charts`, `--pallattu-deck`, `--pallattu-forms`) can be appended so the MCP catalog and validator recognize installed optional packs.
 
 ## Tools
 

@@ -3,7 +3,9 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 
 export const pallattuVersion = '0.4.0';
-export const supportedPallattuVersions = Object.freeze(['0.4.0', '0.5.0']);
+export const supportedPallattuVersions = Object.freeze(['0.4.0', '0.5.0', '1.4.0']);
+export const pallattuFormsVersion = '1.4.0';
+export const supportedPallattuFormsVersions = Object.freeze(['1.4.0']);
 
 // The host chooses fixed, reviewed packages. An app definition never supplies a package or file name.
 export function readPallattuPackage(name, { fromDirectory = process.cwd(), dependencies = [], version } = {}) {
